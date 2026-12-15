@@ -1,0 +1,153 @@
+{
+  "format": "tecton.project",
+  "format_version": 1,
+  "id": "1d6d10c1-30b5-4f73-9f97-a865e4010cdc",
+  "name": "Ulica Próżna",
+  "units": "metres",
+  "axes": "+X east, +Y up, +Z south",
+  "nodes": [
+    {
+      "kind": "site",
+      "id": "s_8035620f",
+      "name": "Frontage",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": 0
+      },
+      "visible": true,
+      "locked": false,
+      "source": {
+        "origin": "handcrafted"
+      },
+      "children": [
+        {
+          "kind": "building",
+          "id": "b_65508339",
+          "name": "Kamienica 12",
+          "transform": {
+            "position": [-21, 0, 0],
+            "rotation": 0
+          },
+          "visible": true,
+          "locked": false,
+          "source": {
+            "origin": "handcrafted"
+          },
+          "footprint": {
+            "outer": [[-11, 7], [11, 7], [11, -7], [-11, -7]]
+          },
+          "facts": {
+            "levels": 5,
+            "start_year": 1898
+          },
+          "generator": {
+            "engine": "badbuilding",
+            "seed": 1290691391,
+            "style": "kamienica"
+          }
+        },
+        {
+          "kind": "building",
+          "id": "b_05ed3a68",
+          "name": "Kamienica 14",
+          "transform": {
+            "position": [-1, 0, 0],
+            "rotation": 0
+          },
+          "visible": true,
+          "locked": false,
+          "source": {
+            "origin": "handcrafted"
+          },
+          "footprint": {
+            "outer": [[-9, 7], [9, 7], [9, -7], [-9, -7]]
+          },
+          "facts": {
+            "levels": 4,
+            "start_year": 1905,
+            "decay": 0.45
+          },
+          "generator": {
+            "engine": "badbuilding",
+            "seed": 1408212309
+          }
+        },
+        {
+          "kind": "building",
+          "id": "b_8348e065",
+          "name": "Blok",
+          "transform": {
+            "position": [10, 0, -6],
+            "rotation": 0
+          },
+          "visible": true,
+          "locked": false,
+          "source": {
+            "origin": "handcrafted"
+          },
+          "footprint": {
+            "outer": [[0, 0], [48, 0], [48, 12], [0, 12]]
+          },
+          "facts": {
+            "levels": 5
+          },
+          "generator": {
+            "engine": "badbuilding",
+            "seed": 1028099515,
+            "style": "prl_block"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "building",
+      "id": "b_982ef506",
+      "name": "Garaże",
+      "transform": {
+        "position": [0, 0, 26],
+        "rotation": 0
+      },
+      "visible": true,
+      "locked": false,
+      "source": {
+        "origin": "handcrafted"
+      },
+      "footprint": {
+        "outer": [[-9, 3], [9, 3], [9, -3], [-9, -3]]
+      },
+      "facts": {
+        "type": "garages"
+      },
+      "generator": {
+        "engine": "badbuilding",
+        "seed": 385822482
+      }
+    },
+    {
+      "kind": "building",
+      "id": "b_6ad2495c",
+      "name": "Dacha",
+      "transform": {
+        "position": [-24, 0, 28],
+        "rotation": 15
+      },
+      "visible": true,
+      "locked": false,
+      "source": {
+        "origin": "handcrafted"
+      },
+      "footprint": {
+        "outer": [[-4.5, 3.5], [4.5, 3.5], [4.5, -3.5], [-4.5, -3.5]]
+      },
+      "facts": {
+        "type": "house",
+        "levels": 2,
+        "roof": "gabled"
+      },
+      "generator": {
+        "engine": "badbuilding",
+        "seed": 1821014682
+      }
+    }
+  ]
+}

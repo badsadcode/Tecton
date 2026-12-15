@@ -1,0 +1,97 @@
+# The .tct project file (format version 1)
+
+A Tecton project is one UTF-8 JSON file. Tecton reads and writes it; so can any script or AI agent. This page is the
+contract. Decisions behind it: [DECISIONS.md](DECISIONS.md) T3–T5.
+
+## Rules
+- **snake_case** keys; **metres**; axes **+X east, +Y up, +Z south** (north is −Z).
+- Plan points are `[x, z]`; 3D points `[x, y, z]`.
+- Empty lists and maps, and unset (null) values, are left out. Missing means "empty" or "not given".
+- **Unknown keys are an error** (with a line number). Comments (`//`) and trailing commas are accepted on reading,
+  but Tecton doesn't write them back.
+- A file whose `format_version` is newer than Tecton's is refused.
+- The same project always serialises to the same bytes.
+
+## Top level
+| key | type | meaning |
+|---|---|---|
+| `format` | `"tecton.project"` | required |
+| `format_version` | integer | `1` |
+| `id` | UUID | the project's identity; part of every exported asset id |
+| `name` | text | |
+| `units`, `axes` | text | informational: always `"metres"`, `"+X east, +Y up, +Z south"` |
+| `geo` | object | optional geographic placement (below) |
+| `nodes` | list of nodes | the top level of the tree |
+
+`geo`: `projection` (PROJ string), `origin` (`[x, z]` in projection metres of the project's (0, 0), +Z south),
+`latitude`, `longitude` (of the same point), `attribution` (list of text).
+
+## Nodes
+Every node has:
+
+| key | type | meaning |
+|---|---|---|
+| `kind` | `site` \| `group` \| `building` | must come first in the object |
+| `id` | text | permanent and unique in the project. Tecton makes `b_` / `s_` / `g_` + 8 hex digits; any unique text works |
+| `name` | text | for people; not unique |
+| `transform` | `{ "position": [x, y, z], "rotation": degrees }` | relative to the parent; rotation about +Y, counter-clockwise from above |
+| `visible` | bool | hidden nodes are not exported and are no one's neighbours |
+| `locked` | bool | refuses every change except unlocking |
+| `source` | `{ "origin", "osm"?, "note"? }` | `origin`: `handcrafted`, `procedural`, `osm`, `imported`. `osm`: `{ "type": "way"\|"relation", "id", "tags": {…} }` |
+| `tags` | map text → text | the author's own metadata; Tecton never reads it |
+| `children` | list of nodes | `site` and `group` only |
+
+### `building`
+| key | meaning |
+|---|---|
+| `footprint.outer` | the outline, `[[x, z], …]` in the building's own space, at least 3 points, last point not repeated |
+| `footprint.holes` | courtyards and light wells, same form |
+| `facts` | what is known: `type` (OSM building=*), `levels`, `height`, `min_height`, `roof` (OSM roof:shape), `roof_height`, `start_year`, `heritage`, `architecture`, `material`, `house_number`, `decay` (0–1). Unset = the generator infers it |
+| `generator` | `engine` (`"badbuilding"`), `seed`, `style` (see `tecton styles`; unset = chosen from the facts), `preset`, `stage_seeds` (`{"facade": 7}` rerolls one stage) |
+| `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
+
+The geometry is **not** in the file: it is generated from the above, the same every time.
+
+## Example
+```json
+{
+  "format": "tecton.project",
+  "format_version": 1,
+  "id": "25e07392-53dc-49f7-ba15-77aed80256e5",
+  "name": "Ulica Próżna",
+  "units": "metres",
+  "axes": "+X east, +Y up, +Z south",
+  "nodes": [
+    {
+      "kind": "site",
+      "id": "s_a64691e7",
+      "name": "Frontage",
+      "transform": { "position": [0, 0, 0], "rotation": 0 },
+      "visible": true,
+      "locked": false,
+      "source": { "origin": "handcrafted" },
+      "children": [
+        {
+          "kind": "building",
+          "id": "b_7e9e06ad",
+          "name": "Kamienica 12",
+          "transform": { "position": [0, 0, 0], "rotation": 0 },
+          "visible": true,
+          "locked": false,
+          "source": { "origin": "handcrafted" },
+          "footprint": { "outer": [[-11, 7], [11, 7], [11, -7], [-11, -7]] },
+          "facts": { "levels": 5 },
+          "generator": { "engine": "badbuilding", "seed": 1426496471, "style": "kamienica" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+## The export manifest (`<project>.tecton-export.json`)
+Written by `tecton export` beside one folder per building (Noor Interchange files, see BadBuilding's README).
+`format: "tecton.export"`, `format_version: 1`, `project`, `units`, `axes`, `geo`, `attribution`, and `assets`:
+`node_id`, `name`, `kind`, `asset_id` (UUID v5, stable), `origin`, `replaces` (`"osm:way/123"` or absent), `status`
+(`pass`/`warn`/`error`), `model` and `manifest` (relative paths), `position` (where the model's origin goes, project
+space), `rotation` (degrees about +Y), `triangles`.

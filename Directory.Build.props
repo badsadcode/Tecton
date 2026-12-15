@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared by every Tecton project (docs/DECISIONS.md T1). BadBuilding is referenced from ../BadBuilding and stays
+       on its own net8.0 (Godot): a net10.0 project references a net8.0 library without trouble. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Authors>Bad Ideas Works</Authors>
+    <Product>Tecton</Product>
+    <Version>0.1.0</Version>
+    <!-- Where BadBuilding's checkout lives: beside this repository, like Baltic Drive (its D29). Override with
+         dotnet build -p:BadBuildingRoot=/some/path -->
+    <BadBuildingRoot Condition="'$(BadBuildingRoot)' == ''">$(MSBuildThisFileDirectory)..\BadBuilding\</BadBuildingRoot>
+  </PropertyGroup>
+</Project>

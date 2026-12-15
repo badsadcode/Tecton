@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The project model: nodes, the .tct file, operations (undo/redo), validation. No dependencies, and no knowledge
+       of any generator, engine or GUI: the desktop app and the CLI both work through this (T3, T6). -->
+  <PropertyGroup>
+    <RootNamespace>Tecton</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tecton.Tests" />
+  </ItemGroup>
+</Project>

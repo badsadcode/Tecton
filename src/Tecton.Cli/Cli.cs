@@ -1,0 +1,412 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+using Tecton.Geometry;
+using Tecton.Model;
+using Tecton.Operations;
+using Tecton.Procedural;
+using Tecton.Serialization;
+using Tecton.Validation;
+
+namespace Tecton.Cli;
+
+/// <summary>Exit codes (docs/CLI.md). Stable: scripts and agents branch on them.</summary>
+public static class Exit
+{
+    public const int Ok = 0;
+    /// <summary>The command ran, and what it checked has errors (validation, generation).</summary>
+    public const int Failed = 1;
+    public const int Usage = 2;
+    public const int NotFound = 3;
+    /// <summary>The project file can't be read.</summary>
+    public const int BadFile = 4;
+    /// <summary>The project refused the change (a locked node, a bad value…); nothing was saved.</summary>
+    public const int Refused = 5;
+    /// <summary>A bug in Tecton.</summary>
+    public const int Internal = 10;
+}
+
+/// <summary>
+/// The tecton command (T6). Every command that changes a project loads it, applies one operation (the same ones the
+/// desktop app uses), and saves it; nothing is saved when anything fails. With --json every command prints exactly
+/// one JSON object on stdout, errors included, so agents never have to parse prose.
+/// </summary>
+public static class Cli
+{
+    private sealed record Command(string Name, string Usage, string Summary, Func<Args, Ctx, int> Run);
+
+    private sealed class Ctx(TextWriter @out, TextWriter err, bool json)
+    {
+        public TextWriter Out => @out;
+        public TextWriter Err => err;
+        public bool Json => json;
+        public void Line(string s = "") { if (!json) @out.WriteLine(s); }
+        public void Emit(object o) { if (json) @out.WriteLine(JsonSerializer.Serialize(o, Exporter.Json)); }
+    }
+
+    private static readonly List<Command> Commands =
+    [
+        new("new", "tecton new <file.tct> [--name <name>] [--force]", "Create an empty project", New),
+        new("info", "tecton info <file.tct> [--json]", "Show the project and its node tree", Info),
+        new("project", "tecton project <file.tct> [key=value ...] [--json]", "Show or set project settings: name, projection, origin, latitude, longitude, attribution", ProjectCmd),
+        new("add", "tecton add <site|group|building> <file.tct> [--name <n>] [--parent <node>] [--at x,z|x,y,z] [--rotation <deg>]\n" +
+                   "             building: --footprint \"x,z x,z ...\" | --rect <width>x<depth>, and any property as --<key> <value>",
+            "Add a node; prints its id", Add),
+        new("set", "tecton set <file.tct> <node> key=value [key=value ...] [--json]", "Change properties (one undo step in the app); key= unsets", Set),
+        new("get", "tecton get <file.tct> <node> [--json]", "Show a node's properties", Get),
+        new("remove", "tecton remove <file.tct> <node> [--json]", "Remove a node and everything under it", Remove),
+        new("move", "tecton move <file.tct> <node> (--to <parent> | --top) [--json]", "Move a node under another (or to the top level)", Move),
+        new("validate", "tecton validate <file.tct> [--generate] [--json]", "Check the project; --generate also runs the generator's own checks", ValidateCmd),
+        new("generate", "tecton generate <file.tct> [<node>] [--json]", "Generate buildings and report what came out (writes nothing)", Generate),
+        new("export", "tecton export <file.tct> --out <dir> [--node <node>] [--json]", "Write game-ready files: GLB + LODs + Noor manifests + placement manifest", ExportCmd),
+        new("styles", "tecton styles [--json]", "List the building styles", Styles),
+        new("properties", "tecton properties [--kind <site|group|building>] [--json]", "List the properties 'set' understands", PropertiesCmd),
+    ];
+
+    public static int Run(string[] argv, TextWriter stdout, TextWriter stderr)
+    {
+        Args args;
+        try { args = Args.Parse(argv); }
+        catch (UsageException e) { stderr.WriteLine($"tecton: {e.Message}"); return Exit.Usage; }
+        var json = args.Flag("json");
+        var ctx = new Ctx(stdout, stderr, json);
+
+        if (args.Positional.Count == 0 || args.Positional[0] is "help")
+        {
+            var topic = args.Positional.Count > 1 ? args.Positional[1] : null;
+            return Help(ctx, topic);
+        }
+        var name = args.Positional[0];
+        var cmd = Commands.FirstOrDefault(c => c.Name == name);
+        if (cmd == null) return Fail(ctx, Exit.Usage, "usage", $"unknown command '{name}' (try: tecton help)");
+        if (args.Flag("help")) return Help(ctx, name);
+        args.Positional.RemoveAt(0);
+        try { return cmd.Run(args, ctx); }
+        catch (UsageException e) { return Fail(ctx, Exit.Usage, "usage", $"{e.Message}\nusage: {cmd.Usage}"); }
+        catch (FileNotFoundException e) { return Fail(ctx, Exit.NotFound, "not_found", e.Message); }
+        catch (DirectoryNotFoundException e) { return Fail(ctx, Exit.NotFound, "not_found", e.Message); }
+        catch (NodeNotFound e) { return Fail(ctx, Exit.NotFound, "node_not_found", e.Message); }
+        catch (ProjectFormatException e) { return Fail(ctx, Exit.BadFile, "bad_file", e.Message); }
+        catch (OperationException e) { return Fail(ctx, Exit.Refused, "refused", e.Message); }
+        catch (ArgumentException e) { return Fail(ctx, Exit.Refused, "refused", e.Message); }
+        catch (NotSupportedException e) { return Fail(ctx, Exit.Refused, "refused", e.Message); }
+        catch (IOException e) { return Fail(ctx, Exit.BadFile, "io", e.Message); }
+        catch (UnauthorizedAccessException e) { return Fail(ctx, Exit.BadFile, "io", e.Message); }
+        catch (Exception e) { return Fail(ctx, Exit.Internal, "internal", $"internal error, please report: {e}"); }
+    }
+
+    private sealed class NodeNotFound(string message) : Exception(message);
+
+    private static int Fail(Ctx c, int code, string kind, string message)
+    {
+        if (c.Json) c.Emit(new { Ok = false, Error = new { Kind = kind, ExitCode = code, Message = message } });
+        else c.Err.WriteLine($"tecton: {message}");
+        return code;
+    }
+
+    private static int Help(Ctx c, string? topic)
+    {
+        if (topic != null && Commands.FirstOrDefault(x => x.Name == topic) is { } cmd)
+        {
+            if (c.Json) c.Emit(new { cmd.Name, cmd.Usage, cmd.Summary });
+            else { c.Out.WriteLine(cmd.Usage); c.Out.WriteLine(); c.Out.WriteLine(cmd.Summary); }
+            return Exit.Ok;
+        }
+        if (c.Json)
+        {
+            c.Emit(new { Tool = "tecton", Version = Exporter.Version, Commands = Commands.Select(x => new { x.Name, x.Usage, x.Summary }), ExitCodes = new { Exit.Ok, Exit.Failed, Exit.Usage, Exit.NotFound, Exit.BadFile, Exit.Refused, Exit.Internal } });
+            return Exit.Ok;
+        }
+        c.Out.WriteLine($"Tecton {Exporter.Version}: architectural authoring studio, command line.");
+        c.Out.WriteLine();
+        foreach (var x in Commands) c.Out.WriteLine($"  {x.Name,-11} {x.Summary}");
+        c.Out.WriteLine();
+        c.Out.WriteLine("Every command takes --json (one JSON object on stdout) and --help.");
+        c.Out.WriteLine("Nodes are named by id (b_3f9a01c2) or by a name only one node has.");
+        c.Out.WriteLine("Exit codes: 0 ok, 1 checks failed, 2 usage, 3 not found, 4 unreadable file, 5 change refused, 10 internal error.");
+        return Exit.Ok;
+    }
+
+    // ----- helpers -----
+
+    private static Project Load(string path) => ProjectFile.Load(path);
+
+    private static Node Resolve(Project p, string idOrName) =>
+        p.Resolve(idOrName, out var err) ?? throw new NodeNotFound(err!);
+
+    /// <summary>Applies one operation and saves; the file is untouched if the operation throws.</summary>
+    private static void Change(Project p, string path, IOperation op)
+    {
+        new History(p).Execute(op);
+        ProjectFile.Save(p, path);
+    }
+
+    private static IEnumerable<(string Key, string? Value)> KeyValues(IEnumerable<string> words) => words.Select(w =>
+    {
+        var eq = w.IndexOf('=');
+        if (eq <= 0) throw new UsageException($"'{w}' is not key=value");
+        var v = w[(eq + 1)..];
+        return (w[..eq], v.Length == 0 ? null : v);
+    });
+
+    private static object NodeJson(Project p, Node n) => new
+    {
+        n.Id, n.Kind, n.Name,
+        Properties = Properties.For(n).ToDictionary(d => d.Key, d => d.Get(n)),
+        Children = n.Children.Select(ch => ch.Id),
+        Parent = p.ParentOf(n.Id)?.Id,
+    };
+
+    private static object IssueJson(Issue i) => new { Severity = i.Severity.ToString().ToLowerInvariant(), i.Code, Node = i.NodeId, i.Message };
+
+    // ----- commands -----
+
+    private static int New(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var name = a.Option("name");
+        var force = a.Flag("force");
+        a.RejectUnknown();
+        if (File.Exists(path) && !force) throw new OperationException($"'{path}' exists (use --force to replace it)");
+        var p = new Project { Name = name ?? Path.GetFileNameWithoutExtension(path) };
+        ProjectFile.Save(p, path);
+        c.Emit(new { Ok = true, Path = path, Project = new { p.Id, p.Name } });
+        c.Line($"Created {path} ({p.Name})");
+        return Exit.Ok;
+    }
+
+    private static int Info(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        a.RejectUnknown();
+        if (c.Json)
+        {
+            object Tree(Node n) => new { n.Id, n.Kind, n.Name, n.Visible, n.Locked, Origin = n.Source.Origin, Children = n.Children.Select(Tree) };
+            c.Emit(new { Ok = true, p.Id, p.Name, p.FormatVersion, p.Units, p.Axes, p.Geo, Counts = p.Walk().GroupBy(e => e.Node.Kind).ToDictionary(g => g.Key, g => g.Count()), Nodes = p.Nodes.Select(Tree) });
+            return Exit.Ok;
+        }
+        c.Out.WriteLine($"{p.Name}  ({p.Id})");
+        if (p.Geo?.Projection is { } proj) c.Out.WriteLine($"  geo: {proj}, origin {p.Geo.Origin.X},{p.Geo.Origin.Y}");
+        if (p.Nodes.Count == 0) c.Out.WriteLine("  (empty: tecton add building ... to start)");
+        void Print(Node n, string indent)
+        {
+            var extra = n is BuildingNode b ? $"  {b.Generator.Style ?? "auto"}, {b.Facts.Levels?.ToString() ?? "?"} fl, {Plan.Area(b.Footprint.Outer):0} m²" : "";
+            var flags = (n.Visible ? "" : " [hidden]") + (n.Locked ? " [locked]" : "") + (n.Source.Origin != Origin.Handcrafted ? $" [{n.Source.Origin.ToString().ToLowerInvariant()}]" : "");
+            c.Out.WriteLine($"{indent}{n.Kind,-8} {n.Id}  {n.Name}{extra}{flags}");
+            foreach (var ch in n.Children) Print(ch, indent + "  ");
+        }
+        foreach (var n in p.Nodes) Print(n, "  ");
+        return Exit.Ok;
+    }
+
+    private static int ProjectCmd(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        a.RejectUnknown();
+        var p = Load(path);
+        var changes = KeyValues(a.Positional.Skip(1)).ToList();
+        foreach (var (k, v) in changes)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            switch (k)
+            {
+                case "name": p.Name = v ?? throw new OperationException("a project needs a name"); break;
+                case "projection": (p.Geo ??= new()).Projection = v; break;
+                case "origin":
+                    var o = Properties.ParsePosition(v, Vector3.Zero);
+                    (p.Geo ??= new()).Origin = new Vector2(o.X, o.Z); break;
+                case "latitude": (p.Geo ??= new()).Latitude = v == null ? null : double.Parse(v, inv); break;
+                case "longitude": (p.Geo ??= new()).Longitude = v == null ? null : double.Parse(v, inv); break;
+                case "attribution": (p.Geo ??= new()).Attribution = v == null ? [] : [.. v.Split('|', StringSplitOptions.TrimEntries)]; break;
+                default: throw new UsageException($"unknown project setting '{k}' (name, projection, origin, latitude, longitude, attribution)");
+            }
+        }
+        if (changes.Count > 0) ProjectFile.Save(p, path);
+        c.Emit(new { Ok = true, p.Id, p.Name, p.Geo });
+        c.Line($"{p.Name} ({p.Id})");
+        if (p.Geo != null) c.Line($"  projection {p.Geo.Projection ?? "-"}, origin {p.Geo.Origin.X},{p.Geo.Origin.Y}, lat/lon {p.Geo.Latitude?.ToString() ?? "-"}/{p.Geo.Longitude?.ToString() ?? "-"}");
+        return Exit.Ok;
+    }
+
+    private static int Add(Args a, Ctx c)
+    {
+        var kind = a.At(0, "what to add (site, group or building)");
+        var path = a.At(1, "the project file");
+        var name = a.Option("name");
+        var parent = a.Option("parent");
+        var at = a.Option("at");
+        var rotation = a.Option("rotation");
+        var footprint = a.Option("footprint");
+        var rect = a.Option("rect");
+        var p = Load(path);
+        var ids = p.Walk().Select(e => e.Node.Id).ToHashSet();
+        Node node = kind switch
+        {
+            "site" => new SiteNode { Id = Ids.New("site", ids.Contains) },
+            "group" => new GroupNode { Id = Ids.New("group", ids.Contains) },
+            "building" => new BuildingNode { Id = Ids.New("building", ids.Contains) },
+            _ => throw new UsageException($"can't add a '{kind}' (site, group or building)"),
+        };
+        node.Name = name ?? $"{char.ToUpperInvariant(kind[0])}{kind[1..]} {p.Walk().Count(e => e.Node.Kind == kind) + 1}";
+
+        var sets = new List<(string, string?)>();
+        if (at != null) sets.Add(("position", at));
+        if (rotation != null) sets.Add(("rotation", rotation));
+        if (node is BuildingNode b)
+        {
+            if (footprint != null && rect != null) throw new UsageException("give --footprint or --rect, not both");
+            if (rect != null)
+            {
+                var wd = rect.ToLowerInvariant().Split('x');
+                if (wd.Length != 2 || Properties.ParseFloat(wd[0]) is not { } w || Properties.ParseFloat(wd[1]) is not { } d) throw new UsageException($"--rect wants <width>x<depth>, e.g. 20x12, not '{rect}'");
+                b.Footprint.Outer = Plan.Rectangle(w, d);
+            }
+            else if (footprint != null) sets.Add(("footprint", footprint));
+            else throw new UsageException("a building needs --footprint \"x,z x,z ...\" or --rect <width>x<depth>");
+            // A seed from the id unless one is given: stable, and different for every building.
+            b.Generator.Seed = Ids.SeedFor(b.Id);
+            foreach (var def in Properties.All.Where(d => d.AppliesTo(b) && d.Key is not ("footprint" or "position" or "rotation" or "name")))
+                if (a.Option(def.Key.Replace('_', '-')) is { } v1) sets.Add((def.Key, v1));
+                else if (def.Key.Contains('_') && a.Option(def.Key) is { } v2) sets.Add((def.Key, v2));
+        }
+        a.RejectUnknown();
+
+        var ops = new List<IOperation> { new AddNode(node, parent == null ? null : Resolve(p, parent).Id) };
+        ops.AddRange(sets.Select(s => (IOperation)new SetProperty(node.Id, s.Item1, s.Item2)));
+        Change(p, path, new Batch($"add {kind}", ops));
+        c.Emit(new { Ok = true, node.Id, node.Kind, node.Name });
+        c.Line($"Added {kind} {node.Id} ({node.Name})");
+        return Exit.Ok;
+    }
+
+    private static int Set(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var target = a.At(1, "the node");
+        a.RejectUnknown();
+        var changes = KeyValues(a.Positional.Skip(2)).ToList();
+        if (changes.Count == 0) throw new UsageException("nothing to set: give key=value");
+        var p = Load(path);
+        var n = Resolve(p, target);
+        Change(p, path, new Batch($"set {string.Join(", ", changes.Select(x => x.Key))}", changes.Select(x => (IOperation)new SetProperty(n.Id, x.Key, x.Value)).ToList()));
+        c.Emit(new { Ok = true, Node = NodeJson(p, n) });
+        foreach (var (k, _) in changes) c.Line($"{n.Name}: {Properties.Find(k)!.Key} = {Properties.Find(k)!.Get(n) ?? "(auto)"}");
+        return Exit.Ok;
+    }
+
+    private static int Get(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var n = Resolve(p, a.At(1, "the node"));
+        a.RejectUnknown();
+        c.Emit(new { Ok = true, Node = NodeJson(p, n) });
+        c.Line($"{n.Kind} {n.Id}  {n.Name}");
+        foreach (var d in Properties.For(n)) c.Line($"  {d.Key,-13} {d.Get(n) ?? "(auto)"}");
+        if (n.Source.Osm is { } o) c.Line($"  {"osm",-13} {o}  ({o.Tags.Count} tags)");
+        return Exit.Ok;
+    }
+
+    private static int Remove(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var p = Load(path);
+        var n = Resolve(p, a.At(1, "the node"));
+        a.RejectUnknown();
+        Change(p, path, new RemoveNode(n.Id));
+        c.Emit(new { Ok = true, Removed = n.Id });
+        c.Line($"Removed {n.Kind} {n.Id} ({n.Name})");
+        return Exit.Ok;
+    }
+
+    private static int Move(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var to = a.Option("to");
+        var top = a.Flag("top");
+        a.RejectUnknown();
+        if ((to == null) == !top) throw new UsageException("give --to <parent> or --top");
+        var p = Load(path);
+        var n = Resolve(p, a.At(1, "the node"));
+        var parent = to == null ? null : Resolve(p, to);
+        Change(p, path, new MoveNode(n.Id, parent?.Id));
+        c.Emit(new { Ok = true, n.Id, Parent = parent?.Id });
+        c.Line($"Moved {n.Name} to {parent?.Name ?? "the top level"}");
+        return Exit.Ok;
+    }
+
+    private static int ValidateCmd(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var generate = a.Flag("generate");
+        a.RejectUnknown();
+        var issues = Validator.Check(p);
+        if (generate && !issues.Any(i => i.Severity == Severity.Error))
+            foreach (var b in Bridge.Buildings(p)) issues.AddRange(Bridge.Generate(p, b).Issues);
+        var errors = issues.Count(i => i.Severity == Severity.Error);
+        var status = errors > 0 ? "error" : issues.Any(i => i.Severity == Severity.Warning) ? "warning" : "pass";
+        c.Emit(new { Ok = errors == 0, Status = status, Issues = issues.Select(IssueJson) });
+        foreach (var i in issues) c.Line($"{i.Severity.ToString().ToLowerInvariant(),-7} {i.Code,-30} {i.Message}");
+        c.Line(status == "pass" ? "All good." : $"{errors} error(s), {issues.Count - errors} other finding(s).");
+        return errors > 0 ? Exit.Failed : Exit.Ok;
+    }
+
+    private static int Generate(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var under = a.Positional.Count > 1 ? Resolve(p, a.Positional[1]) : null;
+        a.RejectUnknown();
+        var results = Bridge.Buildings(p, under).Select(b => Bridge.Generate(p, b)).ToList();
+        c.Emit(new
+        {
+            Ok = results.All(r => r.Ok),
+            Buildings = results.Select(r => new { r.Node.Id, r.Node.Name, r.Ok, r.Style, r.Levels, r.Height, r.Roof, r.Triangles, Status = r.Building.Report.Status, Issues = r.Issues.Select(IssueJson) }),
+        });
+        foreach (var r in results)
+        {
+            c.Line($"{r.Node.Id}  {r.Node.Name}: {(r.Ok ? $"{r.Style}, {r.Levels} storeys, {r.Height:0.#} m, {r.Roof} roof, {r.Triangles:N0} triangles" : "FAILED")}");
+            foreach (var i in r.Issues.Where(i => i.Severity != Severity.Info)) c.Line($"    {i.Severity.ToString().ToLowerInvariant()}: {i.Message}");
+        }
+        if (results.Count == 0) c.Line("No visible buildings.");
+        return results.All(r => r.Ok) ? Exit.Ok : Exit.Failed;
+    }
+
+    private static int ExportCmd(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var outDir = a.Required("out");
+        var nodeArg = a.Option("node");
+        a.RejectUnknown();
+        var under = nodeArg == null ? null : Resolve(p, nodeArg);
+        var errors = Validator.Check(p).Where(i => i.Severity == Severity.Error).ToList();
+        if (errors.Count > 0)
+        {
+            c.Emit(new { Ok = false, Status = "error", Issues = errors.Select(IssueJson) });
+            foreach (var i in errors) c.Err.WriteLine($"tecton: {i.Message}");
+            return Exit.Failed;
+        }
+        var (manifest, assets, _) = Exporter.Export(p, outDir, under);
+        var ok = assets.All(x => x.Status != "error");
+        c.Emit(new { Ok = ok, Manifest = manifest, Assets = assets.Select(x => new { x.NodeId, x.Name, x.Status, x.Model, x.Triangles }) });
+        foreach (var x in assets) c.Line($"{x.Status,-6} {x.Name} -> {(x.Model == "" ? "(nothing)" : x.Model)}");
+        c.Line($"Manifest: {manifest}");
+        return ok ? Exit.Ok : Exit.Failed;
+    }
+
+    private static int Styles(Args a, Ctx c)
+    {
+        a.RejectUnknown();
+        c.Emit(new { Ok = true, Styles = StyleCatalog.All });
+        foreach (var s in StyleCatalog.All) c.Line($"  {s.Name,-16} {s.Description}");
+        return Exit.Ok;
+    }
+
+    private static int PropertiesCmd(Args a, Ctx c)
+    {
+        var kind = a.Option("kind");
+        a.RejectUnknown();
+        var defs = Properties.All.Where(d => kind == null || d.Kinds.Count == 0 || d.Kinds.Contains(kind)).ToList();
+        c.Emit(new { Ok = true, Properties = defs.Select(d => new { d.Key, d.Type, d.Description, Kinds = d.Kinds.Count == 0 ? ["any"] : d.Kinds }) });
+        foreach (var d in defs) c.Line($"  {d.Key,-13} {d.Type,-28} {d.Description}{(d.Kinds.Count == 0 ? "" : $"  [{string.Join(", ", d.Kinds)}]")}");
+        return Exit.Ok;
+    }
+}

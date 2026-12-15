@@ -1,0 +1,112 @@
+using System.Numerics;
+using BB = BadBuilding;
+using Tecton.Geometry;
+using Tecton.Model;
+using Tecton.Validation;
+
+namespace Tecton.Procedural;
+
+/// <summary>A generated building and what a person or agent wants to know about it.</summary>
+public sealed record Generated(BuildingNode Node, BB.Model.Building Building)
+{
+    public string? Style => Building.Plan?.Style;
+    public int? Levels => Building.Plan?.Levels.Value;
+    public float? Height => Building.Plan?.Height.Value;
+    public string? Roof => Building.Plan?.Roof.Value;
+    public int Triangles => Building.TriangleCount;
+    public bool Ok => !Building.Report.HasErrors && Building.Modules.Count > 0;
+
+    /// <summary>The generator's findings, as Tecton issues on this node.</summary>
+    public IEnumerable<Issue> Issues => Building.Report.Issues.Select(i => new Issue(
+        i.Severity switch { BB.Validation.Severity.Error => Severity.Error, BB.Validation.Severity.Warn => Severity.Warning, _ => Severity.Info },
+        i.Code, Node.Id, $"{Node.Name}: {i.Message}{(i.Fallback is { } f ? $" ({f})" : "")}"));
+}
+
+/// <summary>
+/// Turns a Tecton building into a BadBuilding request and generates it (T2). The other buildings of the project are
+/// its neighbours, in its own space, so two houses drawn wall to wall get a party wall without being told.
+/// </summary>
+public static class Bridge
+{
+    /// <summary>Neighbours further than this from the outline are not passed on (BadBuilding looks at most ~25 m out).</summary>
+    public const float NeighbourRange = 40f;
+
+    public static BB.Model.BuildingRequest ToRequest(Project p, BuildingNode b)
+    {
+        var f = b.Facts;
+        var osm = b.Source.Osm;
+        var toProject = p.ToProjectSpace(b);
+        var toLocal = p.ToNodeSpace(b);
+        var (min, max) = Bounds(b.Footprint.Outer.Select(toProject));
+        var neighbours = new List<BB.Model.Ring>();
+        foreach (var (n, _) in p.Walk())
+        {
+            if (n is not BuildingNode other || other == b || !Shown(p, other) || other.Footprint.Outer.Count < 3) continue;
+            var world = other.Footprint.Outer.Select(p.ToProjectSpace(other)).ToList();
+            var (omin, omax) = Bounds(world);
+            if (omin.X > max.X + NeighbourRange || omax.X < min.X - NeighbourRange || omin.Y > max.Y + NeighbourRange || omax.Y < min.Y - NeighbourRange) continue;
+            neighbours.Add(new BB.Model.Ring(world.Select(toLocal).ToList()) { Top = other.Facts.Height });
+        }
+
+        return new BB.Model.BuildingRequest
+        {
+            Id = osm != null ? $"osm:{osm.Type[0]}{osm.Id}" : $"tecton:{b.Id}",
+            AssetId = Ids.AssetId(p, b),
+            Seed = b.Generator.Seed,
+            Outer = new BB.Model.Ring(b.Footprint.Outer),
+            Holes = b.Footprint.Holes.Select(h => new BB.Model.Ring(h)).ToList(),
+            Type = f.Type,
+            Levels = f.Levels,
+            Height = f.Height,
+            MinHeight = f.MinHeight,
+            Roof = f.Roof,
+            RoofHeight = f.RoofHeight,
+            StartYear = f.StartYear,
+            Heritage = f.Heritage ?? false,
+            Architecture = f.Architecture,
+            Material = f.Material,
+            HouseNumber = f.HouseNumber,
+            Decay = f.Decay ?? 0f,
+            Entrances = b.Entrances.Select(e => new BB.Model.Entrance(e.Position, e.Kind)).ToList(),
+            Neighbours = neighbours,
+            // Facts on an OSM building are mapped data unless the author changed them; until facts carry their own
+            // source (roadmap), an OSM building's facts count as mapped, everything else as the author's request.
+            FromOsm = b.Source.Origin == Origin.Osm,
+            Style = b.Generator.Style,
+            Preset = b.Generator.Preset,
+            StageSeeds = new Dictionary<string, ulong>(b.Generator.StageSeeds),
+        };
+    }
+
+    /// <summary>Generates one building. Never throws for a bad footprint: BadBuilding reports it instead.</summary>
+    public static Generated Generate(Project p, BuildingNode b)
+    {
+        if (b.Generator.Engine != "badbuilding")
+            throw new NotSupportedException($"{b.Name}: generator '{b.Generator.Engine}' is not available (only badbuilding)");
+        if (b.Generator.Style is { } s && !StyleCatalog.Exists(s))
+            throw new ArgumentException($"{b.Name}: unknown style '{s}' (styles: {string.Join(", ", StyleCatalog.All.Select(x => x.Name))})");
+        return new Generated(b, BB.Generation.BuildingGenerator.Generate(ToRequest(p, b)));
+    }
+
+    /// <summary>Every visible building in the project, or the buildings under one node.</summary>
+    public static IEnumerable<BuildingNode> Buildings(Project p, Node? under = null)
+    {
+        var scope = under == null ? p : new Project { Nodes = [under] };
+        foreach (var (n, _) in scope.Walk())
+            if (n is BuildingNode b && Shown(p, b)) yield return b;
+    }
+
+    /// <summary>A node is shown when it and all its ancestors are visible.</summary>
+    public static bool Shown(Project p, Node n)
+    {
+        for (Node? x = n; x != null; x = p.ParentOf(x.Id)) if (!x.Visible) return false;
+        return true;
+    }
+
+    private static (Vector2 Min, Vector2 Max) Bounds(IEnumerable<Vector2> pts)
+    {
+        Vector2 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var q in pts) { min = Vector2.Min(min, q); max = Vector2.Max(max, q); }
+        return (min, max);
+    }
+}

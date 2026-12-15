@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tecton.Core/Tecton.Core.csproj" />
+    <Project Path="src/Tecton.Procedural/Tecton.Procedural.csproj" />
+    <Project Path="src/Tecton.Cli/Tecton.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tecton.Tests/Tecton.Tests.csproj" />
+  </Folder>
+</Solution>

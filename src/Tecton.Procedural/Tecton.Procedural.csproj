@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The bridge to BadBuilding: turns Tecton buildings into BadBuilding requests, generates, exports (T2). -->
+  <PropertyGroup>
+    <RootNamespace>Tecton.Procedural</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Tecton.Core\Tecton.Core.csproj" />
+    <ProjectReference Include="$(BadBuildingRoot)src\BadBuilding.Core\BadBuilding.Core.csproj" />
+  </ItemGroup>
+  <Target Name="CheckBadBuilding" BeforeTargets="ResolveProjectReferences">
+    <Error Condition="!Exists('$(BadBuildingRoot)src\BadBuilding.Core\BadBuilding.Core.csproj')"
+           Text="BadBuilding not found at $(BadBuildingRoot). Clone https://github.com/badsadcode/BadBuilding beside Tecton (../BadBuilding), or pass -p:BadBuildingRoot=path/to/BadBuilding/" />
+  </Target>
+</Project>

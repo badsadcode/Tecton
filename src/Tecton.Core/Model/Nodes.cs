@@ -1,0 +1,133 @@
+using System.Numerics;
+using System.Text.Json.Serialization;
+
+namespace Tecton.Model;
+
+/// <summary>
+/// Where a node came from (T4). Kept for the node's whole life: an OSM building stays one after it is edited, so an
+/// export can still say which real feature it replaces.
+/// </summary>
+public enum Origin { Handcrafted, Procedural, Osm, Imported }
+
+/// <summary>The OSM feature a node was made from: enough to find it again on a refresh and for a game to replace it.</summary>
+public sealed class OsmRef
+{
+    /// <summary>"way" or "relation" (buildings are never nodes).</summary>
+    public required string Type { get; set; }
+    public required long Id { get; set; }
+    /// <summary>The tags as imported, untouched: the evidence behind the building's facts.</summary>
+    public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
+    public override string ToString() => $"{Type}/{Id}";
+}
+
+public sealed class Provenance
+{
+    public Origin Origin { get; set; } = Origin.Handcrafted;
+    public OsmRef? Osm { get; set; }
+    /// <summary>Free text: where an imported thing came from, a licence or attribution line.</summary>
+    public string? Note { get; set; }
+}
+
+/// <summary>Placement relative to the parent node: metres, +X east, +Y up, +Z south (T5), and a turn about +Y.</summary>
+public sealed class Transform
+{
+    public Vector3 Position { get; set; }
+    /// <summary>Degrees about +Y; positive turns +X towards −Z (counter-clockwise seen from above, as in glTF).</summary>
+    public float Rotation { get; set; }
+}
+
+/// <summary>
+/// One thing in a project. Every node has an id that never changes (T4): the GUI, the CLI, AI agents and exports all
+/// refer to it by that id, so renaming or moving a node never breaks a reference.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(SiteNode), "site")]
+[JsonDerivedType(typeof(GroupNode), "group")]
+[JsonDerivedType(typeof(BuildingNode), "building")]
+public abstract class Node
+{
+    [JsonPropertyOrder(-10)] public required string Id { get; set; }
+    [JsonPropertyOrder(-9)] public string Name { get; set; } = "";
+    [JsonPropertyOrder(-8)] public Transform Transform { get; set; } = new();
+    [JsonPropertyOrder(-7)] public bool Visible { get; set; } = true;
+    /// <summary>A locked node is never changed by an operation or a regeneration until it is unlocked.</summary>
+    [JsonPropertyOrder(-6)] public bool Locked { get; set; }
+    [JsonPropertyOrder(-5)] public Provenance Source { get; set; } = new();
+    /// <summary>User metadata, for the author's own tools and for consumers; Tecton never interprets it.</summary>
+    [JsonPropertyOrder(-4)] public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
+    [JsonPropertyOrder(100)] public List<Node> Children { get; set; } = [];
+
+    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", _ => "node" };
+    /// <summary>Whether this kind may hold children (a building's parts are not nodes yet).</summary>
+    [JsonIgnore] public bool IsContainer => this is not BuildingNode;
+}
+
+/// <summary>A place: a property, a compound, a street. Holds buildings, structures and groups.</summary>
+public sealed class SiteNode : Node;
+
+/// <summary>Organisation only: no meaning beyond grouping and a shared transform.</summary>
+public sealed class GroupNode : Node;
+
+/// <summary>A footprint: outer ring and holes, plan points (x, z) in metres in the node's own space, no repeated last point.</summary>
+public sealed class Footprint
+{
+    public List<Vector2> Outer { get; set; } = [];
+    public List<List<Vector2>> Holes { get; set; } = [];
+}
+
+/// <summary>A door the author or OSM placed on the outline.</summary>
+public sealed class EntranceDef
+{
+    public Vector2 Position { get; set; }
+    /// <summary>"main", "service", "garage"…: passed on to the generator.</summary>
+    public string Kind { get; set; } = "main";
+}
+
+/// <summary>
+/// What is known about a building. Null means "not given": the generator infers it and says so. A value set here is
+/// a decision of the author (or OSM's, see <see cref="Provenance"/>) and wins over anything the generator would choose.
+/// </summary>
+public sealed class BuildingFacts
+{
+    /// <summary>OSM building=* vocabulary: house, apartments, retail, industrial, garage, church, yes…</summary>
+    public string? Type { get; set; }
+    public int? Levels { get; set; }
+    public float? Height { get; set; }
+    /// <summary>Walls start this far above the ground (a part in the air).</summary>
+    public float? MinHeight { get; set; }
+    /// <summary>OSM roof:shape vocabulary: flat, gabled, hipped, pyramidal, skillion…</summary>
+    public string? Roof { get; set; }
+    public float? RoofHeight { get; set; }
+    public int? StartYear { get; set; }
+    public bool? Heritage { get; set; }
+    public string? Architecture { get; set; }
+    public string? Material { get; set; }
+    public string? HouseNumber { get; set; }
+    /// <summary>0 kept .. 1 a ruin.</summary>
+    public float? Decay { get; set; }
+}
+
+/// <summary>How a building is generated. The engine is BadBuilding for now (T2); the field leaves room for others.</summary>
+public sealed class GeneratorSettings
+{
+    public string Engine { get; set; } = "badbuilding";
+    public ulong Seed { get; set; }
+    /// <summary>Force a style (see <c>tecton styles</c>); null lets the generator choose from the facts.</summary>
+    public string? Style { get; set; }
+    /// <summary>A regional or alternate-world preset (e.g. "brutalist").</summary>
+    public string? Preset { get; set; }
+    /// <summary>Reroll one stage ("plan", "look", "facade", "detail") and keep the rest.</summary>
+    public SortedDictionary<string, ulong> StageSeeds { get; set; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>
+/// A building: a footprint, what is known about it and how to generate it. Its geometry is never stored, only
+/// derived, so any change of fact, style or seed regenerates it and nothing the author decided is lost (T4).
+/// </summary>
+public sealed class BuildingNode : Node
+{
+    public Footprint Footprint { get; set; } = new();
+    public BuildingFacts Facts { get; set; } = new();
+    public GeneratorSettings Generator { get; set; } = new();
+    public List<EntranceDef> Entrances { get; set; } = [];
+}

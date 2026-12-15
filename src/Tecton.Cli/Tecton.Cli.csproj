@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tecton command: the same operations as the desktop app, for people, scripts and AI agents (T6). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>tecton</AssemblyName>
+    <RootNamespace>Tecton.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Tecton.Core\Tecton.Core.csproj" />
+    <ProjectReference Include="..\Tecton.Procedural\Tecton.Procedural.csproj" />
+  </ItemGroup>
+</Project>
