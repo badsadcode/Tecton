@@ -16,14 +16,25 @@ The order follows one rule: **every milestone ends with something Tom can use**,
       properties; `--json` everywhere, stable exit codes (CLI.md).
 - [x] 44 tests; devlog page started.
 
-## Milestone 1 — the window (next)
+## Milestone 1 — the window (done, 15 December 2026)
 The desktop app's first real version: open, edit and save the same `.tct` files the CLI makes.
-- Avalonia shell (T8, to confirm), Everforest theme, dockable panels: project tree, properties, 3D viewport.
-- 3D viewport showing generated buildings (orbit, pan, zoom, perspective/orthographic, top view).
-- Property panel driven by the property table; undo/redo; autosave and recovery.
-- Draw a footprint in the top view with grid snapping and exact dimensions.
-- Style picker with descriptions; regenerate on change, with the seed "reroll" button.
-- `tecton render`: a headless picture of a project, for agents and the devlog.
+- [x] Avalonia 12 app (T8), Everforest theme; project tree, 3D viewport, properties and problems panels with splitters.
+- [x] OpenGL viewport: orbit, pan, zoom, perspective and top (orthographic) views, framing, click to select,
+      selection highlight, footprint outlines, grid; generation in the background, cached per building.
+- [x] Properties panel from the property table (T6): text, toggles, style and roof pickers, inline refusals.
+- [x] Undo/redo, delete, reroll seed; New/Open/Save/Save As; unsaved-changes prompts; autosave every 30 s and
+      recovery on the next open (also for never-saved projects).
+- [x] Draw a footprint: grid snap, corner snap, 15° steps with Shift, live length and angle, Backspace and Esc.
+- [x] Export from the app; problems list including overlapping buildings (T12).
+- [x] `tecton render`: a picture of a project without a GPU (T11).
+- [x] Tested end to end by a robot mouse on a virtual screen (Xvfb + xdotool); 56 tests.
+- [ ] Not yet: dockable/rearrangeable panels and saved layouts; customisable shortcuts; "unsaved" clearing when
+      undo returns to the saved state.
+
+## Milestone 1½ — hands on (next)
+- Drag a footprint's corners and edges in the viewport; move and rotate buildings with handles; multi-selection.
+- Duplicate (with a new seed), copy and paste between projects.
+- Measurements and dimension labels in the top view; reference image underlay with scale.
 
 ## Milestone 2 — real places
 - OSM import: a local `.osm`/`.pbf` file or an area downloaded online; select buildings on a map.

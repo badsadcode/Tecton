@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\Tecton.Core\Tecton.Core.csproj" />
     <ProjectReference Include="..\..\src\Tecton.Procedural\Tecton.Procedural.csproj" />
     <ProjectReference Include="..\..\src\Tecton.Cli\Tecton.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Tecton.App\Tecton.App.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

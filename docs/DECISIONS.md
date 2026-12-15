@@ -65,7 +65,31 @@ override layer; nothing in Tecton depends on Baltic Drive.
 Asset ids are UUID v5 of the project id and node id under Tecton's namespace `3c0f6e2a-9d41-5b7e-8a26-71e4c5d0b9a3`
 (fixed: never change it), so a node exports with the same identity forever, from any machine.
 
-## T8 — The desktop app: Avalonia (proposed, to confirm with Tom)
-Cross-platform C# UI with real docking (Dock.Avalonia), good text and theming (an Everforest theme), an
-OpenGL/Vulkan control for the 3D viewport, and headless rendering for automated screenshots. It sits on
-`Tecton.Core` and `Tecton.Procedural` only, like the CLI. Not built yet.
+## T8 — The desktop app: Avalonia 12 (Tom, 15 Dec 2026)
+Cross-platform C# UI, an Everforest palette over the Fluent theme (`App.axaml`, `Styles.axaml`), Inter font. The
+3D viewport is Avalonia's `OpenGlControlBase` driven through Silk.NET's GL bindings, with one shader source for
+desktop GL 3.3 and GLES 3.0 (Windows uses ANGLE). The app sits on `Tecton.Core` and `Tecton.Procedural` only,
+like the CLI, and changes projects only through operations. Panels are fixed with splitters for now; real docking
+(Dock.Avalonia) is a later step, once the panel set settles.
+Generation runs off the UI thread on a snapshot of the project, cached per building by `Scene.Key` (the building
+itself, where it stands, and its neighbours' outlines), so an edit regenerates that building and its neighbours,
+never the whole site.
+
+## T9 — Software OpenGL only on request
+Avalonia refuses Mesa's software renderer (llvmpipe) because it is slow. Machines without a GPU (VMs, CI, Sage's
+container) start Tecton with `TECTON_SOFTWARE_GL=1`; otherwise the viewport says plainly that it needs OpenGL instead
+of staying blank. `TECTON_DEBUG=1` prints Avalonia's warnings and the renderer in use.
+
+## T10 — Two programs, two names: `tecton` and `TectonStudio`
+The CLI is `tecton` (what people and agents type). The desktop app's assembly is `TectonStudio`: `Tecton` and
+`tecton` are the same file name on Windows and macOS, and one silently replaced the other in a shared folder.
+
+## T11 — Pictures without a GPU: `tecton render`
+A small software rasteriser (`Tecton.Procedural/Renderer.cs`) draws a project with the viewport's camera, light
+and colours, and writes a PNG with no dependencies. Agents can look at what they built; the devlog gets pictures;
+it runs anywhere. The camera (`Camera.cs`) and the scene meshing (`Scene.cs`) live in `Tecton.Procedural` so the app
+and the renderer share them.
+
+## T12 — Overlapping buildings are a warning, touching ones are normal
+Footprints that share area get `buildings.overlap` (warning: it may be intended, e.g. while drawing). Footprints
+that only share a wall are what streets are made of and become party walls (T2, BadBuilding D4).

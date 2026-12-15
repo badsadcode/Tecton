@@ -97,6 +97,19 @@ public class CliTests
     }
 
     [Fact]
+    public void RenderWritesAPicture()
+    {
+        Run("new", P);
+        Run("add", "building", P, "--rect", "10x8", "--name", "A");
+        var png = Path.Combine(_dir, "pics", "a.png");
+        var r = Json("render", P, "--out", png, "--width", "120", "--height", "80", "--top");
+        Assert.True(r.GetProperty("ok").GetBoolean());
+        Assert.Equal(1, r.GetProperty("buildings").GetInt32());
+        Assert.True(new FileInfo(png).Length > 100);
+        Assert.Equal(Exit.Usage, Run("render", P, "--out", png, "--width", "0").Code);
+    }
+
+    [Fact]
     public void ProjectGeoSettings()
     {
         Run("new", P);

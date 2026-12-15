@@ -8,9 +8,10 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 - **The devlog:** [docs/devlog/index.html](docs/devlog/index.html), in plain words (served by GitHub Pages from `/docs`)
 - **Why things are the way they are:** [docs/DECISIONS.md](docs/DECISIONS.md)
 
-**Status: milestone 0, the foundation.** The project model, the `.tct` file, undo/redo, validation, generation
-through [BadBuilding](https://github.com/badsadcode/BadBuilding) (all of its 15 styles), export, and the `tecton`
-command line. The desktop app is next.
+**Status: milestone 1, the window.** A desktop app (Tecton Studio) with a 3D viewport, footprint drawing, a
+properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
+[BadBuilding](https://github.com/badsadcode/BadBuilding) (all 15 of its styles), game export and the `tecton`
+command line.
 
 ## Getting started
 
@@ -32,9 +33,22 @@ BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuildin
 
 ## Try it
 
+The desktop app:
+
+```bash
+dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
+```
+
+Click a building, change its storeys or style on the right, press **B** to draw a new one (click the corners,
+click the first one again to finish), **T** for the top view, **Ctrl+Z** to undo. On a machine without a GPU, set
+`TECTON_SOFTWARE_GL=1` first.
+
+The command line:
+
 ```bash
 dotnet run --project src/Tecton.Cli -- generate samples/ulica_prozna.tct
 dotnet run --project src/Tecton.Cli -- export samples/ulica_prozna.tct --out out/street
+dotnet run --project src/Tecton.Cli -- render samples/ulica_prozna.tct --out street.png
 ```
 
 Or build a street from nothing:
@@ -56,7 +70,8 @@ where each model goes and, for OpenStreetMap buildings, which real building it r
 | | |
 |---|---|
 | `src/Tecton.Core` | the project model, the `.tct` file, operations with undo/redo, validation. No dependencies |
-| `src/Tecton.Procedural` | the bridge to BadBuilding: generation, styles, export |
+| `src/Tecton.Procedural` | the bridge to BadBuilding: generation, styles, export, scene meshes, the software renderer |
+| `src/Tecton.App` | the desktop app, Tecton Studio (Avalonia + OpenGL) |
 | `src/Tecton.Cli` | the `tecton` command ([docs/CLI.md](docs/CLI.md)): `--json` everywhere, for scripts and AI agents |
 | `tests/Tecton.Tests` | xUnit tests |
 | `samples/` | example projects |

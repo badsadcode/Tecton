@@ -1,0 +1,115 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vp="using:Tecton.App.Viewport"
+        xmlns:panels="using:Tecton.App.Panels"
+        x:Class="Tecton.App.MainWindow"
+        Title="Tecton" Width="1500" Height="900" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <!-- menu + brand -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource Bg0Brush}" BorderBrush="{StaticResource Bg2Brush}" BorderThickness="0,0,0,1">
+      <DockPanel Height="38">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="14,0,10,0" Spacing="9" VerticalAlignment="Center">
+          <Path Data="M8,1 L15,5 L15,13 L8,17 L1,13 L1,5 Z M8,1 L8,17 M1,5 L8,9 L15,5 M1,9 L8,13 L15,9"
+                Stroke="{StaticResource GreenBrush}" StrokeThickness="1.4" StrokeJoin="Round" Width="16" Height="18" Stretch="Uniform" />
+          <TextBlock Text="TECTON" FontWeight="Bold" LetterSpacing="2.5" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+        <Menu x:Name="MainMenu" VerticalAlignment="Center">
+          <MenuItem Header="_File">
+            <MenuItem x:Name="MenuNew" Header="_New" InputGesture="Ctrl+N" />
+            <MenuItem x:Name="MenuOpen" Header="_Open…" InputGesture="Ctrl+O" />
+            <MenuItem x:Name="MenuSave" Header="_Save" InputGesture="Ctrl+S" />
+            <MenuItem x:Name="MenuSaveAs" Header="Save _As…" InputGesture="Ctrl+Shift+S" />
+            <Separator />
+            <MenuItem x:Name="MenuExport" Header="_Export for games…" InputGesture="Ctrl+E" />
+            <Separator />
+            <MenuItem x:Name="MenuQuit" Header="_Quit" InputGesture="Ctrl+Q" />
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem x:Name="MenuUndo" Header="_Undo" InputGesture="Ctrl+Z" />
+            <MenuItem x:Name="MenuRedo" Header="_Redo" InputGesture="Ctrl+Y" />
+            <Separator />
+            <MenuItem x:Name="MenuDelete" Header="_Delete" InputGesture="Delete" />
+            <MenuItem x:Name="MenuReroll" Header="Re_roll seed" InputGesture="Ctrl+R" />
+          </MenuItem>
+          <MenuItem Header="_Add">
+            <MenuItem x:Name="MenuDraw" Header="Building by _drawing its footprint" InputGesture="B" />
+            <MenuItem x:Name="MenuAddRect" Header="Building (_rectangle)" />
+            <Separator />
+            <MenuItem x:Name="MenuAddSite" Header="_Site" />
+            <MenuItem x:Name="MenuAddGroup" Header="_Group" />
+          </MenuItem>
+          <MenuItem Header="_View">
+            <MenuItem x:Name="MenuPersp" Header="_Perspective" InputGesture="P" />
+            <MenuItem x:Name="MenuTop" Header="_Top (plan)" InputGesture="T" />
+            <MenuItem x:Name="MenuFrame" Header="_Frame selection" InputGesture="F" />
+            <MenuItem x:Name="MenuFrameAll" Header="Frame _all" InputGesture="Home" />
+          </MenuItem>
+          <MenuItem Header="_Help">
+            <MenuItem x:Name="MenuAbout" Header="_About Tecton" />
+          </MenuItem>
+        </Menu>
+      </DockPanel>
+    </Border>
+
+    <!-- toolbar -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource Bg0Brush}" Padding="8,5">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <ToggleButton x:Name="ToolSelect" Classes="tool" Content="⬉  Select" IsChecked="True" ToolTip.Tip="Select, orbit and pan (Esc)" />
+        <ToggleButton x:Name="ToolDraw" Classes="tool" Content="⬠  Draw footprint" ToolTip.Tip="Click corners to draw a new building (B)" />
+        <Button x:Name="BtnAddRect" Classes="tool" Content="▭  Rectangle" ToolTip.Tip="Add a 12 × 10 m building where you're looking" />
+        <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
+        <Button x:Name="BtnUndo" Classes="tool" Content="↶" ToolTip.Tip="Undo (Ctrl+Z)" />
+        <Button x:Name="BtnRedo" Classes="tool" Content="↷" ToolTip.Tip="Redo (Ctrl+Y)" />
+        <Button x:Name="BtnDelete" Classes="tool" Content="✕" ToolTip.Tip="Delete the selection (Delete)" />
+        <Button x:Name="BtnReroll" Classes="tool" Content="🎲  Reroll" ToolTip.Tip="A new seed for the selected building (Ctrl+R)" />
+        <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
+        <ToggleButton x:Name="ViewPersp" Classes="tool" Content="Perspective" IsChecked="True" ToolTip.Tip="(P)" />
+        <ToggleButton x:Name="ViewTop" Classes="tool" Content="Top" ToolTip.Tip="Plan view from above (T)" />
+        <Button x:Name="BtnFrame" Classes="tool" Content="⛶  Frame" ToolTip.Tip="Frame the selection (F), or everything (Home)" />
+        <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
+        <CheckBox x:Name="SnapBox" Content="Snap" IsChecked="True" Margin="6,0" VerticalAlignment="Center" />
+        <TextBlock Text="Grid" Classes="label" Margin="6,0,6,0" />
+        <ComboBox x:Name="GridBox" Width="90" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- status bar -->
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource Bg0Brush}" BorderBrush="{StaticResource Bg2Brush}" BorderThickness="0,1,0,0" Padding="12,4">
+      <DockPanel>
+        <TextBlock x:Name="StatusRight" DockPanel.Dock="Right" Foreground="{StaticResource GreyBrush}" FontSize="12" />
+        <TextBlock x:Name="StatusLeft" FontSize="12" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+
+    <!-- workspace -->
+    <Grid Margin="6" ColumnDefinitions="260,6,*,6,330" RowDefinitions="*,6,130">
+      <Border Classes="panel" Grid.RowSpan="3">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="PROJECT" Classes="panelTitle" />
+          <TreeView x:Name="Tree" Margin="4,0,4,6" />
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Grid.RowSpan="3" ResizeDirection="Columns" />
+
+      <Border Classes="panel" Grid.Column="2" ClipToBounds="True" Padding="0">
+        <vp:ViewportControl x:Name="View" />
+      </Border>
+      <GridSplitter Grid.Column="2" Grid.Row="1" ResizeDirection="Rows" />
+      <Border Classes="panel" Grid.Column="2" Grid.Row="2">
+        <DockPanel>
+          <TextBlock x:Name="ProblemsTitle" DockPanel.Dock="Top" Text="PROBLEMS" Classes="panelTitle" />
+          <ListBox x:Name="Problems" Background="Transparent" Margin="4,0,4,4" />
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="3" Grid.RowSpan="3" ResizeDirection="Columns" />
+      <Border Classes="panel" Grid.Column="4" Grid.RowSpan="3">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="PROPERTIES" Classes="panelTitle" />
+          <panels:PropertiesPanel x:Name="Props" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

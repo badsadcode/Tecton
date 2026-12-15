@@ -65,6 +65,53 @@ public static class Plan
         return On(q1, q2, p1, d1) || On(q1, q2, p2, d2) || On(p1, p2, q1, d3) || On(p1, p2, q2, d4);
     }
 
+    /// <summary>Even-odd point in polygon.</summary>
+    public static bool Contains(IReadOnlyList<Vector2> ring, Vector2 p)
+    {
+        var inside = false;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            if ((ring[i].Y > p.Y) != (ring[j].Y > p.Y) &&
+                p.X < (ring[j].X - ring[i].X) * (p.Y - ring[i].Y) / (ring[j].Y - ring[i].Y) + ring[i].X)
+                inside = !inside;
+        return inside;
+    }
+
+    public static float DistanceToRing(IReadOnlyList<Vector2> ring, Vector2 p)
+    {
+        var best = float.MaxValue;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            Vector2 a = ring[j], b = ring[i], ab = b - a;
+            var t = ab.LengthSquared() < 1e-12f ? 0 : Math.Clamp(Vector2.Dot(p - a, ab) / ab.LengthSquared(), 0, 1);
+            best = MathF.Min(best, Vector2.Distance(p, a + ab * t));
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// True when two outlines share area, not just a boundary: an edge of one properly crosses an edge of the other, or a
+    /// corner (or edge midpoint) of one lies inside the other further than <paramref name="tolerance"/> from its edge.
+    /// </summary>
+    public static bool Overlap(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b, float tolerance = 0.05f)
+    {
+        static float Cross(Vector2 u, Vector2 v) => u.X * v.Y - u.Y * v.X;
+        for (var i = 0; i < a.Count; i++)
+        {
+            Vector2 p1 = a[i], p2 = a[(i + 1) % a.Count];
+            for (var j = 0; j < b.Count; j++)
+            {
+                Vector2 q1 = b[j], q2 = b[(j + 1) % b.Count];
+                float d1 = Cross(q2 - q1, p1 - q1), d2 = Cross(q2 - q1, p2 - q1), d3 = Cross(p2 - p1, q1 - p1), d4 = Cross(p2 - p1, q2 - p1);
+                const float e = 1e-3f;
+                if (((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e))) return true;
+            }
+        }
+        bool Deep(IReadOnlyList<Vector2> ring, Vector2 p) => Contains(ring, p) && DistanceToRing(ring, p) > tolerance;
+        for (var i = 0; i < a.Count; i++) if (Deep(b, a[i]) || Deep(b, (a[i] + a[(i + 1) % a.Count]) / 2)) return true;
+        for (var i = 0; i < b.Count; i++) if (Deep(a, b[i]) || Deep(a, (b[i] + b[(i + 1) % b.Count]) / 2)) return true;
+        return false;
+    }
+
     /// <summary>A w × d rectangle centred on the origin, counter-clockwise from above.</summary>
     public static List<Vector2> Rectangle(float w, float d) =>
         [new(-w / 2, d / 2), new(w / 2, d / 2), new(w / 2, -d / 2), new(-w / 2, -d / 2)];

@@ -142,3 +142,62 @@ public class ProceduralTests
     [InlineData("///", "fallback")]
     public void Slugs(string name, string slug) => Assert.Equal(slug, Exporter.Slug(name, "fallback"));
 }
+
+public class RenderAndSceneTests
+{
+    [Fact]
+    public void RendersAPng()
+    {
+        var p = new Project { Nodes = [Make.Building("b_1")] };
+        var (png, meshes) = Renderer.Render(p, new RenderOptions { Width = 64, Height = 40, Samples = 1 });
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
+        Assert.Equal(64, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+        Assert.Equal(40, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        Assert.True(Assert.Single(meshes).TriangleCount > 0);
+    }
+
+    [Fact]
+    public void RenderingIsRepeatable()
+    {
+        var p = new Project { Nodes = [Make.Building("b_1")] };
+        var o = new RenderOptions { Width = 80, Height = 60, Top = true };
+        Assert.Equal(Renderer.Render(p, o).Png, Renderer.Render(p, o).Png);
+    }
+
+    [Fact]
+    public void SceneKeyChangesWithTheBuildingOrItsNeighbours()
+    {
+        var a = Make.Building("a");
+        var b = Make.Building("b", x: 20);
+        var p = new Project { Nodes = [a, b] };
+        var k = Scene.Key(p, a);
+        Assert.Equal(k, Scene.Key(p, a));
+        b.Transform.Position = new System.Numerics.Vector3(22, 0, 0);   // the neighbour moved: a's party wall changes
+        Assert.NotEqual(k, Scene.Key(p, a));
+        var k2 = Scene.Key(p, a);
+        a.Facts.Levels = 3;
+        Assert.NotEqual(k2, Scene.Key(p, a));
+    }
+
+    [Fact]
+    public void SceneMeshesAreInProjectSpace()
+    {
+        var b = Make.Building("b", 10, 10, x: 100, z: -40);
+        var m = Scene.Build(new Project { Nodes = [b] }, b, "");
+        Assert.True(m.Ok);
+        Assert.InRange(m.Min.X, 94, 96); Assert.InRange(m.Max.X, 104, 106);
+        Assert.InRange(m.Min.Z, -46, -44); Assert.InRange(m.Max.Z, -36, -34);
+    }
+
+    [Fact]
+    public void CameraRaysGoThroughTheTarget()
+    {
+        var c = new Camera { Target = new(10, 2, -5), Yaw = 70, Pitch = 35, Distance = 50 };
+        var (o, d) = c.Ray(0.5f, 0.5f, 1.6f);
+        var closest = o + d * System.Numerics.Vector3.Dot(c.Target - o, d);
+        Assert.True(System.Numerics.Vector3.Distance(closest, c.Target) < 0.01f);
+        c.Orthographic = true; c.Pitch = 90;
+        (o, d) = c.Ray(0.5f, 0.5f, 1.6f);
+        Assert.True(d.Y < -0.99f);
+    }
+}

@@ -25,7 +25,38 @@ public static class Validator
             if (parent != null && !parent.IsContainer) issues.Add(new(Severity.Error, "node.bad_parent", n.Id, $"a {parent.Kind} cannot hold other nodes"));
             if (n is BuildingNode b) CheckBuilding(b, issues);
         }
+        CheckOverlaps(p, issues);
         return issues;
+    }
+
+    /// <summary>
+    /// Buildings whose footprints overlap (not merely touch: walls shared with a neighbour are normal and become party
+    /// walls). Hidden buildings are ignored, like everywhere else.
+    /// </summary>
+    private static void CheckOverlaps(Project p, List<Issue> issues)
+    {
+        const float tolerance = 0.05f;
+        var shapes = p.Walk().Select(e => e.Node).OfType<BuildingNode>()
+            .Where(b => b.Footprint.Outer.Count >= 3 && Shown(p, b))
+            .Select(b =>
+            {
+                var pts = b.Footprint.Outer.Select(p.ToProjectSpace(b)).ToList();
+                return (B: b, Pts: pts, Min: pts.Aggregate(System.Numerics.Vector2.Min), Max: pts.Aggregate(System.Numerics.Vector2.Max));
+            }).ToList();
+        for (var i = 0; i < shapes.Count; i++)
+        for (var j = i + 1; j < shapes.Count; j++)
+        {
+            var (a, b) = (shapes[i], shapes[j]);
+            if (a.Min.X > b.Max.X || b.Min.X > a.Max.X || a.Min.Y > b.Max.Y || b.Min.Y > a.Max.Y) continue;
+            if (Plan.Overlap(a.Pts, b.Pts, tolerance))
+                issues.Add(new(Severity.Warning, "buildings.overlap", a.B.Id, $"{a.B.Name} overlaps {b.B.Name}"));
+        }
+    }
+
+    private static bool Shown(Project p, Node n)
+    {
+        for (Node? x = n; x != null; x = p.ParentOf(x.Id)) if (!x.Visible) return false;
+        return true;
     }
 
     private static void CheckBuilding(BuildingNode b, List<Issue> issues)
@@ -50,13 +81,5 @@ public static class Validator
         if (f.Decay is < 0 or > 1) Add(Severity.Error, "facts.decay_range", "decay must be between 0 and 1");
     }
 
-    private static bool Inside(IReadOnlyList<System.Numerics.Vector2> ring, System.Numerics.Vector2 p)
-    {
-        var inside = false;
-        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
-            if ((ring[i].Y > p.Y) != (ring[j].Y > p.Y) &&
-                p.X < (ring[j].X - ring[i].X) * (p.Y - ring[i].Y) / (ring[j].Y - ring[i].Y) + ring[i].X)
-                inside = !inside;
-        return inside;
-    }
+    private static bool Inside(IReadOnlyList<System.Numerics.Vector2> ring, System.Numerics.Vector2 p) => Plan.Contains(ring, p);
 }

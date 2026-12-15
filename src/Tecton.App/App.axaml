@@ -1,0 +1,45 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Tecton.App.App"
+             RequestedThemeVariant="Dark">
+  <!-- Everforest dark (medium): https://github.com/sainnhe/everforest -->
+  <Application.Resources>
+    <Color x:Key="BgDim">#232a2e</Color>
+    <Color x:Key="Bg0">#2d353b</Color>
+    <Color x:Key="Bg1">#343f44</Color>
+    <Color x:Key="Bg2">#3d484d</Color>
+    <Color x:Key="Bg3">#475258</Color>
+    <Color x:Key="Fg">#d3c6aa</Color>
+    <Color x:Key="Grey">#859289</Color>
+    <Color x:Key="Green">#a7c080</Color>
+    <Color x:Key="Aqua">#83c092</Color>
+    <Color x:Key="Yellow">#dbbc7f</Color>
+    <Color x:Key="Red">#e67e80</Color>
+    <SolidColorBrush x:Key="BgDimBrush" Color="{StaticResource BgDim}" />
+    <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource Bg0}" />
+    <SolidColorBrush x:Key="Bg1Brush" Color="{StaticResource Bg1}" />
+    <SolidColorBrush x:Key="Bg2Brush" Color="{StaticResource Bg2}" />
+    <SolidColorBrush x:Key="Bg3Brush" Color="{StaticResource Bg3}" />
+    <SolidColorBrush x:Key="FgBrush" Color="{StaticResource Fg}" />
+    <SolidColorBrush x:Key="GreyBrush" Color="{StaticResource Grey}" />
+    <SolidColorBrush x:Key="GreenBrush" Color="{StaticResource Green}" />
+    <SolidColorBrush x:Key="AquaBrush" Color="{StaticResource Aqua}" />
+    <SolidColorBrush x:Key="YellowBrush" Color="{StaticResource Yellow}" />
+    <SolidColorBrush x:Key="RedBrush" Color="{StaticResource Red}" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark"
+            Accent="#a7c080" RegionColor="#2d353b" ErrorText="#e67e80"
+            AltHigh="#232a2e" AltLow="#2d353b" AltMedium="#2d353b" AltMediumHigh="#2d353b" AltMediumLow="#2d353b"
+            BaseHigh="#d3c6aa" BaseLow="#475258" BaseMedium="#9da9a0" BaseMediumHigh="#c9c0a6" BaseMediumLow="#859289"
+            ChromeAltLow="#d3c6aa" ChromeBlackHigh="#000000" ChromeBlackLow="#d3c6aa" ChromeBlackMedium="#232a2e" ChromeBlackMediumLow="#2d353b"
+            ChromeDisabledHigh="#475258" ChromeDisabledLow="#7a8478" ChromeGray="#859289" ChromeHigh="#859289"
+            ChromeLow="#343f44" ChromeMedium="#3d484d" ChromeMediumLow="#343f44" ChromeWhite="#d3c6aa"
+            ListLow="#3d484d" ListMedium="#475258" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://TectonStudio/Styles.axaml" />
+  </Application.Styles>
+</Application>

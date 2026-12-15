@@ -39,6 +39,7 @@ dotnet run --project src/Tecton.Cli -- help
 | `validate <file> [--generate]` | check the model; `--generate` also runs BadBuilding's own checks |
 | `generate <file> [<node>]` | generate and report style, storeys, height, roof, triangles, issues; writes nothing |
 | `export <file> --out <dir> [--node <node>]` | write GLB + LODs + Noor manifests per building and the placement manifest |
+| `render <file> --out <png> [--width] [--height] [--top] [--yaw] [--pitch] [--node]` | a picture of the project (or one node), no GPU needed; `--top` is a plan facing north |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |
 

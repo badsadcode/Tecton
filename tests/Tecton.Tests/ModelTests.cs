@@ -297,3 +297,23 @@ public class ValidatorTests
         Assert.Contains(Validator.Check(new Project { Nodes = [Make.Building("x"), Make.Building("x")] }), i => i.Code == "node.duplicate_id");
     }
 }
+
+public class OverlapTests
+{
+    [Fact]
+    public void TouchingIsFineOverlappingIsNot()
+    {
+        // wall to wall: a party wall, no warning
+        Assert.DoesNotContain(Validator.Check(new Project { Nodes = [Make.Building("a"), Make.Building("b", x: 20)] }), i => i.Code == "buildings.overlap");
+        // 2 m into each other
+        Assert.Contains(Validator.Check(new Project { Nodes = [Make.Building("a"), Make.Building("b", x: 18)] }), i => i.Code == "buildings.overlap");
+        // one entirely inside the other
+        Assert.Contains(Validator.Check(new Project { Nodes = [Make.Building("a", 30, 30), Make.Building("b", 4, 4)] }), i => i.Code == "buildings.overlap");
+        // a cross: edges cross but no corner is inside the other
+        Assert.True(Plan.Overlap(Plan.Rectangle(20, 4), Plan.Rectangle(4, 20)));
+        // hidden buildings don't count
+        var hidden = Make.Building("b", x: 18);
+        hidden.Visible = false;
+        Assert.DoesNotContain(Validator.Check(new Project { Nodes = [Make.Building("a"), hidden] }), i => i.Code == "buildings.overlap");
+    }
+}

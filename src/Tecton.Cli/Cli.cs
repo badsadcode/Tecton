@@ -59,6 +59,8 @@ public static class Cli
         new("validate", "tecton validate <file.tct> [--generate] [--json]", "Check the project; --generate also runs the generator's own checks", ValidateCmd),
         new("generate", "tecton generate <file.tct> [<node>] [--json]", "Generate buildings and report what came out (writes nothing)", Generate),
         new("export", "tecton export <file.tct> --out <dir> [--node <node>] [--json]", "Write game-ready files: GLB + LODs + Noor manifests + placement manifest", ExportCmd),
+        new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--json]",
+            "Draw a picture of the project (no GPU or window needed)", RenderCmd),
         new("styles", "tecton styles [--json]", "List the building styles", Styles),
         new("properties", "tecton properties [--kind <site|group|building>] [--json]", "List the properties 'set' understands", PropertiesCmd),
     ];
@@ -390,6 +392,35 @@ public static class Cli
         foreach (var x in assets) c.Line($"{x.Status,-6} {x.Name} -> {(x.Model == "" ? "(nothing)" : x.Model)}");
         c.Line($"Manifest: {manifest}");
         return ok ? Exit.Ok : Exit.Failed;
+    }
+
+    private static int RenderCmd(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var outPath = a.Required("out");
+        int Int(string name, int def, int min, int max)
+        {
+            var v = a.Option(name);
+            if (v == null) return def;
+            return int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) && i >= min && i <= max ? i : throw new UsageException($"--{name} must be a whole number from {min} to {max}");
+        }
+        float Float(string name, float def) => a.Option(name) is { } v
+            ? (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : throw new UsageException($"--{name} must be a number"))
+            : def;
+        var o = new RenderOptions
+        {
+            Width = Int("width", 1600, 16, 8192), Height = Int("height", 900, 16, 8192), Top = a.Flag("top"),
+            Yaw = Float("yaw", a.Flag("top") ? 0 : 35), Pitch = Float("pitch", 28),   // a plan faces north unless asked
+            Frame = a.Option("node") is { } n ? Resolve(p, n).Id : null,
+        };
+        a.RejectUnknown();
+        var (png, meshes) = Renderer.Render(p, o);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(outPath));
+        if (dir != null) Directory.CreateDirectory(dir);
+        File.WriteAllBytes(outPath, png);
+        c.Emit(new { Ok = true, Path = outPath, o.Width, o.Height, Buildings = meshes.Count, Triangles = meshes.Sum(m => m.TriangleCount) });
+        c.Line($"Rendered {meshes.Count} building(s) to {outPath} ({o.Width}×{o.Height}).");
+        return Exit.Ok;
     }
 
     private static int Styles(Args a, Ctx c)
