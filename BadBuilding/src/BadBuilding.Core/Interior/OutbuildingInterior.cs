@@ -84,7 +84,7 @@ public static partial class InteriorGenerator
             var whys = new List<string>();
             foreach (var mode in modes)
             {
-                var w = new Work(s) { _mode = mode };
+                var w = new Work(s) { _mode = mode, Second = Second };
                 if (w.Plan() is { } p)
                 {
                     if (!Check(s, p).HasErrors) return p;

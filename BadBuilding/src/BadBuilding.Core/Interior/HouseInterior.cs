@@ -68,7 +68,7 @@ public static partial class InteriorGenerator
             // the house must be close to a rectangle in that frame (an L or a wing gets no interior yet)
             var local = ring.Select(p => _f.Local(p)).ToList();
             float uLo = local.Min(p => p.U), uHi = local.Max(p => p.U), vLo = local.Min(p => p.V), vHi = local.Max(p => p.V);
-            if (Polygon.Area(ring) < 0.9f * (uHi - uLo) * (vHi - vLo)) { Why = "not close to a rectangle"; return null; }
+            if (!Second && Polygon.Area(ring) < 0.9f * (uHi - uLo) * (vHi - vLo)) { Why = "not close to a rectangle"; return null; }
             if (uHi - uLo < 5.5f || vHi - vLo < 5.5f) { Why = $"too small ({uHi - uLo:0.0} x {vHi - vLo:0.0} m)"; return null; }
             _uMin = uLo; _uMax = uHi; _vF = vLo; _depth = vHi;
             // an L with a small notch (D62): the bounding box reached outside the footprint, rooms and all. The biggest
@@ -85,7 +85,7 @@ public static partial class InteriorGenerator
                     if (a1 - a0 < 5.5f || b1 < 5.5f || area <= best || !doorU.Any(u => u > a0 + 0.6f && u < a1 - 0.6f) || !InsideOutline(local, a0, 0, a1, b1)) continue;
                     best = area; (_uMin, _vF, _uMax, _depth) = (a0, 0, a1, b1);
                 }
-                if (best < 0.8f * Polygon.Area(ring)) { Why = "not close to a rectangle"; return null; }
+                if (best < (Second ? 0.4f : 0.8f) * Polygon.Area(ring)) { Why = "not close to a rectangle"; return null; }
             }
             _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
 

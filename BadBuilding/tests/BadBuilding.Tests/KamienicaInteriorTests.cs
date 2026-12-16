@@ -149,12 +149,13 @@ public class KamienicaInteriorTests
         var cs = Shell.Of(b);
         Assert.NotNull(cs);
         Assert.True(InteriorGenerator.Generate(cs!, out var cwhy) != null || !string.IsNullOrEmpty(cwhy));
-        // too deep for one section (over 20 m with no yard): no interior, and why
+        // too deep for one section (over 20 m with no yard): planned 13 m in, the rest solid (D68)
         var deep = BuildingGenerator.Generate(Tenement(1, w: 16, d: 26));
         if (deep.Plan!.Style == "kamienica" && Shell.Of(deep) is { } ds)
         {
-            Assert.Null(InteriorGenerator.Generate(ds, out var why));
-            Assert.False(string.IsNullOrEmpty(why));
+            var part = InteriorGenerator.Generate(ds, out var why);
+            Assert.True(part != null, why);
+            Assert.All(part!.Plan!.Sections, x => Assert.True(x.Box.V1 - x.Box.V0 <= 13.01f));
         }
     }
 
@@ -338,10 +339,12 @@ public class KamienicaInteriorTests
     }
 
     [Fact]
-    public void Other_courtyard_buildings_still_get_no_interior()
+    public void Other_blocks_round_a_courtyard_get_interiors_too()
     {
         var r = Courtyard(1) with { Id = "test:yardblock", Type = "apartments", StartYear = 1975 };
         var b = BuildingGenerator.Generate(r);
-        if (b.Plan!.Style != "kamienica") Assert.Null(Shell.Of(b));
+        // (as tenements do, since D68)
+        Assert.NotEqual("kamienica", b.Plan!.Style);
+        Assert.NotNull(InteriorGenerator.Generate(Shell.Of(b)!, out _));
     }
 }

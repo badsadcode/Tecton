@@ -67,8 +67,8 @@ public sealed record Shell
     /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses; D66: places of worship; D67: farm buildings, garages and whatever is plain, which makes every style).</summary>
     public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial", "church", "orthodox_church", "mosque", "farm", "garages", "plain"];
 
-    /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
-    public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
+    /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57, D68): the street front, and the wings.</summary>
+    public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism", "prl_block", "apartments", "brutalism", "plain", "office", "civic"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
     /// in the air, no entrance, a single storey).</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using BadBuilding.Cli;
 using BadBuilding.Generation;
 using BadBuilding.Interior;
+using BadBuilding.Model;
 
 namespace BadBuilding.Tests;
 
@@ -16,9 +17,11 @@ public class CultureTests
         // some of each kind: refusals with numbers in them (interiors), ids with numbers in them (offices, industry)
         var entries = Corpus.Build(null).Where(e => e.Id.StartsWith("forced:")).ToList();
         Assert.NotEmpty(entries);
+        // and one sure to be refused: "too small for a room (2.4 x 2.2 m)"
+        entries.Add(new Corpus.Entry("shed", "shed", new BuildingRequest { Id = "shed", Seed = 1, Type = "garage", Outer = new Ring([new(0, 0), new(2.4f, 0), new(2.4f, 2.2f), new(0, 2.2f)]) }));
         var invariant = In(CultureInfo.InvariantCulture, () => entries.Select(Everything).ToList());
         var here = In(CultureInfo.GetCultureInfo(culture), () => entries.Select(Everything).ToList());
-        Assert.Contains(invariant, t => t.Contains("12.8 m"));
+        Assert.Contains(invariant, t => t.Contains("(2.4 x 2.2 m)"));
         Assert.Equal(invariant, here);
     }
 

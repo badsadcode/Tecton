@@ -181,7 +181,7 @@ public static partial class InteriorGenerator
                 return xs;
             }
             float depth = _v1 - _v0;
-            float vm = _v0 + Math.Clamp(depth * 0.45f, FrontMin, FrontMax);   // the street rooms' back wall
+            float vm = _v0 + Math.Clamp(depth * 0.45f, FrontLeast(depth), FrontMax);   // the street rooms' back wall
             // the left side takes the space behind the staircase too, when there's room for one
             bool behind = side < 0 && _v1 - _dc >= YardMin;
             var shops = st == 0 ? _kamShops.Where(sp => X(sp.U) > 0.05f && X(sp.U) < width - 0.05f).OrderBy(sp => X(sp.U)).ToList() : [];
@@ -330,7 +330,7 @@ public static partial class InteriorGenerator
             (Vector2, Vector2) R(float x0, float x1, float v0, float v1) => (new Vector2(MathF.Min(U(x0), U(x1)), v0), new Vector2(MathF.Max(U(x0), U(x1)), v1));
             var shops = _kamShops.Where(sp => X(sp.U) > from + 0.6f && X(sp.U) < to - 0.6f).OrderBy(sp => X(sp.U)).ToList();
             if (shops.Count == 0) return;
-            float depth = _v1 - _v0, vm = _v0 + Math.Clamp(depth * 0.45f, FrontMin, FrontMax);
+            float depth = _v1 - _v0, vm = _v0 + Math.Clamp(depth * 0.45f, FrontLeast(depth), FrontMax);
             var xs = new List<float> { from };
             for (int j = 1; j < shops.Count; j++)
             {

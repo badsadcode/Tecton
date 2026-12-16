@@ -70,6 +70,7 @@ public static partial class InteriorGenerator
         var w = new Work(shell);
         var plan = w.Plan();
         why = w.Why;
+        if (plan == null && SecondTry(shell) is { } again) { why = ""; return again; }   // D68
         return plan;
     }
 
@@ -138,7 +139,7 @@ public static partial class InteriorGenerator
         {
             _id = $"{s.Id}/interior";
             if (s.Style == "plain" && _mode == "") return PlanPlain();   // D67: the plan its use calls for
-            if (s.Style == "house" || _mode == "house") return PlanHouse();   // D45
+            if (s.Style == "house" || _mode == "house" || AsHouse) return PlanHouse();   // D45
             if (s.Style is "farm" or "garages" || _mode == "room") return PlanOutbuilding();   // D67
             // D64: a free-standing shop; with storeys over it and a staircase door of its own, planned as a tenement is
             // (the shop beside the staircase, flats above), else only its ground floor
@@ -164,14 +165,23 @@ public static partial class InteriorGenerator
             }
             var ring = s.Outer;
             int n = ring.Count;
-            if (n < 4) return null;
+            if (n < 3) return null;
+            // round a courtyard (D68): blocks of flats are planned as the tenements there are, offices and schools only
+            // where no passage runs through their ground floor
+            if (s.Yards.Count > 0 && !kam)
+            {
+                if (!Second) { Why = "round a courtyard"; return null; }
+                if ((office || civic) && s.Passages.Count > 0) { Why = "a passage runs through the ground floor"; return null; }
+            }
+            string label = kam ? "kamienica" : civic ? "civic" : office ? "office" : "block";
+            if (Second && !kam && !office && !civic) kam = true;
             // the main wall: the one with the most entrances on it (then the longest)
             int bestEdge = -1, bestCount = 0; float bestLen = 0;
             for (int i = 0; i < n; i++)
             {
                 var a = ring[i]; var b = ring[(i + 1) % n];
                 float len = Vector2.Distance(a, b);
-                if (len < 6f) continue;
+                if (len < LeastWall) continue;
                 var dir = (b - a) / len; var outN = new Vector2(-dir.Y, dir.X);
                 // a door on the wall, or on the ground floor's wall behind its columns (D59)
                 float Behind(EntranceDoor e) => s.SetBacks.Where(sb => Vector2.Dot(sb.Out, outN) > 0.99f && Polygon.DistanceToSegment(sb.A, a, b) < 0.3f && Polygon.DistanceToSegment(sb.B, a, b) < 0.3f)
@@ -218,14 +228,14 @@ public static partial class InteriorGenerator
             var runs = new List<(int A, int B)>();
             for (int k = 0; k < ns;)
             {
-                if (hi[k] - lo[k] < 8.5f) { k++; continue; }
+                if (hi[k] - lo[k] < LeastDepth) { k++; continue; }
                 int j = k;
-                while (j + 1 < ns && hi[j + 1] - lo[j + 1] >= 8.5f && MathF.Abs(lo[j + 1] - lo[k]) <= 0.35f) j++;
+                while (j + 1 < ns && hi[j + 1] - lo[j + 1] >= LeastDepth && MathF.Abs(lo[j + 1] - lo[k]) <= 0.35f) j++;
                 runs.Add((k, j));
                 k = j + 1;
             }
 
-            var plan = NewPlan(_hallStairs ? "industrial" : _shopFlats ? "shop" : kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
+            var plan = NewPlan(_hallStairs ? "industrial" : _shopFlats ? "shop" : label, s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -259,7 +269,8 @@ public static partial class InteriorGenerator
                     if (rb < ns - 1 && Hit(_uMax - OuterT))
                         for (float g = 0.05f; g <= 1.5f; g += 0.05f) if (!Hit(_uMax - g - OuterT)) { _uMax -= g; break; }
                 }
-                if (_depth - _vF > 20f || _uMax - _uMin < 8f) { whys.Add($"a section {_uMax - _uMin:0.0} x {_depth - _vF:0.0} m"); continue; }
+                if (Second && _depth - _vF > 20f) _depth = _vF + (kam ? 13f : 16f);   // (what's behind stays solid, D68)
+                if (_depth - _vF > 20f || _uMax - _uMin < LeastWidth) { whys.Add($"a section {_uMax - _uMin:0.0} x {_depth - _vF:0.0} m"); continue; }
                 _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
                 _sv0 = _v0;
                 // a ground floor behind columns (D59): how far in on each side, and enough left to plan

@@ -116,7 +116,7 @@ them for Poland. Started 16 December 2026 (T42).
 - [x] How Baltic Drive uses BadBuilding today: read from its code, written up in docs/BALTIC_DRIVE.md (16 December 2026).
 - [x] BadBuilding moved into Tecton with its history (`BadBuilding/`, T42, 16 December 2026): one build, one test run
       (161 + 233 tests), its API unchanged, so a game switches by changing one project reference.
-- [ ] Baltic Drive's reference moved to Tecton's copy (in a Baltic Drive session, by docs/TECTON_BALTIC_HANDOFF.md); the old
+- [ ] Baltic Drive's reference moved to Tecton's copy (waits until Tecton is more polished, T55; in a Baltic Drive session, by docs/TECTON_BALTIC_HANDOFF.md); the old
       badsadcode/BadBuilding repository archived, pointing here.
 - [ ] Tecton's generator as a library a game references (BadBuilding.Core today), with a documented API.
 - [x] The safety net (BadBuilding D56, T43, 16 December 2026): 368 game-like buildings fingerprinted, exterior and
@@ -150,7 +150,8 @@ them for Poland. Started 16 December 2026 (T42).
       behind the iconostasis; prayer hall with its mihrab towards Mecca. 13 of 16 styles.
 - [x] Farm buildings, garages and the plain style (BadBuilding D67, T54, 16 December 2026): barns, cowsheds, greenhouses,
       garage rows, huts; plain hospitals, town halls and flats by what they're used for. 16 of 16 styles.
-- [ ] Next for interiors: the 46 of 372 test buildings still without one (odd shapes mostly: U-shaped hospitals, narrow wings). Also the WC on the real half landing.
+- [x] Awkward shapes (BadBuilding D68, T55, 17 December 2026): U-shaped hospitals and schools, shallow blocks, courtyards of
+      every block style, small Ls. 361 of 372 test buildings have interiors; five of the rest are too small to enter. Also the WC on the real half landing.
 - [x] Interiors for every style.
 - [ ] More styles; facades, texturing, stairwells and entrances designed in the studio.
 

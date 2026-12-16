@@ -554,3 +554,9 @@ Tom: "Continue with farm buildings, garages and the plain style". BadBuilding's 
 * **Big doors are leaves.** A garage row's doors, a barn's board doors and a farm hall's rollers open and shut when
   walking, as front doors do (T30): the panel is found by what each style makes its doors of.
 * The tests that needed a building without an interior use a shed too small to turn round in.
+
+## T55 — The stubborn ones, and Baltic Drive waits
+BadBuilding's D68: 361 of the safety net's 372 buildings have interiors, up from 326, by planning awkward shapes a second
+time with the rules bent.
+* **Baltic Drive waits** (Tom, 17 December 2026): the game switches to Tecton when Tecton is finished, or at least more
+  polished. The handoff note is kept true until then.

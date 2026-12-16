@@ -103,7 +103,8 @@ public sealed class Office : IStyle
 
             // the lobby: glass from the ground on the street side, a door with a canopy
             var myDoors = doors.Where(d => d.Edge == ei).Select(d => d.U).ToList();
-            bool street = e.Exposure == Exposure.Street && !c.Request.Raised;   // a part in the air has no lobby
+            // (or on whichever side the door is: with no street near it was left out, D68; a part in the air has no lobby)
+            bool street = (e.Exposure == Exposure.Street || myDoors.Count > 0) && !c.Request.Raised;
             float upper = street ? lobbyTop : datum;
             if (street)
             {

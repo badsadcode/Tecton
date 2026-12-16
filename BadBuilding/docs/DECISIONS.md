@@ -1346,3 +1346,27 @@ Tom: "Continue with farm buildings, garages and the plain style". `OutbuildingIn
 * Safety net (D56): 95 of its 372 buildings changed, inside only (44 plain, 26 garages, 25 farm). 326 of 372 have interiors
   now. The greenhouse's door changes greenhouses outside, but the set has none: that is covered by its own test.
   Accepted with this decision.
+
+## D68 — The second try: awkward shapes (Tecton, 17 Dec 2026)
+Tom: "Continue with the 46 stubborn buildings". 46 of the safety net's 372 had no interior, mostly for their shape. A
+building whose own plan doesn't fit is now planned a second time with the rules bent (`SecondTry.cs`). **Only then**, so
+every interior there was stays as it was:
+* **With less room:** ranges from 6.5 m deep instead of 8.5 (the tight staircase with rooms beside it and none behind),
+  sections from 6.9 m wide instead of 8, doors in walls from 3.5 m long instead of 6. That opens U-shaped hospitals,
+  schools and blocks, whose ranges are 7 to 8 m deep. Blocks of flats take the tenement's plan here (D49): it knows
+  shallow fronts, courtyards and the passages into them.
+* **Round a courtyard:** every block style now, not only tenements and socialist realism (D52, D57), with its wings (D53)
+  where they have doors to the yard. Offices and schools only where no passage runs through their ground floor.
+* **Over 20 m deep:** planned 13 m in (16 for an office or a school), the rest left solid.
+* **As a house**, when that fails too and it is small (350 m², eight storeys): the biggest rectangle behind the door, if
+  it is 40 % of the footprint at least. The rooms are named for what the building is: a small school's are classrooms, an
+  office's offices. Not on columns, round a yard, or a fire station.
+* A second try must pass the plan's check and have two storeys where the building has.
+* **An office with no street near has a door.** The lobby was drawn on street sides only, so its door was left out, as a
+  factory's was among its docks (D65).
+* Still without (11): five too small to enter (a kiosk, a 1.5 m strip, scraps of outline under 1 m²), one 3 x 5 m tower of
+  four storeys, two small Ls, a block on columns 8 m wide, the Warsaw school round a courtyard with a passage, and a
+  3,300 m² university block with its door where no staircase fits.
+* Known: a U with a street in front has its door in an arm's end, and only that arm gets rooms.
+* Safety net (D56): 36 of its 372 buildings changed. None of them had an interior before; three, the offices, changed
+  outside too. 361 have interiors now. Accepted with this decision.
