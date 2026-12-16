@@ -49,6 +49,9 @@ public sealed class GlViewport : OpenGlControlBase
     public void SetHighlight(IEnumerable<string> ids) { lock (_sync) _highlight = [.. ids]; RequestNextFrameRendering(); }
     public void Redraw() => RequestNextFrameRendering();
 
+    /// <summary>Walking (T28): every interior shows, whole, and nothing is highlighted.</summary>
+    public bool Walking { get; set; }
+
     private string Header => GlVersion.Type == GlProfileType.OpenGLES ? "#version 300 es\nprecision highp float;\n" : "#version 330 core\n";
 
     protected override void OnOpenGlInit(GlInterface gi)
@@ -224,8 +227,8 @@ public sealed class GlViewport : OpenGlControlBase
             var inside = id.EndsWith("#in", StringComparison.Ordinal);
             var owner = inside ? id[..^3] : id;
             var cutAt = cut is { } c && meshes.TryGetValue(owner, out var sm) ? sm.CutHeight(c) : null;
-            if (inside && cutAt == null) continue;   // interiors only show in a cutaway
-            gl.Uniform1(hl, highlight.Contains(owner) && !inside ? 1f : 0f);
+            if (inside && cutAt == null && !Walking) continue;   // interiors only show in a cutaway, or walking
+            gl.Uniform1(hl, highlight.Contains(owner) && !inside && !Walking ? 1f : 0f);
             gl.Uniform1(clip, cutAt ?? 1e9f);
             gl.BindVertexArray(g.Vao);
             gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)g.Count);

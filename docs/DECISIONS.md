@@ -240,3 +240,20 @@ take the building's own furniture look; other roles use the part's colour. An it
 New pieces go in the middle of the picked room (else the storey's biggest proper room) squared up with its walls;
 the author drags them from there. No automatic fitting against walls or other furniture yet: that is NoorFengShui's
 job, and the right place for "put it against a wall" is BadBuilding, which knows where the walls are.
+
+## T28 — Walking around inside, on BadBuilding's own physics
+View › Walk (G, or the toolbar's Walk) puts the camera at eye level (1.6 m) outside the selected building's front door
+(else the nearest front door; with none, the middle of the view), facing it. W A S D or the arrows walk, dragging
+looks around, Q and E turn, Shift runs, Esc puts the camera back where it was. The status bar says where you are
+(building, storey, room).
+Nothing is faked for it: the walker stands on and bumps into BadBuilding's colliders, the same boxes a game gets for
+its physics (walls with their door and window openings, floor slabs, the front steps, stair flights as tilted boxes,
+one box per piece of furniture). A 25 cm radius walker steps up to 35 cm (stairs, a kerb, a rug) and falls down
+anything higher; anything taller is a wall. Buildings without an interior are solid blocks; outside, the ground is the
+terrain. The walking code (`Walker`, `WalkWorld`) lives in Tecton.Procedural, so it is tested without a window.
+That made one fix necessary first: furniture moved, turned or removed in the plan (T26) and pieces added from the
+catalogue (T27) now take their physics boxes and loot markers with them. Before, a moved bed left an invisible bed
+behind for games to bump into. The furnished pieces' own boxes are recognised (NoorFengShui gives each piece exactly
+one box on its footprint) and rebuilt from the final pieces.
+Not yet: doors are always open (the exterior's front door panel is walked through), no jumping or crouching, no
+collision with neighbours' outlines beyond solid blocks.

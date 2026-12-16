@@ -24,6 +24,10 @@ public sealed class SceneMesh
     public float[] Interior { get; init; } = [];
     /// <summary>The interior as a plan, for the floor-plan panel.</summary>
     public InteriorPlan? Plan { get; init; }
+    /// <summary>The interior's solid boxes in project space, for walking around in it (T28).</summary>
+    public List<WalkBox> Colliders { get; init; } = [];
+    /// <summary>The interior's front doors: the sill in project space and which way is out.</summary>
+    public List<(Vector3 Position, Vector2 Out)> Doors { get; init; } = [];
 
     /// <summary>The height a cutaway of a storey slices at: a little above its floor, like an architect's plan cut.</summary>
     public float? CutHeight(int storey) => Plan == null || storey >= Plan.Levels ? null : Plan.FloorOf(Math.Max(storey, 0)) + 1.4f;
@@ -130,6 +134,8 @@ public static class Scene
 
         var issues = g.Issues.ToList();
         float[] inside = [];
+        List<WalkBox> colliders = [];
+        List<(Vector3, Vector2)> doors = [];
         InteriorPlan? plan = null;
         var summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated";
         if (b.Interior != null && g.Ok)
@@ -147,6 +153,12 @@ public static class Scene
                 foreach (var f in model.Furniture) Flatten(f.Shape, model.Materials, m, iv, ref imin, ref imax);
                 inside = [.. iv];
                 plan = Interiors.Plan(model, m, b.Interior, generatedKinds);
+                colliders = model.Colliders.Select(c => WalkBox.From(c, m)).ToList();
+                doors = model.Entrances.Select(e =>
+                {
+                    var o = Vector3.TransformNormal(e.Out, m);
+                    return (Vector3.Transform(e.Position, m), Vector2.Normalize(new Vector2(o.X, o.Z)));
+                }).ToList();
                 var flats = plan.Rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
                 summary += $"; inside: {plan.Rooms.Count} rooms{(flats > 0 ? $" in {flats} flats" : "")}, {plan.Furniture.Count} pieces of furniture";
                 issues.AddRange(model.Report.Issues.Where(i => i.Severity != BB.Validation.Severity.Info).Select(i => new Tecton.Validation.Issue(
@@ -157,7 +169,7 @@ public static class Scene
         return new SceneMesh
         {
             NodeId = b.Id, Key = key, Vertices = verts.ToArray(), Min = min, Max = max, Ok = g.Ok,
-            Summary = summary, Issues = issues, Interior = inside, Plan = plan,
+            Summary = summary, Issues = issues, Interior = inside, Plan = plan, Colliders = colliders, Doors = doors,
         };
     }
 

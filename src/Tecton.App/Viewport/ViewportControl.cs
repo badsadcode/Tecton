@@ -164,7 +164,8 @@ public sealed class ViewportControl : Panel
                 if (gen != _generation) return;
                 foreach (var m in built) _cache[m.NodeId] = m;
                 Busy = false;
-                if (_frameWhenDone) { _frameWhenDone = false; FrameAll(); }
+                if (Walking && _project != null) _world = WalkWorld.From(_project, _cache.Values);   // moved furniture is in the way now
+                if (_frameWhenDone && !Walking) { _frameWhenDone = false; FrameAll(); }
                 Publish();
                 StatusChanged?.Invoke();
             });
@@ -233,6 +234,7 @@ public sealed class ViewportControl : Panel
     /// (and again once they're done, so a fresh import or an opened project ends up well framed).</summary>
     public void FrameAll()
     {
+        if (Walking) return;
         var pts = _cache.Values.Where(m => m.Vertices.Length > 0).SelectMany(m => new[] { m.Min, m.Max }).ToList();
         if (_project != null && (Busy || pts.Count == 0))
         {
@@ -254,6 +256,7 @@ public sealed class ViewportControl : Panel
 
     public void FrameSelection()
     {
+        if (Walking) return;
         _frameWhenDone = false;   // the user chose what to look at
         var ids = Highlighted();
         var pts = _cache.Values.Where(m => ids.Contains(m.NodeId) && m.Vertices.Length > 0).SelectMany(m => new[] { m.Min, m.Max }).ToList();
@@ -280,12 +283,13 @@ public sealed class ViewportControl : Panel
     public void SetCutaway(int? storey)
     {
         Cutaway = storey;
-        _gl.SetCutaway(storey);
+        if (!Walking) _gl.SetCutaway(storey);
         StatusChanged?.Invoke();
     }
 
     public void SetTopView(bool top)
     {
+        StopWalk();
         Camera.Pitch = top ? 90 : 30;
         Camera.Orthographic = top;
         if (top) Camera.Yaw = 0;
@@ -307,7 +311,9 @@ public sealed class ViewportControl : Panel
         StatusChanged?.Invoke();
     }
 
-    private void UpdateHint() => _hint.Text = Tool switch
+    private void UpdateHint() => _hint.Text = Walking
+        ? "Walking: W A S D or arrows to walk · drag to look around · Q / E turn · Shift: run · Esc: back to the view"
+        : Tool switch
     {
         Tool.DrawFootprint => _draft.Count == 0
             ? "Footprint: click to place the first corner · Shift: 15° steps · Esc: cancel"
@@ -472,6 +478,7 @@ public sealed class ViewportControl : Panel
     {
         base.OnPointerPressed(e);
         Focus();
+        if (Walking) { _last = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true; return; }
         var pt = e.GetCurrentPoint(this);
         _press = _last = pt.Position;
         _button = pt.Properties.PointerUpdateKind;
@@ -562,6 +569,12 @@ public sealed class ViewportControl : Panel
         var delta = p - _last;
         _last = p;
         var captured = e.Pointer.Captured == this;
+        if (Walking)
+        {
+            // drag to look around
+            if (captured && _walker != null) { _walker.Look(-(float)delta.X * 0.25f, -(float)delta.Y * 0.2f); AimWalker(); }
+            return;
+        }
         if (captured && Math.Abs(p.X - _press.X) + Math.Abs(p.Y - _press.Y) > 3) _dragging = true;
         var w = (float)Math.Max(1, Bounds.Width); var h = (float)Math.Max(1, Bounds.Height);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -631,6 +644,7 @@ public sealed class ViewportControl : Panel
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
+        if (Walking) return;
         var drag = _drag;
         _drag = Drag.None;
         if (Tool == Tool.Select) _label.IsVisible = false;
@@ -681,6 +695,7 @@ public sealed class ViewportControl : Panel
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if (Walking) { e.Handled = true; return; }
         _frameWhenDone = false;
         Camera.Zoom(MathF.Pow(0.88f, (float)e.Delta.Y));
         RebuildLines();
@@ -700,6 +715,14 @@ public sealed class ViewportControl : Panel
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (Walking)
+        {
+            if (e.Key == Key.Escape) StopWalk();
+            else _keys.Add(e.Key);
+            _run = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            e.Handled = true;   // walking keys aren't the window's shortcuts
+            return;
+        }
         if (Tool == Tool.DrawFootprint)
         {
             switch (e.Key)
@@ -716,6 +739,161 @@ public sealed class ViewportControl : Panel
             RebuildLines();
             e.Handled = true;
         }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (!Walking) return;
+        _keys.Remove(e.Key);
+        _run = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        e.Handled = true;
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        _keys.Clear();   // a key let go somewhere else mustn't keep us walking
+    }
+
+    // ===================================================================== walking (T28)
+
+    private Walker? _walker;
+    private WalkWorld? _world;
+    private readonly HashSet<Key> _keys = [];
+    private bool _run;
+    private DispatcherTimer? _walkTimer;
+    private DateTime _walkLast;
+    private (Vector3 Target, float Yaw, float Pitch, float Distance, bool Ortho) _before;
+    private float _eyeY;
+
+    public bool Walking => _walker != null;
+    /// <summary>Where the walker is, in words: "Dacha · ground floor · living room", or "outside".</summary>
+    public string WalkWhere { get; private set; } = "";
+    /// <summary>Started or stopped walking: the window updates its toolbar.</summary>
+    public event Action? WalkingChanged;
+
+    /// <summary>Walks from a front door: the given building's, else the one nearest the view's centre; with no
+    /// doors at all, from the middle of the view.</summary>
+    public void StartWalk(string? buildingId)
+    {
+        if (_project == null || Walking) return;
+        _before = (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic);
+        _world = WalkWorld.From(_project, _cache.Values);
+        var w = new Walker();
+        var centre = new Vector2(Camera.Target.X, Camera.Target.Z);
+        var doors = _world.Doors.Where(d => buildingId == null || d.Building == buildingId).ToList();
+        if (doors.Count == 0) doors = _world.Doors;
+        if (doors.Count > 0)
+        {
+            var (at, o, _) = doors.MinBy(d => Vector2.Distance(new Vector2(d.Position.X, d.Position.Z), centre));
+            w.AtDoor(_world, at, o);
+        }
+        else
+        {
+            w.Place(_world, centre);
+            w.Heading = Camera.Yaw;
+        }
+        _walker = w;
+        _eyeY = w.Eye.Y;
+        _keys.Clear();
+        _gl.Walking = true;
+        _gl.SetCutaway(null);
+        Cursor = new Cursor(StandardCursorType.Hand);
+        _label.IsVisible = false;
+        _walkLast = DateTime.UtcNow;
+        _walkTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => WalkTick());
+        _walkTimer.Start();
+        AimWalker();
+        UpdateWhere();
+        RebuildLines();
+        UpdateHint();
+        Dispatcher.UIThread.Post(() => Focus());   // a toolbar button may have kept the keyboard
+        WalkingChanged?.Invoke();
+        StatusChanged?.Invoke();
+    }
+
+    public void StopWalk()
+    {
+        if (!Walking) return;
+        _walkTimer?.Stop();
+        _walkTimer = null;
+        _walker = null;
+        _world = null;
+        _keys.Clear();
+        _gl.Walking = false;
+        _gl.SetCutaway(Cutaway);
+        (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic) = _before;
+        Camera.Near = null;
+        Cursor = Tool == Tool.DrawFootprint ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+        RebuildLines();
+        UpdateHint();
+        _gl.Redraw();
+        WalkingChanged?.Invoke();
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>Takes a few steps without the keyboard (for scripted screenshots: --walk-forward).</summary>
+    public void WalkFor(Vector2 move, float seconds)
+    {
+        if (_walker == null || _world == null) return;
+        for (var t = 0f; t < seconds; t += 1 / 60f) _walker.Step(_world, move, 1 / 60f, false);
+        _eyeY = _walker.Eye.Y;
+        AimWalker();
+        UpdateWhere();
+    }
+
+    /// <summary>Turns on the spot (for scripted screenshots).</summary>
+    public void LookFor(float dHeading, float dUp) { _walker?.Look(dHeading, dUp); AimWalker(); }
+
+    private void WalkTick()
+    {
+        if (_walker == null || _world == null) return;
+        var now = DateTime.UtcNow;
+        var dt = (float)(now - _walkLast).TotalSeconds;
+        _walkLast = now;
+        float Held(params Key[] ks) => ks.Any(_keys.Contains) ? 1 : 0;
+        var move = new Vector2(Held(Key.D, Key.Right) - Held(Key.A, Key.Left), Held(Key.W, Key.Up) - Held(Key.S, Key.Down));
+        var turn = Held(Key.E) - Held(Key.Q);
+        var before = _walker.Feet;
+        if (turn != 0) _walker.Look(-turn * 90 * dt, 0);
+        _walker.Step(_world, move, dt, _run);
+        // the eyes follow the feet up a step smoothly instead of jumping
+        var target = _walker.Eye.Y;
+        _eyeY = MathF.Abs(target - _eyeY) < 0.005f ? target : _eyeY + (target - _eyeY) * MathF.Min(1, dt * 12);
+        if (_walker.Feet != before || turn != 0 || MathF.Abs(_eyeY - target) > 0.001f) AimWalker();
+        if (_walker.Feet != before) UpdateWhere();
+    }
+
+    private void UpdateWhere()
+    {
+        if (_walker == null || _project == null) return;
+        var at = new Vector2(_walker.Feet.X, _walker.Feet.Z);
+        var where = "outside";
+        foreach (var m in _cache.Values)
+        {
+            if (m.Plan is not { } plan || _project.Find(m.NodeId) is not BuildingNode b) continue;
+            // the storey whose floor is just below the feet (a little give for a step)
+            var storey = Enumerable.Range(0, plan.Levels).LastOrDefault(s => plan.FloorOf(s) <= _walker.Feet.Y + 0.3f, -1);
+            if (storey < 0) continue;
+            var room = plan.Rooms.FirstOrDefault(r => r.Storey == storey && r.Quads.Any(q => Plan.Contains(q, at)));
+            if (room == null && !Plan.Contains(b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList(), at)) continue;
+            var floorName = storey == 0 ? "ground floor" : $"storey {storey}";
+            where = $"{b.Name} · {floorName}{(room != null ? " · " + (room.Name ?? (room.Kind == "stair" ? "staircase" : room.Kind.Replace('_', ' '))) : "")}";
+            break;
+        }
+        if (where == WalkWhere) return;
+        WalkWhere = where;
+        StatusChanged?.Invoke();
+    }
+
+    private void AimWalker()
+    {
+        if (_walker == null) return;
+        _walker.Aim(Camera);
+        var lift = _eyeY - _walker.Eye.Y;
+        Camera.Target += new Vector3(0, lift, 0);
+        _gl.Redraw();
     }
 
     // ===================================================================== picking
@@ -866,6 +1044,7 @@ public sealed class ViewportControl : Panel
 
     private void RebuildLines()
     {
+        if (Walking) { _gl.SetLines([]); PlaceHandles(); PlaceDimensions([]); return; }
         var lines = new List<Line>();
         // Grid around the camera target, coarser when far away.
         var step = Camera.Distance < 60 ? 1f : Camera.Distance < 300 ? 5f : 25f;
@@ -952,7 +1131,7 @@ public sealed class ViewportControl : Panel
     /// <summary>Handles are small Avalonia shapes over the 3D view, so they stay crisp and the same size at any zoom.</summary>
     private void PlaceHandles()
     {
-        var hs = Handles();
+        var hs = Walking ? [] : Handles();
         while (_handleViews.Count < hs.Count)
         {
             var v = new Border { IsHitTestVisible = false };

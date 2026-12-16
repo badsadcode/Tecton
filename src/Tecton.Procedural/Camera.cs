@@ -14,6 +14,8 @@ public sealed class Camera
     public float Distance = 90;
     public bool Orthographic;
     public const float Fov = 40f;
+    /// <summary>The near plane when set (walking: walls are close); else it follows the distance.</summary>
+    public float? Near;
 
     public Vector3 Eye
     {
@@ -36,7 +38,7 @@ public sealed class Camera
 
     public Matrix4x4 Projection(float aspect)
     {
-        var near = MathF.Max(0.1f, Distance * 0.01f);
+        var near = Near ?? MathF.Max(0.1f, Distance * 0.01f);
         var far = Distance * 20 + 2000;
         if (!Orthographic) return Matrix4x4.CreatePerspectiveFieldOfView(Fov * MathF.PI / 180, aspect, near, far);
         var h = 2 * Distance * MathF.Tan(Fov * MathF.PI / 360);

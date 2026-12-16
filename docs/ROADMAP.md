@@ -68,9 +68,11 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Furniture from a catalogue (16 December 2026): 37 built-in pieces, your own and a project's own libraries as
       plain JSON; add, drag, turn (90° or 15°) and remove them in the floor-plan tab, `tecton catalogue` and
       `tecton plan … add` (T27). 127 tests.
+- [x] Walking around inside at eye level (16 December 2026): in through the front door, up the stairs, on
+      BadBuilding's own colliders; moved and added furniture now take their physics boxes with them (T28). 132 tests.
 - [ ] Next, BadBuilding's side (its own session): an authored room plan as input to its geometry (walls, doors,
       merged and split rooms); interiors for more archetypes, kamienice first. Tecton's side: "against the wall"
-      snapping for added pieces; a first-person walkthrough.
+      snapping for added pieces; opening doors; walking from the floor plan (click a room, stand there).
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

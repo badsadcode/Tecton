@@ -1,0 +1,128 @@
+using System.Numerics;
+using Tecton.Model;
+using Tecton.Procedural;
+
+namespace Tecton.Tests;
+
+public class WalkTests
+{
+    private static (Project P, BuildingNode B) House(int levels = 2)
+    {
+        var b = Make.Building("b_1", 10, 8);
+        b.Facts.Type = "house";
+        b.Generator.Style = "house";
+        b.Facts.Levels = levels;
+        b.Interior = new InteriorSettings();
+        return (new Project { Nodes = [b] }, b);
+    }
+
+    private static WalkWorld World(Project p) => WalkWorld.From(p, Bridge.Buildings(p).Select(b => Scene.Build(p, b, "")).ToList());
+
+    private static void Walk(Walker w, WalkWorld world, float seconds, Vector2? move = null)
+    {
+        for (var t = 0f; t < seconds; t += 1 / 60f) w.Step(world, move ?? new Vector2(0, 1), 1 / 60f, false);
+    }
+
+    [Fact]
+    public void InThroughTheFrontDoor()
+    {
+        var (p, _) = House();
+        var world = World(p);
+        var (door, @out, _) = Assert.Single(world.Doors);
+        var w = new Walker();
+        w.AtDoor(world, door, @out);
+        Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) > 2);   // outside, facing the door
+        Assert.True(Vector2.Dot(w.Forward, @out) < -0.99f);
+        Walk(w, world, 4);
+        // up the front steps and in: inside the outline, on the ground floor
+        Assert.True(Geometry.Plan.Contains(new[] { new Vector2(-5, -4), new Vector2(5, -4), new Vector2(5, 4), new Vector2(-5, 4) }, new Vector2(w.Feet.X, w.Feet.Z)));
+        Assert.Equal(door.Y, w.Feet.Y, 2);
+    }
+
+    [Fact]
+    public void WallsStopYouAndStairsTakeYouUp()
+    {
+        var (p, _) = House();
+        var world = World(p);
+        var flight = world.Boxes.Where(b => !b.Upright).MaxBy(b => b.Centre.Y);   // the house's stairs, not the front steps
+        var up = new Vector2(flight.Z.X, flight.Z.Z);
+        if (flight.Z.Y < 0) up = -up;   // the way the flight rises
+        var foot = new Vector2(flight.Centre.X, flight.Centre.Z) - up * (flight.Half.Z + 1);
+        var w = new Walker();
+        w.Place(world, foot, flight.Centre.Y);
+        var ground = w.Feet.Y;
+        w.Face(up);
+        Walk(w, world, 8);
+        Assert.True(w.Feet.Y > ground + 2.5f, $"climbed to {w.Feet.Y} from {ground}");
+        // and on up there it walks into the wall at the end and stops a radius short of it
+        var stopped = w.Feet;
+        Walk(w, world, 1);
+        Assert.Equal(stopped, w.Feet);
+    }
+
+    [Fact]
+    public void FurnitureIsInTheWayAndMovesWithItsEdits()
+    {
+        var (p, b) = House(1);
+        var model = Interiors.Generate(b, Bridge.Generate(p, b).Building).Model!;
+        var bed = model.Furniture.First(f => f.Kind.StartsWith("bed"));
+        var box = Interiors.ColliderOf(model, bed);
+        Assert.Contains(model.Colliders, c => Vector3.Distance(c.Centre, box.Centre) < 1e-3f);
+
+        // moved: its box goes with it and none is left behind
+        b.Interior!.Furniture.Add(new FurnitureEdit { Id = bed.Id, Offset = new Vector2(0.5f, 0) });
+        var moved = Interiors.Generate(b, Bridge.Generate(p, b).Building).Model!;
+        Assert.DoesNotContain(moved.Colliders, c => Vector3.Distance(c.Centre, box.Centre) < 1e-3f);
+        Assert.Contains(moved.Colliders, c => Vector3.Distance(c.Centre, box.Centre + new Vector3(0.5f, 0, 0)) < 1e-3f);
+        Assert.Equal(model.Colliders.Count, moved.Colliders.Count);
+
+        // removed: gone; added: there
+        b.Interior.Furniture[0].Removed = true;
+        b.Interior.Added.Add(new AddedPiece { Id = "a1", Item = "tecton/piano", Position = new Vector2(2, 1) });
+        var after = Interiors.Generate(b, Bridge.Generate(p, b).Building).Model!;
+        Assert.DoesNotContain(after.Colliders, c => Vector3.Distance(c.Centre, box.Centre) < 1e-3f);
+        var piano = after.Furniture.Single(f => f.Id == "added/a1");
+        Assert.Contains(after.Colliders, c => Vector3.Distance(c.Centre, Interiors.ColliderOf(after, piano).Centre) < 1e-3f);
+        Assert.Equal(model.Colliders.Count, after.Colliders.Count);   // one out, one in
+
+        // and a walker can't go through the piano
+        var world = WalkWorld.From(p, [Scene.Build(p, b, "")]);
+        var w = new Walker();
+        var pianoCentre = new Vector2(2, 1);
+        w.Place(world, pianoCentre + new Vector2(0, 1.5f), 1e5f);
+        w.Face(new Vector2(0, -1));
+        Walk(w, world, 2);
+        Assert.True(w.Feet.Z > 1 + 0.15f, $"stopped at {w.Feet}");
+    }
+
+    [Fact]
+    public void BuildingsWithoutAnInteriorAreSolidAndYouFallToTheGround()
+    {
+        var b = Make.Building("b_1", 10, 8);
+        var p = new Project { Nodes = [b] };
+        var world = World(p);
+        Assert.Empty(world.Doors);
+        Assert.Single(world.Blocks);
+        var w = new Walker();
+        w.Place(world, new Vector2(0, 8));
+        Assert.Equal(0, w.Feet.Y, 3);
+        w.Face(new Vector2(0, -1));
+        Walk(w, world, 5);
+        Assert.Equal(4 + Walker.Radius, w.Feet.Z, 2);   // stopped at the south wall
+
+        w.Feet = new Vector3(0, 6, 9);   // dropped from a height: lands on the ground
+        Walk(w, world, 2, Vector2.Zero);
+        Assert.Equal(0, w.Feet.Y, 3);
+    }
+
+    [Fact]
+    public void TheCameraLooksOutOfTheWalkersEyes()
+    {
+        var w = new Walker { Feet = new Vector3(1, 2, 3), Heading = 90, LookUp = 10 };
+        var c = new Camera();
+        w.Aim(c);
+        Assert.True(Vector3.Distance(c.Eye, w.Eye) < 1e-4f);
+        var look = Vector3.Normalize(c.Target - c.Eye);
+        Assert.True(look.X < -0.9f && look.Y > 0.1f);   // heading 90 looks west, a little up
+    }
+}

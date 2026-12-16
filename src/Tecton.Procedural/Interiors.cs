@@ -88,6 +88,8 @@ public static class Interiors
                 BB.Interior.NoorFengShui.Furnish(m);
             }
         }
+        // the pieces as furnished: their physics boxes and loot markers are rebuilt from the final pieces below
+        var furnished = m.Furniture.ToList();
         foreach (var e in settings.Furniture)
         {
             var i = m.Furniture.FindIndex(f => f.Id == e.Id);
@@ -105,7 +107,34 @@ public static class Interiors
                 m.Furniture.Add(Place(m, a, item));
             }
         }
+        if (settings.Furniture.Count > 0 || settings.Added.Count > 0) Resync(m, furnished);
         return (m, null);
+    }
+
+    /// <summary>The physics box NoorFengShui gives a piece (one upright box on its footprint), building space.</summary>
+    public static BB.Interior.Collider ColliderOf(BB.Interior.InteriorModel m, BB.Interior.FurnitureItem f) =>
+        new(m.Frame.P((f.Min.X + f.Max.X) / 2, f.Floor + f.Height / 2, (f.Min.Y + f.Max.Y) / 2),
+            new Vector3((f.Max.X - f.Min.X) / 2, f.Height / 2, (f.Max.Y - f.Min.Y) / 2), m.Frame.AxisU, Vector3.UnitY);
+
+    /// <summary>Moved, turned, removed and added pieces take their physics boxes and loot markers with them: the
+    /// furnished pieces' own are taken out and every final piece gets its box (and its marker, where it had one) again.</summary>
+    private static void Resync(BB.Interior.InteriorModel m, List<BB.Interior.FurnitureItem> furnished)
+    {
+        var old = furnished.Select(f => ColliderOf(m, f).Centre).ToList();
+        m.Colliders.RemoveAll(c => old.Any(o => Vector3.DistanceSquared(o, c.Centre) < 1e-6f));
+        var loot = m.Markers.Where(k => k.Id.EndsWith(".loot", StringComparison.Ordinal)).ToDictionary(k => k.Id[..^5]);
+        m.Markers.RemoveAll(k => k.Id.EndsWith(".loot", StringComparison.Ordinal));
+        foreach (var f in m.Furniture)
+        {
+            m.Colliders.Add(ColliderOf(m, f));
+            if (!loot.TryGetValue(f.Id, out var k)) continue;
+            var face = m.Frame.AxisU * f.Facing.X + m.Frame.AxisV * f.Facing.Y;
+            m.Markers.Add(k with
+            {
+                Position = m.Frame.P((f.Min.X + f.Max.X) / 2, f.Floor + MathF.Min(f.Height, 1.0f), (f.Min.Y + f.Max.Y) / 2),
+                Direction = face, Size = new Vector2(f.Max.X - f.Min.X, f.Max.Y - f.Min.Y),
+            });
+        }
     }
 
     /// <summary>A project-space point (x, z) in a building's own plan, where added pieces and edits are kept.</summary>

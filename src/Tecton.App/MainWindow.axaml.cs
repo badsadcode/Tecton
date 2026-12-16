@@ -139,6 +139,13 @@ public partial class MainWindow : Window
         BtnFrame.Click += (_, _) => View.FrameSelection();
         ViewCut.Click += (_, _) => SetCutaway(ViewCut.IsChecked == true);
         MenuCutaway.Click += (_, _) => SetCutaway(View.Cutaway == null);
+        ViewWalk.Click += (_, _) => ToggleWalk();
+        MenuWalk.Click += (_, _) => ToggleWalk();
+        View.WalkingChanged += () =>
+        {
+            ViewWalk.IsChecked = View.Walking;
+            UpdateStatus();
+        };
         StoreyBox.SelectionChanged += (_, _) =>
         {
             if (_fillingStoreys || StoreyBox.SelectedIndex < 0) return;
@@ -152,6 +159,7 @@ public partial class MainWindow : Window
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
+        if (View.Walking) { if (e.Key == Key.Escape) { View.StopWalk(); e.Handled = true; } return; }
         var typing = FocusManager?.GetFocusedElement() is TextBox;
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -181,6 +189,7 @@ public partial class MainWindow : Window
             (false, false, Key.F) when !typing => View.FrameSelection,
             (false, false, Key.Home) when !typing => View.FrameAll,
             (false, false, Key.C) when !typing => () => SetCutaway(View.Cutaway == null),
+            (false, false, Key.G) when !typing => ToggleWalk,
             (false, false, Key.PageUp) when !typing => () => StepStorey(+1),
             (false, false, Key.PageDown) when !typing => () => StepStorey(-1),
             (false, false, Key.Escape) when !typing => () => { if (View.Tool != Tool.Select) View.SetTool(Tool.Select); else _doc.Select(null); },
@@ -262,6 +271,15 @@ public partial class MainWindow : Window
         RefreshPlan();
     }
 
+    /// <summary>Walks from the selected building's front door (or the nearest one), or stops walking (T28).</summary>
+    private void ToggleWalk()
+    {
+        if (View.Walking) { View.StopWalk(); return; }
+        if (View.Tool != Tool.Select) View.SetTool(Tool.Select);
+        View.StartWalk(_doc.Selected is BuildingNode b ? b.Id : null);
+        ViewWalk.IsChecked = View.Walking;
+    }
+
     private void RefreshPlan()
     {
         if (_doc.Selected is BuildingNode b && View.Meshes.TryGetValue(b.Id, out var m))
@@ -282,7 +300,7 @@ public partial class MainWindow : Window
     {
         var buildings = Bridge.Buildings(_doc.Project).Count();
         var tris = View.Meshes.Values.Sum(m => m.TriangleCount);
-        StatusLeft.Text = View.Busy ? "Generating…" : _message;
+        StatusLeft.Text = View.Busy ? "Generating…" : View.Walking ? $"Walking · {View.WalkWhere}" : _message;
         var sel = _doc.SelectedIds.Count > 1 ? $"{_doc.SelectedIds.Count} selected · " : "";
         StatusRight.Text = $"{sel}{buildings} building{(buildings == 1 ? "" : "s")} · {tris:N0} triangles · {(_doc.Path ?? "not saved yet")}";
     }
@@ -714,5 +732,26 @@ public partial class MainWindow : Window
         if (Opt("--orbit") is { } o && float.TryParse(o, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw)) { View.Camera.Yaw = yaw; View.FrameAll(); }
         if (Opt("--pitch") is { } pt && float.TryParse(pt, NumberStyles.Float, CultureInfo.InvariantCulture, out var pitch)) View.Camera.Pitch = pitch;
         if (Opt("--frame") is { } fr && _doc.Project.Resolve(fr, out _) is { } fn) { _doc.Select(fn.Id); View.FrameSelection(); _doc.Select(null); }
+        if (Opt("--walk") is { } walk)
+        {
+            // walk in once the buildings are generated, then follow a little route: "w2.5 t90 u-5 w3"
+            // (w: walk forward for seconds, t: turn left by degrees, u: look up by degrees)
+            void Go()
+            {
+                if (View.Busy || View.Meshes.Count == 0) { DispatcherTimer.RunOnce(Go, TimeSpan.FromMilliseconds(300)); return; }
+                ToggleWalk();
+                foreach (var step in walk.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (step.Length < 2 || !float.TryParse(step[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) continue;
+                    switch (step[0])
+                    {
+                        case 'w': View.WalkFor(new Vector2(0, 1), v); break;
+                        case 't': View.LookFor(v, 0); break;
+                        case 'u': View.LookFor(0, v); break;
+                    }
+                }
+            }
+            Go();
+        }
     }
 }

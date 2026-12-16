@@ -59,6 +59,7 @@
             <MenuItem x:Name="MenuFrameAll" Header="Frame _all" InputGesture="Home" />
             <Separator />
             <MenuItem x:Name="MenuCutaway" Header="_Cutaway (look inside)" InputGesture="C" />
+            <MenuItem x:Name="MenuWalk" Header="_Walk inside (eye level)" InputGesture="G" />
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem x:Name="MenuAbout" Header="_About Tecton" />
@@ -85,6 +86,7 @@
         <Button x:Name="BtnFrame" Classes="tool" Content="⛶  Frame" ToolTip.Tip="Frame the selection (F), or everything (Home)" />
         <ToggleButton x:Name="ViewCut" Classes="tool" Content="▥  Cutaway" ToolTip.Tip="Slice buildings that have interiors and look inside (C); Page Up/Down change the storey" />
         <ComboBox x:Name="StoreyBox" Width="130" VerticalAlignment="Center" IsVisible="False" />
+        <ToggleButton x:Name="ViewWalk" Classes="tool" Content="🚶  Walk" ToolTip.Tip="Walk in through the selected building's front door, at eye level (G); Esc comes back" />
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
         <CheckBox x:Name="SnapBox" Content="Snap" IsChecked="True" Margin="6,0" VerticalAlignment="Center" />
         <TextBlock Text="Grid" Classes="label" Margin="6,0,6,0" />
