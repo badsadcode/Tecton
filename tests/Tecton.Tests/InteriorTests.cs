@@ -141,4 +141,43 @@ public class InteriorTests
         // nothing on the ground floor in the yard's width, straight through from the street (the brama is there)
         Assert.Contains(plan.Rooms, r => r.Storey == 2 && r.Kind == "kitchen");
     }
+
+    [Fact]
+    public void APokojBerlinskisDoorwayIsFoundFromEitherOfItsRooms()
+    {
+        // BadBuilding D54: the doorway between the front house and a side wing is kept in one section's storey
+        var b = Make.Building("b_1", 28, 30);
+        b.Generator.Style = "kamienica";
+        b.Facts.Levels = 5;
+        b.Footprint.Holes = [[new(-7, -2), new(7, -2), new(7, 8), new(-7, 8)]];
+        b.Interior = new InteriorSettings();
+        var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
+        string? Try(Func<BadBuilding.Interior.AuthoredPlan, string?> e) => Interiors.EditPlan(p, b, (pl, _) => e(pl), out _);
+        (string A, string B) door = default;
+        Try(pl =>
+        {
+            var front = pl.Sections[0].Storeys.SelectMany(x => x.Rooms).Select(r => r.Id).ToHashSet();
+            var d = pl.Sections.Skip(1).SelectMany(x => x.Storeys).SelectMany(x => x.Doors).First(d => front.Contains(d.From) != front.Contains(d.To));
+            door = (d.From, d.To);
+            return null;
+        });
+        Assert.NotNull(door.A);
+        foreach (var (a, c) in new[] { door, (door.B, door.A) })
+        {
+            Assert.NotNull(PlanEdits.FindDoor(PlanOf(p, b), a, c, null));
+            // a door leaf there: BadBuilding builds none yet, and says so
+            var why = Try(pl => PlanEdits.SetLeaf(pl, a, c, null, true));
+            Assert.NotNull(why);
+            Assert.Contains("leaf", why);
+        }
+        // nor can the user join two sections themselves: two outer walls apart
+        Assert.Contains("different parts", Try(pl => PlanEdits.AddDoor(pl, door.A, door.B, null)));
+    }
+
+    private static BadBuilding.Interior.AuthoredPlan PlanOf(Project p, BuildingNode b)
+    {
+        BadBuilding.Interior.AuthoredPlan? plan = null;
+        Interiors.EditPlan(p, b, (pl, _) => { plan = pl; return null; }, out _);
+        return plan!;
+    }
 }

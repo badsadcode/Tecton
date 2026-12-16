@@ -34,6 +34,9 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
+The pokój berliński needs BadBuilding's D54: until it is merged into BadBuilding's `main`, check out its branch
+`claude/pokoj-berlinski`.
+
 ## Try it
 
 The desktop app:

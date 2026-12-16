@@ -406,3 +406,14 @@ turn:
 Wing doors are front doors like any other (shut until opened, T30): you can walk in from the yard. Courtyard
 tenements' yard facades change: they gain those doors.
 
+## T39 — The pokój berliński
+BadBuilding's D54 (on its branch `claude/pokoj-berlinski` until merged) joins a courtyard tenement's front-house flat
+to the side wing's end room behind it, through a doorway between the two sections (cut through both outer walls,
+open, no leaf). Such a doorway is kept in one section's storey and names a room of the other, so Tecton's edits look
+for doorways on every section's storey of the same number:
+* finding a doorway (picking it, a leaf, which way it swings) and taking it out work from either of its rooms;
+* splitting a room hands it to the part on its side (reading past the outer wall's thickness), merging renames it;
+* a split slides off it like off any doorway of the room.
+Adding one by hand isn't offered ("two outer walls apart"), and a leaf in one is refused by BadBuilding with its
+reason. You can walk through it from the front flat into the wing.
+

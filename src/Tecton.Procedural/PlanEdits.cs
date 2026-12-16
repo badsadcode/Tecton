@@ -23,6 +23,11 @@ public static class PlanEdits
         return null;
     }
 
+    /// <summary>Every section's storeys with this number (a doorway through to the next section, BadBuilding D54, is
+    /// kept in one of them and joins rooms of both).</summary>
+    private static IEnumerable<AuthoredStorey> Storeys(AuthoredPlan p, int storey) =>
+        p.Sections.SelectMany(s => s.Storeys).Where(s => s.Storey == storey);
+
     /// <summary>The longest stretch of wall two rooms share: the wall's line (u = line when it runs along v, v = line
     /// when it runs along u), its extent along the line, and which side room b is on (+1: the higher side).</summary>
     public static (bool AlongU, float Line, float From, float To, int BSide)? SharedWall(AuthoredRoom a, AuthoredRoom b)
@@ -52,7 +57,8 @@ public static class PlanEdits
     public static string? MoveWall(AuthoredPlan p, string a, string b, float intoB)
     {
         if (Find(p, a) is not { } fa || Find(p, b) is not { } fb) return "no such room";
-        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are on different storeys";
+        if (fa.Storey.Storey != fb.Storey.Storey) return "the two rooms are on different storeys";
+        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are in different parts of the building, two outer walls apart";
         if (SharedWall(fa.Room, fb.Room) is not { } w) return "the two rooms don't share a wall";
         var d = intoB * w.BSide;
         var line = w.Line;
@@ -234,7 +240,7 @@ public static class PlanEdits
         line = MathF.Round(line / 0.05f) * 0.05f;   // walls on a 5 cm grid, like dragged ones
         // not through a doorway in the room's walls: slide to the nearer side of any it would cut (then the room
         // must still be big enough each side, which the check below says)
-        var blocked = f.Storey.Doors.Where(d => (d.From == id || d.To == id) && d.AlongU != alongU)
+        var blocked = Storeys(p, f.Storey.Storey).SelectMany(s => s.Doors).Where(d => (d.From == id || d.To == id) && d.AlongU != alongU)
             .Select(d => (Lo: d.At - d.Width / 2 - 0.15f, Hi: d.At + d.Width / 2 + 0.15f)).ToList();
         for (var tries = 0; tries < 4 && blocked.FirstOrDefault(x => line > x.Lo && line < x.Hi) is { Hi: > 0 } cut; tries++)
         {
@@ -256,7 +262,7 @@ public static class PlanEdits
             }
         }
         f.Storey.Rooms.Add(part);
-        Repoint(f.Storey, room, part);
+        Repoint(p, f.Storey.Storey, room, part);
         foreach (var e in f.Section.Entrances.Where(e => e.Room == id))
             if (ways?.GetValueOrDefault(e.Door) is { } door && Inside(part, JustInside(f.Section, door))) e.Room = part.Id;
         newId = part.Id;
@@ -283,7 +289,7 @@ public static class PlanEdits
         Coalesce(fa.Room);
         fa.Storey.Rooms.Remove(fb.Room);
         fa.Storey.Doors.RemoveAll(d => d.From == a && d.To == b || d.From == b && d.To == a);
-        foreach (var d in fa.Storey.Doors)
+        foreach (var d in Storeys(p, fa.Storey.Storey).SelectMany(s => s.Doors))
         {
             if (d.From == b) d.From = a;
             if (d.To == b) d.To = a;
@@ -319,7 +325,8 @@ public static class PlanEdits
     public static string? AddDoor(AuthoredPlan p, string a, string b, float? near)
     {
         if (Find(p, a) is not { } fa || Find(p, b) is not { } fb) return "no such room";
-        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are on different storeys";
+        if (fa.Storey.Storey != fb.Storey.Storey) return "the two rooms are on different storeys";
+        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are in different parts of the building, two outer walls apart";
         if (SharedWall(fa.Room, fb.Room) is not { } w) return "the two rooms don't share a wall";
         var len = w.To - w.From;
         var width = len >= InteriorGenerator.DoorWidth + 0.3f ? InteriorGenerator.DoorWidth : InteriorGenerator.SmallDoor;
@@ -334,9 +341,10 @@ public static class PlanEdits
     public static string? RemoveDoor(AuthoredPlan p, string a, string b, float? near = null)
     {
         if (Find(p, a) is not { } fa) return "no such room";
-        var doors = fa.Storey.Doors.Where(d => d.From == a && d.To == b || d.From == b && d.To == a).ToList();
+        var doors = Storeys(p, fa.Storey.Storey).SelectMany(s => s.Doors.Select(d => (s, d))).Where(x => x.d.From == a && x.d.To == b || x.d.From == b && x.d.To == a).ToList();
         if (doors.Count == 0) return "there's no doorway between those rooms";
-        fa.Storey.Doors.Remove(near is { } n ? doors.MinBy(d => MathF.Abs(d.At - n))! : doors[0]);
+        var (owner, door) = near is { } n ? doors.MinBy(x => MathF.Abs(x.d.At - n)) : doors[0];
+        owner.Doors.Remove(door);
         return null;
     }
 
@@ -344,7 +352,7 @@ public static class PlanEdits
     public static AuthoredDoor? FindDoor(AuthoredPlan p, string a, string b, Vector2? near)
     {
         if (Find(p, a) is not { } fa) return null;
-        var doors = fa.Storey.Doors.Where(d => d.From == a && d.To == b || d.From == b && d.To == a).ToList();
+        var doors = Storeys(p, fa.Storey.Storey).SelectMany(s => s.Doors).Where(d => d.From == a && d.To == b || d.From == b && d.To == a).ToList();
         return near is { } n ? doors.MinBy(d => MathF.Abs((d.AlongU ? n.X : n.Y) - d.At) + MathF.Abs((d.AlongU ? n.Y : n.X) - d.Line)) : doors.FirstOrDefault();
     }
 
@@ -367,16 +375,21 @@ public static class PlanEdits
     }
 
     /// <summary>A split room's doorways: each goes to the part whose side of its wall it is on.</summary>
-    private static void Repoint(AuthoredStorey st, AuthoredRoom room, AuthoredRoom part)
+    private static void Repoint(AuthoredPlan p, int storey, AuthoredRoom room, AuthoredRoom part)
     {
-        foreach (var d in st.Doors)
+        foreach (var d in Storeys(p, storey).SelectMany(s => s.Doors))
         {
             var mine = d.From == room.Id ? 0 : d.To == room.Id ? 1 : -1;
             if (mine < 0) continue;
-            // both sides of the doorway's wall: the one that isn't the other room is ours
-            Vector2 a = d.AlongU ? new(d.At, d.Line - 0.12f) : new(d.Line - 0.12f, d.At);
-            Vector2 b = d.AlongU ? new(d.At, d.Line + 0.12f) : new(d.Line + 0.12f, d.At);
-            if (!Inside(part, a) && !Inside(part, b)) continue;
+            // both sides of the doorway's wall: the one that isn't the other room is ours (a doorway through to the
+            // next section has an outer wall's thickness to each side of its line)
+            bool Ours(float o)
+            {
+                Vector2 a = d.AlongU ? new(d.At, d.Line - o) : new(d.Line - o, d.At);
+                Vector2 b = d.AlongU ? new(d.At, d.Line + o) : new(d.Line + o, d.At);
+                return Inside(part, a) || Inside(part, b);
+            }
+            if (!Ours(0.12f) && !Ours(OuterT + 0.12f)) continue;
             if (mine == 0) d.From = part.Id; else d.To = part.Id;
         }
     }

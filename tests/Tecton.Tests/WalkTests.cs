@@ -189,6 +189,38 @@ public class WalkTests
     }
 
     [Fact]
+    public void ThroughThePokojBerlinskiFromTheFrontHouseIntoTheWing()
+    {
+        // BadBuilding D54: upstairs, a front-house flat reaches round the corner into the side wing's end room
+        var b = Make.Building("b_1", 28, 30);
+        b.Generator.Style = "kamienica";
+        b.Facts.Levels = 5;
+        b.Footprint.Holes = [[new(-7, -2), new(7, -2), new(7, 8), new(-7, 8)]];
+        b.Interior = new InteriorSettings();
+        var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
+        var m = Scene.Build(p, b, "");
+        var world = WalkWorld.From(p, Bridge.Buildings(p).Select(x => Scene.Build(p, x, "")).ToList());
+        var model = BadBuilding.Interior.InteriorGenerator.Generate(BadBuilding.Interior.Shell.Of(Bridge.Generate(p, b).Building)!)!;
+        var front = model.Plan!.Sections[0].Storeys.SelectMany(x => x.Rooms).Select(r => r.Id).ToHashSet();
+        var door = model.Doors.First(d => front.Contains(d.From) != front.Contains(d.To) && model.Rooms.First(r => r.Id == d.From).Storey == 2);
+        var toProject = p.ToProjectSpace(b);
+        Vector2 P(System.Numerics.Vector3 v) => toProject(new Vector2(v.X, v.Z));
+        var at = P(door.Position);
+        var frontRoom = model.Rooms.First(r => r.Id == (front.Contains(door.From) ? door.From : door.To));
+        var into = Vector2.Normalize(at - P(frontRoom.Centre));
+        into = MathF.Abs(into.X) > MathF.Abs(into.Y) ? new Vector2(MathF.Sign(into.X), 0) : new Vector2(0, MathF.Sign(into.Y));   // square to the wall
+        var w = new Walker();
+        w.Place(world, at - into * 1.5f, door.Position.Y + 0.5f);
+        var floor = w.Feet.Y;
+        w.Face(into);
+        Walk(w, world, 3 / Walker.Speed);
+        var feet = new Vector2(w.Feet.X, w.Feet.Z);
+        Assert.True(Vector2.Dot(feet - at, into) > 1f, $"stopped at the doorway: {feet}, the doorway at {at}");
+        Assert.Equal(floor, w.Feet.Y, 1);   // on the same floor, not down a hole
+        Assert.Contains(m.Plan!.Rooms, r => r.Storey == 2 && r.Kind == "living" && r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, feet)));
+    }
+
+    [Fact]
     public void FromTheYardIntoASideWingsStaircase()
     {
         // thicker wings (7 m, BadBuilding D53): each has its own staircase, its door on the yard

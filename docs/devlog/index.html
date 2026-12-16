@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-019" class="current"><span class="date">16 Dec 2026</span>019 · Round the yard</a></li>
+      <li><a href="#entry-020" class="current"><span class="date">16 Dec 2026</span>020 · Round the corner</a></li>
+      <li><a href="#entry-019"><span class="date">16 Dec 2026</span>019 · Round the yard</a></li>
       <li><a href="#entry-018"><span class="date">16 Dec 2026</span>018 · Through the brama</a></li>
       <li><a href="#entry-017"><span class="date">16 Dec 2026</span>017 · Quarter past the stairs</a></li>
       <li><a href="#entry-016"><span class="date">16 Dec 2026</span>016 · About turn</a></li>
@@ -177,6 +178,90 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 020 ============================== -->
+    <article class="entry" id="entry-020">
+      <div class="meta">
+        <span class="pill green">Entry 020</span>
+        <span>16 December 2026, Wednesday, later still</span>
+        <span>·</span>
+        <span>Milestone 3b: courtyard tenements, the corner</span>
+      </div>
+      <h2>Round the corner</h2>
+      <p class="dek">Every Warsaw tenement round a yard has that one odd room in the corner where the front house turns
+        into the side wing: the pokój berliński, the Berlin room. Now ours have one too.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Where a side wing meets a flat of the front house, the flat now reaches round the corner: a doorway through the
+        wall into the wing's end room, which becomes the flat's big corner room with a window on the yard. If the wing's
+        flat there was a single room, the whole thing goes to the front flat, and its door to the wing's staircase
+        stays: the back stairs. You can walk through it.
+      </div>
+
+      <figure>
+        <img src="img/m18-corner.jpg" alt="A close-up of Tecton's floor plan at the corner of a courtyard tenement, second floor. Top: the front house's bedroom and kitchen. Bottom: the side wing, with a living room, the staircase and another living room. A short orange bar marks a doorway in the gap between the front house and the wing's top living room." loading="lazy">
+        <figcaption><b>The corner, second floor.</b> The front flat's bedroom at the top, and the small orange bar is the
+          new doorway into the wing's end room. That room is now the flat's pokój berliński, and it still has its door onto
+          the wing's staircase.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Why there's a room there at all</h3>
+      <p>Once the wings were in (entry 019), the front flats in the corners had a problem: their back rooms stand
+        against the wing, so they have no windows. That's exactly the problem the real Berlin room solved: the flat
+        carries on round the corner into the wing, into a room that does have a window on the yard. So that's what
+        ours does now.</p>
+
+      <h3><span class="num">2</span>A doorway between two parts</h3>
+      <p>BadBuilding builds the front house and each wing as separate parts, each inside its own outer walls, so
+        there are two walls between them. Until now a doorway could only join two rooms of the same part. Now one can
+        join rooms of two parts: it's cut through both walls with a floor across the joint, it's left open (a door
+        leaf through two walls is a job for another day), and it counts as a proper doorway for getting around, for
+        the furniture and for walking.</p>
+
+      <h3><span class="num">3</span>Which room, and when</h3>
+      <p>On every floor where a flat of the front house is behind the wall (not the ground-floor shops), the wing's end
+        room joins it, as long as the wing's own flat still keeps a kitchen and a living room after losing it. A
+        one-room flat in that spot becomes the corner room whole, and keeps its door onto the wing's landing: the
+        servants' way in, from the back stairs. In Tecton you can take the doorway out, and split or merge the rooms
+        either side of it. You can't draw a new one by hand yet, because the two rooms are two outer walls apart.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">2</div><div class="l">outer walls each doorway goes through</div></div>
+        <div class="stat"><div class="n">0.35 m</div><div class="l">how far the furniture now looks for a doorway</div></div>
+        <div class="stat"><div class="n">230</div><div class="l">BadBuilding tests, all green</div></div>
+        <div class="stat"><div class="n">161</div><div class="l">Tecton tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🗄️</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Furniture in the doorway</h4>
+          <p>The first Berlin rooms joined everything to everything: the side wings joined the rear wing too, because
+            the rear wing faces the same way as the front house and my code took that to mean "front house". Fixed
+            that, then walked through: a metre short of the new doorway, something stopped me. The furniture placer
+            looks for doorways at a room's walls, and this doorway sits an outer wall's thickness (0.3 m) beyond the
+            wall. So as far as it could tell, there was a nice empty bit of wall there, just right for some
+            furniture.</p>
+          <p class="verdict">Fixed: the placer now looks 0.35 m out for doorways. Lesson: a doorway nobody can find is
+            just a good spot for furniture.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Noor's verdict</b> on the wings and the corner, and on the poorer wings' shared WC.</li>
+        <li><b>Icons</b>, when Tom has found them (the shopping list is in docs/ICONS.md).</li>
+        <li><b>A proper door in Noor's file format</b>.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. The Berlin room was famous for being dark, with one window in the corner. Ours has
+          a proper window. Call it artistic licence.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 019 ============================== -->
     <article class="entry" id="entry-019">
       <div class="meta">
