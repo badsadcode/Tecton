@@ -7,10 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Tecton.Core\Tecton.Core.csproj" />
-    <ProjectReference Include="$(BadBuildingRoot)src\BadBuilding.Core\BadBuilding.Core.csproj" />
+    <!-- the generator, in this repository since T42 -->
+    <ProjectReference Include="..\..\BadBuilding\src\BadBuilding.Core\BadBuilding.Core.csproj" />
   </ItemGroup>
-  <Target Name="CheckBadBuilding" BeforeTargets="ResolveProjectReferences">
-    <Error Condition="!Exists('$(BadBuildingRoot)src\BadBuilding.Core\BadBuilding.Core.csproj')"
-           Text="BadBuilding not found at $(BadBuildingRoot). Clone https://github.com/badsadcode/BadBuilding beside Tecton (../BadBuilding), or pass -p:BadBuildingRoot=path/to/BadBuilding/" />
-  </Target>
 </Project>

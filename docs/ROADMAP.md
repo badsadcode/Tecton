@@ -112,7 +112,11 @@ Games will use Tecton as Baltic Drive uses BadBuilding now: the library that gen
 them for Poland. Not started; the order is open until the questions in CONCEPT §15a are answered.
 - [x] Baltic Drive's .NET: 8 today, moving to 10, so the generator targets .NET 10 (Tom, 16 December 2026).
 - [x] How Baltic Drive uses BadBuilding today: read from its code, written up in docs/BALTIC_DRIVE.md (16 December 2026).
-- [ ] Tecton's generator as a library a game references (Tecton.Core + Tecton.Procedural, no app), with a documented API.
+- [x] BadBuilding moved into Tecton with its history (`BadBuilding/`, T42, 16 December 2026): one build, one test run
+      (161 + 233 tests), its API unchanged, so a game switches by changing one project reference.
+- [ ] Baltic Drive's reference moved to Tecton's copy (one line in its project, Tom's call when); the old
+      badsadcode/BadBuilding repository archived, pointing here.
+- [ ] Tecton's generator as a library a game references (BadBuilding.Core today), with a documented API.
 - [ ] Same inputs, same building, everywhere: determinism tests across machines.
 - [ ] Speed and memory at country scale: a benchmark of a whole city, interiors generated on demand.
 - [ ] Styles and buildings authored in the studio used by the game's generation.

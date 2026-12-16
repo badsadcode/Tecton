@@ -435,3 +435,20 @@ work. Until that milestone starts, everything built from now on keeps to what it
   dependence on the order things happen to be loaded in);
 * generator rules go where a game will run them (BadBuilding, until it moves into Tecton), not in the app.
 
+## T42 — BadBuilding moves into Tecton
+Milestone 4's first step (Tom: "Start Milestone 4: move BadBuilding into Tecton"). BadBuilding, the generator library
+Baltic Drive calls (docs/BALTIC_DRIVE.md), is in this repository under `BadBuilding/`, taken whole from
+badsadcode/BadBuilding's `main` as of its pull request #7 (e697b72) with all 80 commits of history (a git subtree:
+`git log HEAD^2` from the merge, or `git log -- BadBuilding/` since).
+* **Nothing in it changed.** Same folders, namespaces, public API, tests, CLI and docs; its decisions go on as D55,
+  D56… in `BadBuilding/docs/DECISIONS.md`, Tecton's as T. So Baltic Drive moves by changing one project reference
+  (`../Tecton/BadBuilding/src/BadBuilding.Core/BadBuilding.Core.csproj`), and only when Tom says.
+* **Its own build settings.** `BadBuilding/Directory.Build.props` is empty on purpose: MSBuild stops at the nearest one,
+  so Tecton's net10.0, C# 14, product name and version don't leak into BadBuilding's projects, which stay on net8.0
+  until Baltic Drive moves to .NET 10.
+* **One build.** `Tecton.slnx` holds BadBuilding's library, CLI and tests; `dotnet test Tecton.slnx` runs both suites.
+  Tecton.Procedural references the library in-repo; `BadBuildingRoot` and the "clone it beside Tecton" check are gone.
+* **The old repository** stays as it was at #7 until Tom archives it; changes to the generator go here from now on.
+* Not moved into Tecton's own projects (`src/`): BadBuilding keeps its own folder so its history, docs and decision
+  numbers stay readable, and games keep referencing a library with no dependencies.
+

@@ -22,6 +22,9 @@ public static class Entrances
     /// <summary>A courtyard wing (D53) needs this much depth behind its yard wall for a staircase (outer walls included).</summary>
     public const float WingDepth = 5.1f;
 
+    /// <param name="c">The building being generated.</param>
+    /// <param name="wanted">How many doors a wall wants when the map gives none.</param>
+    /// <param name="bay">The style's bay width: doors are snapped to bay centres.</param>
     /// <param name="wings">A courtyard tenement (D53): every yard wall with a wing behind it gets the wing's own
     /// staircase doors, one per 13 m or so.</param>
     public static List<DoorSite> Place(BuildingGenerator.Context c, Func<WallEdge, int> wanted, float bay, bool wings = false)

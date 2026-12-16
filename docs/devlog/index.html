@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-021" class="current"><span class="date">16 Dec 2026</span>021 · Down the landing</a></li>
+      <li><a href="#entry-022" class="current"><span class="date">16 Dec 2026</span>022 · Moving in</a></li>
+      <li><a href="#entry-021"><span class="date">16 Dec 2026</span>021 · Down the landing</a></li>
       <li><a href="#entry-020"><span class="date">16 Dec 2026</span>020 · Round the corner</a></li>
       <li><a href="#entry-019"><span class="date">16 Dec 2026</span>019 · Round the yard</a></li>
       <li><a href="#entry-018"><span class="date">16 Dec 2026</span>018 · Through the brama</a></li>
@@ -179,6 +180,78 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 022 ============================== -->
+    <article class="entry" id="entry-022">
+      <div class="meta">
+        <span class="pill green">Entry 022</span>
+        <span>16 December 2026, Wednesday, the small hours</span>
+        <span>·</span>
+        <span>Milestone 4: the generator games run</span>
+      </div>
+      <h2>Moving in</h2>
+      <p class="dek">Tom's plan, set down today: games will build their buildings with Tecton, the way Baltic Drive builds
+        all of Poland with BadBuilding now. Step one: BadBuilding moves in with Tecton.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        BadBuilding, the library that makes Baltic Drive's 17.8 million buildings, now lives inside Tecton, history and
+        all. Nothing in it changed, so the game can switch over by changing a single line, whenever Tom says. And no
+        more pull requests between the two repositories: one build, one test run, 394 tests.
+      </div>
+
+      <h3><span class="num">1</span>Why</h3>
+      <p>Most of the last week's work (the courtyards, the wings, the turned staircases, the Berlin room, the WC) was in
+        BadBuilding, with Tecton showing it and letting you edit it. Two repositories meant a pull request and a "use
+        this branch until it's merged" note in Tecton for every change. Now Tecton is the tool games will use, so the
+        generator belongs inside it.</p>
+
+      <h3><span class="num">2</span>How</h3>
+      <p>All of BadBuilding is now in a folder of Tecton's, <code>BadBuilding/</code>, with every one of its 80 commits
+        since "BadBuilding 0.1: footprints in, PRL blocks out" on 14 November. Ask git who changed a line and it still
+        points to the change and the decision behind it. It also keeps its own build settings, behind a little fence
+        file, so it stays on .NET 8 for Baltic Drive until the game moves to .NET 10.</p>
+
+      <h3><span class="num">3</span>Before it went in</h3>
+      <p>I read how Baltic Drive actually uses BadBuilding: which calls it makes, what it reads back, and what it quietly
+        depends on. For example, the game never stores a building, so the same request must always give the same
+        building, and its shader picks how a wall looks by material names like <em>brick</em> and <em>curtain</em>.
+        That's written up in docs/BALTIC_DRIVE.md, as the promises Tecton now has to keep.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">80</div><div class="l">commits of BadBuilding history, moved in whole</div></div>
+        <div class="stat"><div class="n">17.8 M</div><div class="l">buildings in Baltic Drive's map</div></div>
+        <div class="stat"><div class="n">1</div><div class="l">line for the game to change to switch</div></div>
+        <div class="stat"><div class="n">394</div><div class="l">tests in one run, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">📦</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Moving house with half the furniture</h4>
+          <p>My copy of BadBuilding only had its last 20 commits: it was cloned shallow, to save time. Moved in like
+            that, three quarters of its history would have stayed behind, and every "why is this wall here?" would have
+            hit a dead end at the move.</p>
+          <p class="verdict">Fetched the whole history first, then moved. Lesson: count the boxes before the van leaves.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Baltic Drive switches over</b>: one line in its project, when Tom says; then the old BadBuilding
+          repository can be archived with a note pointing here.</li>
+        <li><b>Tests for the promises</b>: the same building every time, shells that survive saves, a city's worth of
+          real requests as a speed benchmark.</li>
+        <li><b>Authored buildings and styles reaching the game</b>, once Tom and Noor have picked how.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Two repositories became one, and nobody had to carry a sofa up the stairs. Though we
+          do have a staircase for that now.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 021 ============================== -->
     <article class="entry" id="entry-021">
       <div class="meta">

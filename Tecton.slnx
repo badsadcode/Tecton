@@ -8,4 +8,9 @@
   <Folder Name="/tests/">
     <Project Path="tests/Tecton.Tests/Tecton.Tests.csproj" />
   </Folder>
+  <Folder Name="/BadBuilding/">
+    <Project Path="BadBuilding/src/BadBuilding.Core/BadBuilding.Core.csproj" />
+    <Project Path="BadBuilding/src/BadBuilding.Cli/BadBuilding.Cli.csproj" />
+    <Project Path="BadBuilding/tests/BadBuilding.Tests/BadBuilding.Tests.csproj" />
+  </Folder>
 </Solution>

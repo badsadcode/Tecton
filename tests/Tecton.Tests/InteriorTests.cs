@@ -153,7 +153,7 @@ public class InteriorTests
         b.Interior = new InteriorSettings();
         var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
         string? Try(Func<BadBuilding.Interior.AuthoredPlan, string?> e) => Interiors.EditPlan(p, b, (pl, _) => e(pl), out _);
-        (string A, string B) door = default;
+        (string A, string B) door = ("", "");
         Try(pl =>
         {
             var front = pl.Sections[0].Storeys.SelectMany(x => x.Rooms).Select(r => r.Id).ToHashSet();
@@ -161,7 +161,7 @@ public class InteriorTests
             door = (d.From, d.To);
             return null;
         });
-        Assert.NotNull(door.A);
+        Assert.NotEqual("", door.A);
         foreach (var (a, c) in new[] { door, (door.B, door.A) })
         {
             Assert.NotNull(PlanEdits.FindDoor(PlanOf(p, b), a, c, null));

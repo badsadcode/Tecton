@@ -1,0 +1,5 @@
+<Project>
+  <!-- BadBuilding lives inside Tecton (Tecton's T42) but keeps its own build settings: MSBuild stops at the nearest
+       Directory.Build.props, so this empty one keeps Tecton's (net10.0, C# 14, its product name and version) out of
+       BadBuilding's projects. They stay on net8.0 for Baltic Drive (Godot 4.7, .NET 8) until it moves to .NET 10. -->
+</Project>

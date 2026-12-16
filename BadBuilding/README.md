@@ -1,5 +1,10 @@
 # BadBuilding
 
+> **BadBuilding lives in [Tecton](../README.md) now** (16 December 2026, Tecton's T42). This folder is the whole of
+> github.com/badsadcode/BadBuilding as of its pull request #7 (e697b72), history included, and its development goes on
+> here: same library, same namespaces, same API, its decisions still numbered D in [docs/DECISIONS.md](docs/DECISIONS.md).
+> Games reference `BadBuilding/src/BadBuilding.Core/BadBuilding.Core.csproj` inside a Tecton checkout.
+
 A procedural **building generator** library: a footprint plus a few facts in, a whole building out, deterministic from a
 seed. Engine-agnostic C# (.NET 8, no dependencies), built for Baltic Drive's Mazowsze first and meant to become a
 reusable DLL for other Bad Ideas Works tools. Ideas and code lifted from

@@ -13,18 +13,14 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 and a floor plan, exported beside the exterior. A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
 direct manipulation (corners, moving, turning), multi-selection, duplicate/copy/paste, reference pictures to trace,
 a properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
-[BadBuilding](https://github.com/badsadcode/BadBuilding) (all 15 of its styles), game export and the `tecton`
+BadBuilding (all 15 of its styles; in this repository since T42, under `BadBuilding/`), game export and the `tecton`
 command line.
 
 ## Getting started
 
-Tecton needs the **.NET 10 SDK** and **BadBuilding checked out beside it**:
-
-```
-some-folder/
-├── BadBuilding/   ← git clone https://github.com/badsadcode/BadBuilding
-└── Tecton/        ← this repository
-```
+Tecton needs the **.NET 10 SDK** (and the .NET 8 runtime for BadBuilding's own tests). BadBuilding, the generator
+library games call, lives in this repository under `BadBuilding/` (T42): its library and tests build and run with the
+rest.
 
 ```bash
 dotnet build Tecton.slnx
@@ -32,7 +28,9 @@ dotnet test Tecton.slnx
 dotnet run --project src/Tecton.Cli -- help
 ```
 
-BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
+A game uses the generator as Baltic Drive does: a project reference to
+`BadBuilding/src/BadBuilding.Core/BadBuilding.Core.csproj` (.NET 8 for now, no dependencies). See
+[docs/BALTIC_DRIVE.md](docs/BALTIC_DRIVE.md).
 
 ## Try it
 

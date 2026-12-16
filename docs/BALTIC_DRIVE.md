@@ -85,7 +85,15 @@ would mean for us"). This is what Tecton has to keep doing when it takes BadBuil
 ## For Tecton's move (Milestone 4)
 
 The cheapest way across: Tecton takes over BadBuilding's library, keeping its public API (the types above) as it is, so
-Baltic Drive moves by changing one project reference. Then:
+Baltic Drive moves by changing one project reference. **Done in Tecton (T42):** BadBuilding is in `BadBuilding/`,
+unchanged, so Baltic Drive's reference becomes
+
+```xml
+<ProjectReference Include="../Tecton/BadBuilding/src/BadBuilding.Core/BadBuilding.Core.csproj" />
+```
+
+with Tecton cloned beside the game instead of BadBuilding (and its D29 and CLAUDE.md saying so). That edit is in
+Baltic Drive's repository, Tom's call when. Then:
 
 - Authored styles and buildings reach the game through that API: a request for an OSM id that has an authored building
   returns it.
