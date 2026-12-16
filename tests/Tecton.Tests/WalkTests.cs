@@ -33,6 +33,13 @@ public class WalkTests
         w.AtDoor(world, door, @out);
         Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) > 2);   // outside, facing the door
         Assert.True(Vector2.Dot(w.Forward, @out) < -0.99f);
+        // the front door is shut (T30): up the steps and no further
+        var front = Assert.Single(world.Leaves, l => l.Front);
+        Walk(w, world, 4);
+        Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) > 0, "walked through a shut door");
+        Assert.Same(front, w.DoorInTheWay(world) ?? w.DoorAhead(world));
+        // opened, it lets you in
+        world.AngleOf = l => l == front ? 90 : l.Default;
         Walk(w, world, 4);
         // up the front steps and in: inside the outline, on the ground floor
         Assert.True(Geometry.Plan.Contains(new[] { new Vector2(-5, -4), new Vector2(5, -4), new Vector2(5, 4), new Vector2(-5, 4) }, new Vector2(w.Feet.X, w.Feet.Z)));

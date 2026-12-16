@@ -105,7 +105,12 @@ public static class Renderer
         {
             var clip = o.Cut is { } storey && m.CutHeight(storey) is { } y ? y : float.MaxValue;
             Shade(m.Vertices, cam, sun, vp, w, h, color, depth, clip);
-            if (clip < float.MaxValue) Shade(m.Interior, cam, sun, vp, w, h, color, depth, clip);
+            Shade(DoorLeaf.AtRest(m.Leaves.Where(l => l.Front)), cam, sun, vp, w, h, color, depth, clip);   // front doors, shut
+            if (clip < float.MaxValue)
+            {
+                Shade(m.Interior, cam, sun, vp, w, h, color, depth, clip);
+                Shade(DoorLeaf.AtRest(m.Leaves.Where(l => !l.Front)), cam, sun, vp, w, h, color, depth, clip);   // doors inside, open
+            }
         }
 
         // Down-sample and encode.

@@ -17,6 +17,8 @@ public sealed record PlanDoor(int Storey, Vector2 Position, Vector2 Normal, floa
 
 /// <summary>A wall between two rooms (T29), project space: its ends, and which way is towards room <see cref="B"/>;
 /// dragging it moves it (and every room along its straight line).</summary>
+public sealed record PlanSwing(int Storey, Vector2 Hinge, Vector2 Closed, Vector2 Open, float Width, bool Front);
+
 public sealed record PlanWall(int Storey, string A, string B, Vector2 P0, Vector2 P1, Vector2 TowardsB);
 /// <summary>A piece of furniture: its footprint as a quad in project space, and which way its front faces.</summary>
 public sealed record PlanItem(int Storey, string Kind, string Room, Vector2[] Quad, Vector2 Facing)
@@ -41,6 +43,9 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
     public IReadOnlyList<PlanWall> Walls { get; init; } = [];
     /// <summary>The rooms follow a plan the author drew (else the generator's).</summary>
     public bool Drawn { get; init; }
+    /// <summary>The door leaves (T30), drawn the architect's way: the hinge, where the leaf shuts and where it stands
+    /// open, its length; by storey.</summary>
+    public IReadOnlyList<PlanSwing> Swings { get; init; } = [];
 }
 
 /// <summary>

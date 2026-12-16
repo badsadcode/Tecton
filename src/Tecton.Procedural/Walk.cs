@@ -52,6 +52,12 @@ public sealed class WalkWorld
     /// <summary>Front doors: where they are (the sill, project space) and which way is out.</summary>
     public List<(Vector3 Position, Vector2 Out, string Building)> Doors { get; } = [];
     public Func<Vector2, float?> Ground { get; init; } = _ => null;
+    /// <summary>Door leaves (T30): solid at whatever angle they stand at (<see cref="AngleOf"/>).</summary>
+    public List<DoorLeaf> Leaves { get; } = [];
+    public Func<DoorLeaf, float> AngleOf { get; set; } = l => l.Default;
+
+    /// <summary>Every solid box: the colliders, and the door leaves where they stand now.</summary>
+    public IEnumerable<WalkBox> Solid => Boxes.Concat(Leaves.Select(l => l.Box(AngleOf(l))));
 
     public static WalkWorld From(Project p, IEnumerable<SceneMesh> meshes)
     {
@@ -62,6 +68,7 @@ public sealed class WalkWorld
             if (m.Colliders.Count > 0)
             {
                 w.Boxes.AddRange(m.Colliders);
+                w.Leaves.AddRange(m.Leaves);
                 foreach (var (at, o) in m.Doors) w.Doors.Add((at, o, b.Id));
             }
             else w.Blocks.Add(([.. b.Footprint.Outer.Select(p.ToProjectSpace(b))], m.Min.Y, m.Max.Y));
@@ -160,7 +167,7 @@ public sealed class Walker
         for (var pass = 0; pass < 4; pass++)
         {
             var moved = false;
-            foreach (var b in w.Boxes)
+            foreach (var b in w.Solid)
             {
                 if (!b.Upright) continue;
                 var (bl, bh) = b.Span;
@@ -213,6 +220,42 @@ public sealed class Walker
             if (d < best.Item2) best = (q, d);
         }
         return best;
+    }
+
+    /// <summary>The door leaf the walker is looking at, near enough to reach (2 m), or null.</summary>
+    public DoorLeaf? DoorAhead(WalkWorld w)
+    {
+        DoorLeaf? best = null; var bestD = float.MaxValue;
+        foreach (var l in w.Leaves)
+        {
+            // the nearest point of the leaf's opening: where it stands shut (a leaf stood open is still reached by its door)
+            foreach (var a in new[] { w.AngleOf(l), 0f })
+            {
+                var mid = l.Middle(a);
+                var to = new Vector2(mid.X - Feet.X, mid.Z - Feet.Z);
+                var d = to.Length();
+                if (d > 2f || MathF.Abs(mid.Y - Eye.Y) > 2.2f || d > 1e-3f && Vector2.Dot(to / d, Forward) < 0.6f) continue;
+                if (d < bestD) { bestD = d; best = l; }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>A shut leaf right in front, that walking forward runs into (to push it open).</summary>
+    public DoorLeaf? DoorInTheWay(WalkWorld w)
+    {
+        // just ahead of the walker's front: a shut leaf it is pressed against is there
+        var reach = new Vector2(Feet.X, Feet.Z) + Forward * (Radius + 0.1f);
+        foreach (var l in w.Leaves)
+        {
+            if (w.AngleOf(l) > 45) continue;
+            var b = l.Box(w.AngleOf(l));
+            if (Feet.Y + StepUp > b.Span.High || Feet.Y + 1.5f < b.Span.Low) continue;
+            var rel = new Vector2(reach.X - b.Centre.X, reach.Y - b.Centre.Z);
+            float u = Vector2.Dot(rel, new Vector2(b.X.X, b.X.Z)), v = Vector2.Dot(rel, new Vector2(b.Z.X, b.Z.Z));
+            if (MathF.Abs(u) <= b.Half.X + 0.05f && MathF.Abs(v) <= b.Half.Z + 0.15f) return l;
+        }
+        return null;
     }
 
     /// <summary>Points a camera out of the walker's eyes.</summary>

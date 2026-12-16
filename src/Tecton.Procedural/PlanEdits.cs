@@ -201,6 +201,32 @@ public static class PlanEdits
         return null;
     }
 
+    /// <summary>The doorway between two rooms nearest a point in the frame (u, v), or null.</summary>
+    public static AuthoredDoor? FindDoor(AuthoredPlan p, string a, string b, Vector2? near)
+    {
+        if (Find(p, a) is not { } fa) return null;
+        var doors = fa.Storey.Doors.Where(d => d.From == a && d.To == b || d.From == b && d.To == a).ToList();
+        return near is { } n ? doors.MinBy(d => MathF.Abs((d.AlongU ? n.X : n.Y) - d.At) + MathF.Abs((d.AlongU ? n.Y : n.X) - d.Line)) : doors.FirstOrDefault();
+    }
+
+    /// <summary>A door leaf in a doorway, or an open doorway without one (T30).</summary>
+    public static string? SetLeaf(AuthoredPlan p, string a, string b, Vector2? near, bool leaf)
+    {
+        if (FindDoor(p, a, b, near) is not { } d) return "there's no doorway between those rooms";
+        d.Leaf = leaf;
+        return null;
+    }
+
+    /// <summary>The leaf swings into the other room (BadBuilding swings it into the doorway's second room, so the two
+    /// swap places; the hinge stays at the same end).</summary>
+    public static string? SwapSwing(AuthoredPlan p, string a, string b, Vector2? near)
+    {
+        if (FindDoor(p, a, b, near) is not { } d) return "there's no doorway between those rooms";
+        if (!d.Leaf) return "that doorway has no door leaf";
+        (d.From, d.To) = (d.To, d.From);
+        return null;
+    }
+
     /// <summary>A split room's doorways: each goes to the part whose side of its wall it is on.</summary>
     private static void Repoint(AuthoredStorey st, AuthoredRoom room, AuthoredRoom part)
     {

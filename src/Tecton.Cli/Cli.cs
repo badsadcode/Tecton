@@ -71,7 +71,8 @@ public static class Cli
                     "       tecton plan <file.tct> <building> wall <room> <room> --by <metres into the second>\n" +
                     "       tecton plan <file.tct> <building> split <room> [--at 0..1] [--other-way]\n" +
                     "       tecton plan <file.tct> <building> merge <room> <room>\n" +
-                    "       tecton plan <file.tct> <building> door add|remove <room> <room>\n" +
+                    "       tecton plan <file.tct> <building> door add|remove|swing <room> <room>\n" +
+                    "       tecton plan <file.tct> <building> door leaf <room> <room> on|off\n" +
                     "       tecton plan <file.tct> <building> generated",
             "Edit a floor plan: room kinds and names, furniture moved, turned, removed or added; walls moved, rooms split and merged, doorways added and removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
@@ -795,16 +796,25 @@ public static class Cli
                     }
                     default:
                     {
-                        var how = a.At(3, "add or remove");
+                        var how = a.At(3, "add, remove, leaf or swing");
                         var r1 = Room(4, "the first room"); var r2 = Room(5, "the second room");
+                        var on = how == "leaf" ? a.At(6, "on or off") : null;
                         a.RejectUnknown();
                         edit = how switch
                         {
                             "add" => (pl, _) => PlanEdits.AddDoor(pl, r1, r2, null),
                             "remove" => (pl, _) => PlanEdits.RemoveDoor(pl, r1, r2),
-                            _ => throw new UsageException("door add or door remove"),
+                            "leaf" => on is "on" or "off" ? (pl, _) => PlanEdits.SetLeaf(pl, r1, r2, null, on == "on") : throw new UsageException("door leaf <room> <room> on|off"),
+                            "swing" => (pl, _) => PlanEdits.SwapSwing(pl, r1, r2, null),
+                            _ => throw new UsageException("door add, remove, leaf or swing"),
                         };
-                        done = $"{(how == "add" ? "a doorway between" : "no doorway between")} {Short(r1)} and {Short(r2)}";
+                        done = how switch
+                        {
+                            "add" => $"a doorway between {Short(r1)} and {Short(r2)}",
+                            "remove" => $"no doorway between {Short(r1)} and {Short(r2)}",
+                            "leaf" => on == "on" ? $"a door in the doorway between {Short(r1)} and {Short(r2)}" : $"an open doorway between {Short(r1)} and {Short(r2)}",
+                            _ => $"the door between {Short(r1)} and {Short(r2)} swings the other way",
+                        };
                         break;
                     }
                 }

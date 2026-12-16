@@ -164,7 +164,7 @@ public sealed class ViewportControl : Panel
                 if (gen != _generation) return;
                 foreach (var m in built) _cache[m.NodeId] = m;
                 Busy = false;
-                if (Walking && _project != null) _world = WalkWorld.From(_project, _cache.Values);   // moved furniture is in the way now
+                if (Walking && _project != null) { _world = WalkWorld.From(_project, _cache.Values); _world.AngleOf = LeafAngle; }   // moved furniture is in the way now
                 if (_frameWhenDone && !Walking) { _frameWhenDone = false; FrameAll(); }
                 Publish();
                 StatusChanged?.Invoke();
@@ -312,7 +312,7 @@ public sealed class ViewportControl : Panel
     }
 
     private void UpdateHint() => _hint.Text = Walking
-        ? "Walking: W A S D or arrows to walk · drag to look around · Q / E turn · Shift: run · Esc: back to the view"
+        ? "Walking: W A S D to walk · ← → turn · drag to look around · E opens and shuts doors (or walk into one) · Shift: run · Esc: back"
         : Tool switch
     {
         Tool.DrawFootprint => _draft.Count == 0
@@ -718,6 +718,7 @@ public sealed class ViewportControl : Panel
         if (Walking)
         {
             if (e.Key == Key.Escape) StopWalk();
+            else if (e.Key is Key.E or Key.Space) { if (_walker != null && _world != null && _walker.DoorAhead(_world) is { } door) Swing(door); }
             else _keys.Add(e.Key);
             _run = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             e.Handled = true;   // walking keys aren't the window's shortcuts
@@ -766,6 +767,16 @@ public sealed class ViewportControl : Panel
     private DateTime _walkLast;
     private (Vector3 Target, float Yaw, float Pitch, float Distance, bool Ortho) _before;
     private float _eyeY;
+    // door leaves (T30): where each stands now and where it is swinging to, by id
+    private readonly Dictionary<string, float> _leafAngle = [], _leafTarget = [];
+    private float LeafAngle(DoorLeaf l) => _leafAngle.TryGetValue(l.Id, out var a) ? a : l.Default;
+
+    /// <summary>Opens a shut door or shuts an open one (it swings there).</summary>
+    private void Swing(DoorLeaf l, bool? open = null)
+    {
+        var now = LeafAngle(l);
+        _leafTarget[l.Id] = (open ?? now < 45) ? 90 : 0;
+    }
 
     public bool Walking => _walker != null;
     /// <summary>Where the walker is, in words: "Dacha · ground floor · living room", or "outside".</summary>
@@ -780,6 +791,8 @@ public sealed class ViewportControl : Panel
         if (_project == null || Walking) return;
         _before = (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic);
         _world = WalkWorld.From(_project, _cache.Values);
+        _world.AngleOf = LeafAngle;
+        _gl.LeafAngle = LeafAngle;
         var w = new Walker();
         var centre = new Vector2(Camera.Target.X, Camera.Target.Z);
         var doors = _world.Doors.Where(d => buildingId == null || d.Building == buildingId).ToList();
@@ -798,6 +811,7 @@ public sealed class ViewportControl : Panel
         _eyeY = w.Eye.Y;
         _keys.Clear();
         _gl.Walking = true;
+        _gl.WalkGround = _hasTerrain ? null : 0f;
         _gl.SetCutaway(null);
         Cursor = new Cursor(StandardCursorType.Hand);
         _label.IsVisible = false;
@@ -821,6 +835,8 @@ public sealed class ViewportControl : Panel
         _walker = null;
         _world = null;
         _keys.Clear();
+        _leafAngle.Clear(); _leafTarget.Clear();   // every door as it was built
+        _gl.LeafAngle = null;
         _gl.Walking = false;
         _gl.SetCutaway(Cutaway);
         (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic) = _before;
@@ -853,11 +869,24 @@ public sealed class ViewportControl : Panel
         var dt = (float)(now - _walkLast).TotalSeconds;
         _walkLast = now;
         float Held(params Key[] ks) => ks.Any(_keys.Contains) ? 1 : 0;
-        var move = new Vector2(Held(Key.D, Key.Right) - Held(Key.A, Key.Left), Held(Key.W, Key.Up) - Held(Key.S, Key.Down));
-        var turn = Held(Key.E) - Held(Key.Q);
+        var move = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.W, Key.Up) - Held(Key.S, Key.Down));
+        var turn = Held(Key.Right) - Held(Key.Left);
         var before = _walker.Feet;
         if (turn != 0) _walker.Look(-turn * 90 * dt, 0);
+        // walking into a shut door pushes it open
+        if (move.Y > 0 && _walker.DoorInTheWay(_world) is { } bump) Swing(bump, open: true);
         _walker.Step(_world, move, dt, _run);
+        // doors on their way open or shut swing a little further (about half a second for a quarter turn)
+        var swung = false;
+        foreach (var (id, to) in _leafTarget.ToList())
+        {
+            var at = _leafAngle.TryGetValue(id, out var a) ? a : _world.Leaves.FirstOrDefault(l => l.Id == id)?.Default ?? to;
+            var next = at < to ? MathF.Min(to, at + 180 * dt) : MathF.Max(to, at - 180 * dt);
+            _leafAngle[id] = next;
+            if (next == to) _leafTarget.Remove(id);
+            swung = true;
+        }
+        if (swung) _gl.Redraw();
         // the eyes follow the feet up a step smoothly instead of jumping
         var target = _walker.Eye.Y;
         _eyeY = MathF.Abs(target - _eyeY) < 0.005f ? target : _eyeY + (target - _eyeY) * MathF.Min(1, dt * 12);

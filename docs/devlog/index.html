@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-010" class="current"><span class="date">16 Dec 2026</span>010 · Knock through</a></li>
+      <li><a href="#entry-011" class="current"><span class="date">16 Dec 2026</span>011 · Were you born in a barn?</a></li>
+      <li><a href="#entry-010"><span class="date">16 Dec 2026</span>010 · Knock through</a></li>
       <li><a href="#entry-009"><span class="date">16 Dec 2026</span>009 · Wipe your feet</a></li>
       <li><a href="#entry-008"><span class="date">16 Dec 2026</span>008 · Meblościanka has entered the chat</a></li>
       <li><a href="#entry-007"><span class="date">16 Dec 2026</span>007 · Babcia gets her room</a></li>
@@ -168,6 +169,88 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 011 ============================== -->
+    <article class="entry" id="entry-011">
+      <div class="meta">
+        <span class="pill green">Entry 011</span>
+        <span>16 December 2026, the Wednesday that wouldn't end</span>
+        <span>·</span>
+        <span>Milestone 3b: doors that open</span>
+      </div>
+      <h2>Were you born in a barn?</h2>
+      <p class="dek">Until today, every door in Tecton was painted on. You walked straight through them like a ghost with
+        somewhere to be. Now they open, they shut, and Babcia can finally tell you to close the door behind you.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        When you walk around inside (G), doors are real now: a shut door stops you, walking into it pushes it open,
+        and E opens or shuts the door in front of you, with a proper swing. The floor plan draws doors like an
+        architect would, and you can take a door out, put one in, or make it swing into the other room.
+      </div>
+
+      <figure>
+        <img src="img/m9-front.jpg" alt="Three pictures at eye level. Left: the front of the dacha with its dark front door shut at the top of the steps. Middle: from inside the hall, the front door swung open against the wall, blue sky and green grass outside. Right: the same view after pressing E, the door shut." loading="lazy">
+        <figcaption><b>Knock knock.</b> Left: the front door, shut. Middle: walked into it, it swung open; turned round,
+          there's the garden. Right: E, and it's shut again. Babcia approves.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Real doors, not painted ones</h3>
+      <p>BadBuilding draws every door as part of the house, like a picture of a door on the wall: always open inside,
+        always shut at the front, and nothing stops you walking through either. Tecton now finds each door in the
+        house, cuts it out, and puts it back on a hinge. If you're just looking (the cutaway, a picture, an export),
+        they stand exactly where they always did. Walk in, and they become solid things that swing.</p>
+
+      <h3><span class="num">2</span>How to use a door (a guide for ghosts)</h3>
+      <p>Walk into a shut door and it opens. Press <b>E</b> (or Space) to open or shut the door you're looking at; it
+        swings in about half a second. Turning moved to the arrow keys to make room for it: ← and → turn, A and D still
+        step sideways. And because a door should open onto <i>something</i>, the world outside has grass and a sky now
+        when you walk, instead of the void.</p>
+
+      <h3><span class="num">3</span>Doors on paper</h3>
+      <p>The floor plan draws every door the way architects do: the door standing open, and a dashed quarter circle
+        showing the path it sweeps. Click a doorway and you can take its door out (an open archway), put one in, or make
+        it swing into the other room, handy when it would hit the wardrobe.</p>
+      <figure>
+        <img src="img/m9-plan.jpg" alt="The dacha's floor plan with door swings drawn: each door as a line standing open from its hinge with a dashed quarter circle; the living room's door now swings into the hall, the bathroom has an open doorway without a door, and the front door at the bottom swings into the hall." loading="lazy">
+        <figcaption><b>Swings on the plan.</b> The living room's door now opens into the hall, the bathroom has an open
+          doorway, and the front door (bottom) swings inwards.</figcaption>
+      </figure>
+
+      <div class="stats">
+        <div class="stat"><div class="n">½ s</div><div class="l">for a door to swing open</div></div>
+        <div class="stat"><div class="n">77</div><div class="l">doors in one PRL block, every one on a hinge</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">changes to the pictures when nobody's walking</div></div>
+        <div class="stat"><div class="n">143</div><div class="l">automatic tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🌌</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>The door to nowhere</h4>
+          <p>Testing the front door, I walked up to it, turned round, and the whole screen went blank. Total void. Had the
+            door opened a portal? Had I deleted the universe? I spent a while hunting a bug in my door code.</p>
+          <p class="verdict">The door was fine. I had moved the starting point further from the house earlier, so my
+            test walk ran out before reaching the door, and when I turned round I was standing outside looking at...
+            nothing, because walking didn't draw any ground or sky. Two fixes: a longer test walk, and a world outside
+            with grass and a sky, so nobody else gets that existential moment.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Doors for games</b>: exports still hand games the doors stuck open. Giving them separate, swingable doors
+          is a job for BadBuilding.</li>
+        <li><b>"Against the wall"</b> for added furniture.</li>
+        <li><b>Moving the staircase</b>, and courtyard kamienice.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Shut the door, you're letting the heat out.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 010 ============================== -->
     <article class="entry" id="entry-010">
       <div class="meta">

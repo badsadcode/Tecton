@@ -284,3 +284,23 @@ doorways can be picked and deleted.
 Kamienice (street-front tenements without a courtyard) get interiors from the same BadBuilding work (its D49), so
 they can be drawn too. Courtyard buildings still get none.
 Not yet: drawing a room from nothing, moving a staircase, walls that aren't straight lines of the frame.
+
+## T30 — Doors that open
+BadBuilding bakes its door leaves into the interior's mesh, standing open against the wall (and a front door's panel
+into the facade, shut), with no physics: a walk went through every door. Tecton now takes them out of the meshes and
+draws them itself as `DoorLeaf`s, hinged boxes with an angle (0 shut, 90 open):
+* inside: where BadBuilding puts a leaf (its plan's doorways with `leaf`, hinged at the far end of the opening, swung
+  against the wall in the doorway's second room), recognised by its triangles, so a decayed building's missing doors
+  stay missing;
+* the front doors: the exterior's `door` panel at each way in, hinged at one side, swinging into the building.
+Nobody walking: leaves stand as BadBuilding drew them (inside open, front doors shut), in the app, the CLI's renders
+and exports, so pictures don't change. Walking (T28): a leaf is a solid box where it stands; **E** (or Space) opens
+or shuts the door ahead, walking into a shut one pushes it open; leaves swing in about half a second. Turning moved
+from Q/E to the ← → keys for it (A/D step sideways). Everything goes back to as-built when the walk ends.
+Without terrain, a walk gets a plain ground and a pale sky, so a door opens onto something.
+The floor plan draws doors the architect's way (the leaf open, a dashed quarter circle from where it shuts). A picked
+doorway can have its door taken out or put in, and swing into the other room (`AuthoredDoor.Leaf`, and its rooms
+swapped, as BadBuilding swings a leaf into the doorway's second room): drawn-plan edits (T29), also
+`tecton plan … door leaf|swing`.
+Not yet: exports still carry the leaves baked open (a game animating doors needs them as their own nodes, a
+BadBuilding question); hinges at the other end; double doors open as one leaf.

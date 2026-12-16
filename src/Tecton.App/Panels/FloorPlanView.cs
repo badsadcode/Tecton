@@ -134,6 +134,24 @@ public sealed class FloorPlanView : Control
             var along = new Vector2(-d.Normal.Y, d.Normal.X) * d.Width / 2;
             dc.DrawLine(new Pen(B(ReferenceEquals(d, _door) ? "#fdf6e3" : "#dbbc7f"), Math.Max(ReferenceEquals(d, _door) ? 4 : 2, 0.18 * scale)), S(d.Position - along), S(d.Position + along));
         }
+        // door leaves the architect's way: the leaf standing open, a quarter circle from where it shuts
+        foreach (var sw in _plan.Swings.Where(x => x.Storey == _storey))
+        {
+            var pen = new Pen(B("#c6b08a"), 1);
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(S(sw.Hinge + sw.Closed * sw.Width), false);
+                for (var k = 1; k <= 12; k++)
+                {
+                    var a = k / 12f * MathF.PI / 2;
+                    c.LineTo(S(sw.Hinge + Vector2.Normalize(sw.Closed * MathF.Cos(a) + sw.Open * MathF.Sin(a)) * sw.Width));
+                }
+                c.EndFigure(false);
+            }
+            dc.DrawGeometry(null, new Pen(B("#8a7d63"), 1, new DashStyle([3, 3], 0)), g);
+            dc.DrawLine(new Pen(B("#c6b08a"), 2), S(sw.Hinge), S(sw.Hinge + sw.Open * sw.Width));
+        }
         // the wall under the pointer, or being dragged (where it will go)
         if ((_wallDrag ?? _wallHover) is { } hw && hw.Storey == _storey)
         {
@@ -451,6 +469,16 @@ public sealed class FloorPlanPanel : DockPanel
             string NameOf(string id) => _plan?.Rooms.FirstOrDefault(r => r.Id == id) is { } r ? r.Name ?? Pretty(r.Kind) : id;
             _editor.Children.Add(Note($"Between the {NameOf(door.From)} and the {NameOf(door.To)}, {door.Width:0.0} m wide. Delete removes it."));
             _editor.Children.Add(Btn("✕ Remove doorway", () => Plan(pl => PlanEdits.RemoveDoor(pl, door.From, door.To, null), "remove a doorway")));
+            // the leaf (T30): one swings in this doorway if a swing starts at its ends
+            var along = new Vector2(-door.Normal.Y, door.Normal.X) * door.Width / 2;
+            var hasLeaf = _plan?.Swings.Any(s => s.Storey == door.Storey && !s.Front && MathF.Min(Vector2.Distance(s.Hinge, door.Position + along), Vector2.Distance(s.Hinge, door.Position - along)) < 0.3f) == true;
+            var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 1 };
+            row.Children.Add(Btn(hasLeaf ? "Open doorway (no door)" : "Put a door in it", () => Plan(null!, hasLeaf ? "take the door out" : "put a door in",
+                (pl, ctx) => PlanEdits.SetLeaf(pl, door.From, door.To, ctx.ToFrame(door.Position), !hasLeaf))));
+            if (hasLeaf)
+                row.Children.Add(Btn("⇄ Swing into the other room", () => Plan(null!, "swing a door the other way",
+                    (pl, ctx) => PlanEdits.SwapSwing(pl, door.From, door.To, ctx.ToFrame(door.Position)))));
+            _editor.Children.Add(row);
         }
         else if (_view.PickedRoom is { } room && room.Kind != "stair")
         {

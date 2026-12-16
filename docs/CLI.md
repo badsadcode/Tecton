@@ -55,6 +55,7 @@ dotnet run --project src/Tecton.Cli -- help
 | `plan <file> <node> split <room> [--at 0..1] [--other-way]` | a new wall across the room (across its longer side unless `--other-way`; clear of doorways), with a doorway between the two parts; the new room is `<room>+1` |
 | `plan <file> <node> merge <room> <room>` | the second room becomes part of the first |
 | `plan <file> <node> door add\|remove <room> <room>` | a doorway between two rooms on the wall they share (1.3 m, or 1.1 m where that's all there is), or none |
+| `plan <file> <node> door leaf <room> <room> on\|off` · `door swing <room> <room>` | a door in the doorway or an open doorway; the door swings into the other room |
 | `plan <file> <node> generated` | back to the generator's rooms (the drawn plan is dropped; names, kinds and furniture edits stay) |
 | `catalogue [--project <file>]` | the furniture catalogue by category: built-in, yours, and a project's own `catalogues/` folder |
 | `styles` | the building styles |

@@ -73,8 +73,11 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Drawn floor plans (16 December 2026): drag walls, split and merge rooms, add and remove doorways, in the
       floor-plan tab and `tecton plan`, on BadBuilding's authored plans (its D48), every edit checked by BadBuilding
       (T29). Kamienice have interiors now (its D49). 139 tests.
+- [x] Doors that open (16 December 2026): leaves taken out of the baked meshes and hinged; walking, E opens and
+      shuts the door ahead, walking into one pushes it open; swing arcs in the plan, doors put in, taken out or swung
+      the other way (T30). 143 tests.
 - [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); moving a staircase; "against the wall" snapping for
-      added pieces; opening doors; walking from the floor plan (click a room, stand there).
+      added pieces; doors as their own nodes in exports; walking from the floor plan (click a room, stand there).
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

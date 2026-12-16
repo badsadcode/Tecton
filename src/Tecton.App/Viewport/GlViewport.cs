@@ -52,6 +52,13 @@ public sealed class GlViewport : OpenGlControlBase
     /// <summary>Walking (T28): every interior shows, whole, and nothing is highlighted.</summary>
     public bool Walking { get; set; }
 
+    /// <summary>Walking without terrain: a plain ground at this height under everything (and a sky above).</summary>
+    public float? WalkGround { get; set; }
+
+    /// <summary>The angle a door leaf stands at now (T30); null: every leaf at its default.</summary>
+    public Func<DoorLeaf, float>? LeafAngle { get; set; }
+    private uint _leafVao, _leafVbo;
+
     private string Header => GlVersion.Type == GlProfileType.OpenGLES ? "#version 300 es\nprecision highp float;\n" : "#version 330 core\n";
 
     protected override void OnOpenGlInit(GlInterface gi)
@@ -115,6 +122,8 @@ public sealed class GlViewport : OpenGlControlBase
             """);
         _lineVao = _gl.GenVertexArray();
         _lineVbo = _gl.GenBuffer();
+        _leafVao = _gl.GenVertexArray();
+        _leafVbo = _gl.GenBuffer();
         _texProgram = Program(
             """
             layout(location = 0) in vec3 aPos;
@@ -162,6 +171,7 @@ public sealed class GlViewport : OpenGlControlBase
         _gpu.Clear();
         _gl.DeleteProgram(_litProgram); _gl.DeleteProgram(_lineProgram);
         _gl.DeleteVertexArray(_lineVao); _gl.DeleteBuffer(_lineVbo);
+        _gl.DeleteVertexArray(_leafVao); _gl.DeleteBuffer(_leafVbo);
         _gl.DeleteProgram(_texProgram); _gl.DeleteVertexArray(_texVao); _gl.DeleteBuffer(_texVbo);
         foreach (var t in _textures.Values) _gl.DeleteTexture(t);
         _textures.Clear();
@@ -176,7 +186,8 @@ public sealed class GlViewport : OpenGlControlBase
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
         gl.Viewport(0, 0, (uint)w, (uint)h);
-        gl.ClearColor(0.176f, 0.208f, 0.231f, 1);   // Everforest bg0 #2d353b
+        if (Walking) gl.ClearColor(0.62f, 0.72f, 0.78f, 1);   // a pale sky
+        else gl.ClearColor(0.176f, 0.208f, 0.231f, 1);   // Everforest bg0 #2d353b
         gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         gl.Enable(EnableCap.DepthTest);
         gl.DepthFunc(DepthFunction.Lequal);
@@ -232,6 +243,52 @@ public sealed class GlViewport : OpenGlControlBase
             gl.Uniform1(clip, cutAt ?? 1e9f);
             gl.BindVertexArray(g.Vao);
             gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)g.Count);
+        }
+
+        // walking without terrain: a ground to stand on, a kilometre each way (grass, a touch darker far off is the fog's job)
+        if (Walking && WalkGround is { } gy)
+        {
+            var e2 = Camera.Eye;
+            float x0 = e2.X - 1000, x1 = e2.X + 1000, z0 = e2.Z - 1000, z1 = e2.Z + 1000, y = gy - 0.02f;
+            float[] q = [x0, y, z0, 0, 1, 0, 0.36f, 0.42f, 0.29f, x0, y, z1, 0, 1, 0, 0.36f, 0.42f, 0.29f, x1, y, z1, 0, 1, 0, 0.36f, 0.42f, 0.29f,
+                         x0, y, z0, 0, 1, 0, 0.36f, 0.42f, 0.29f, x1, y, z1, 0, 1, 0, 0.36f, 0.42f, 0.29f, x1, y, z0, 0, 1, 0, 0.36f, 0.42f, 0.29f];
+            gl.BindVertexArray(_leafVao);
+            gl.BindBuffer(BufferTargetARB.ArrayBuffer, _leafVbo);
+            fixed (float* d = q) gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(q.Length * 4), d, BufferUsageARB.StreamDraw);
+            for (uint i = 0; i < 3; i++)
+            {
+                gl.EnableVertexAttribArray(i);
+                gl.VertexAttribPointer(i, 3, VertexAttribPointerType.Float, false, 36, (void*)(i * 12));
+            }
+            gl.Uniform1(hl, 0f);
+            gl.Uniform1(clip, 1e9f);
+            gl.Disable(EnableCap.CullFace);
+            gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
+            gl.Enable(EnableCap.CullFace);
+        }
+
+        // door leaves (T30), at the angle they stand at now: front doors with the outside, the rest with the inside
+        var angle = LeafAngle;
+        foreach (var m in meshes.Values)
+        {
+            if (m.Leaves.Count == 0) continue;
+            var cutAt = cut is { } c2 ? m.CutHeight(c2) : null;
+            var shown = m.Leaves.Where(l => l.Front || cutAt != null || Walking).ToList();
+            if (shown.Count == 0) continue;
+            var data = new List<float>(shown.Count * 324);
+            foreach (var l in shown) l.Append(data, angle?.Invoke(l) ?? l.Default);
+            var arr = data.ToArray();
+            gl.BindVertexArray(_leafVao);
+            gl.BindBuffer(BufferTargetARB.ArrayBuffer, _leafVbo);
+            fixed (float* d = arr) gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(arr.Length * 4), d, BufferUsageARB.StreamDraw);
+            for (uint i = 0; i < 3; i++)
+            {
+                gl.EnableVertexAttribArray(i);
+                gl.VertexAttribPointer(i, 3, VertexAttribPointerType.Float, false, 36, (void*)(i * 12));
+            }
+            gl.Uniform1(hl, highlight.Contains(m.NodeId) && !Walking ? 1f : 0f);
+            gl.Uniform1(clip, cutAt ?? 1e9f);
+            gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)(arr.Length / 9));
         }
 
         if (lines.Length > 0)
