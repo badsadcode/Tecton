@@ -391,7 +391,7 @@ staircases face the yard sideways, which BadBuilding's plans can't say yet (Noor
 * The message for other buildings round a courtyard says only tenements get interiors so far.
 
 ## T38 — Courtyard wings
-BadBuilding's D53 (on its branch `claude/courtyard-wings` until merged) gives a courtyard kamienica's wings (oficyny)
+BadBuilding's D53 (in its `main` since badsadcode/BadBuilding#5) gives a courtyard kamienica's wings (oficyny)
 interiors: every yard wall with a wing behind it gets a staircase door, and each wing is a section of its own with a
 staircase at that door and flats one room deep beside it. A side wing's section is turned a quarter
 (`AuthoredSection.Turn`) so its staircase starts at the yard and climbs away from it. Its rooms and doorways stay in
