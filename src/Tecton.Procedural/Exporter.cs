@@ -68,7 +68,7 @@ public static class Exporter
             var doors = inside != null ? DoorLeaves.Find(g.Building, inside, b.Id) : DoorSet.None;
             if (doors.Leaves.Any(l => l.Front))
             {
-                foreach (var module in g.Building.Modules) DoorLeaves.Remove(module.Mesh, doors.Outside);
+                foreach (var module in g.Building.Modules.Where(x => x.Type is not ("gate" or "passage"))) DoorLeaves.Remove(module.Mesh, doors.Outside);
                 AddDoors(g.Building, doors.Leaves.Where(l => l.Front), null, "door", pivot);
             }
             BB.Export.BuildingFiles.Save(g.Building, folder, slug, created: DateTimeOffset.UnixEpoch);

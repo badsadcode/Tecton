@@ -797,9 +797,10 @@ public sealed class ViewportControl : Panel
         var centre = new Vector2(Camera.Target.X, Camera.Target.Z);
         var doors = _world.Doors.Where(d => buildingId == null || d.Building == buildingId).ToList();
         if (doors.Count == 0) doors = _world.Doors;
+        if (doors.Any(d => d.Main)) doors = doors.Where(d => d.Main).ToList();   // the front door, not a shop's
         if (doors.Count > 0)
         {
-            var (at, o, _) = doors.MinBy(d => Vector2.Distance(new Vector2(d.Position.X, d.Position.Z), centre));
+            var (at, o, _, _) = doors.MinBy(d => Vector2.Distance(new Vector2(d.Position.X, d.Position.Z), centre));
             w.AtDoor(_world, at, o);
         }
         else

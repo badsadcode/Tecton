@@ -28,7 +28,8 @@ public class WalkTests
     {
         var (p, _) = House();
         var world = World(p);
-        var (door, @out, _) = Assert.Single(world.Doors);
+        var (door, @out, _, main) = Assert.Single(world.Doors);
+        Assert.True(main);
         var w = new Walker();
         w.AtDoor(world, door, @out);
         Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) > 2);   // outside, facing the door
@@ -155,5 +156,34 @@ public class WalkTests
         Assert.Equal(plan.FloorOf(0), w2.Feet.Y, 1);
         w2.Step(world, Vector2.Zero, 1 / 60f, false);
         Assert.False(Tecton.Geometry.Plan.Contains(bed.Quad, new Vector2(w2.Feet.X, w2.Feet.Z)), "standing inside the bed");
+    }
+
+    [Fact]
+    public void ThroughTheBramaIntoTheYardAndNotThroughTheClosedWing()
+    {
+        // a courtyard tenement (BadBuilding D52): its front house has an interior, its wings are closed
+        var b = Make.Building("b_1", 28, 30);
+        b.Generator.Style = "kamienica";
+        b.Facts.Levels = 5;
+        b.Footprint.Holes = [[new(-9, -2), new(9, -2), new(9, 9), new(-9, 9)]];
+        b.Interior = new InteriorSettings();
+        var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
+        var m = Scene.Build(p, b, "");
+        var world = WalkWorld.From(p, Bridge.Buildings(p).Select(x => Scene.Build(p, x, "")).ToList());
+        var shell = BadBuilding.Interior.Shell.Of(Bridge.Generate(p, b).Building)!;
+        var pw = Assert.Single(shell.Passages);
+        var toProject = p.ToProjectSpace(b);
+        Vector2 P(System.Numerics.Vector3 v) => toProject(new Vector2(v.X, v.Z));
+        Vector2 street = P(pw.Street), yard = P(pw.Yard);
+        var inward = Vector2.Normalize(yard - street);
+        var w = new Walker();
+        w.Place(world, street - inward * 2, 0.5f);
+        w.Face(inward);
+        Walk(w, world, 17 / Walker.Speed);   // from 2 m out, through the 13 m brama and 2 m into the yard
+        var hole = b.Footprint.Holes[0].Select(toProject).ToArray();
+        Assert.True(Tecton.Geometry.Plan.Contains(hole, new Vector2(w.Feet.X, w.Feet.Z)), $"not in the yard: {w.Feet}");
+        // on across the yard: the closed rear wing stops you
+        Walk(w, world, 20 / Walker.Speed);
+        Assert.True(Tecton.Geometry.Plan.Contains(hole, new Vector2(w.Feet.X, w.Feet.Z)), $"walked into the closed wing: {w.Feet}");
     }
 }

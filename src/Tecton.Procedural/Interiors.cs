@@ -286,7 +286,7 @@ public static class Interiors
             var style = exterior.Plan?.Style ?? "?";
             var why = !Styles.Contains(style)
                 ? $"interiors aren't available for the {style} style yet (BadBuilding plans them for {string.Join(", ", Styles)})"
-                : exterior.Request.Holes.Count > 0 ? "buildings with courtyards don't get interiors yet"
+                : exterior.Request.Holes.Count > 0 ? "of buildings round a courtyard, only tenements (kamienica) get interiors so far"
                 : exterior.Request.Raised ? "a part standing in the air doesn't get an interior"
                 : "the building has no entrance or too few storeys for an interior";
             return (null, why);

@@ -28,6 +28,11 @@ public sealed class SceneMesh
     public List<WalkBox> Colliders { get; init; } = [];
     /// <summary>The interior's front doors: the sill in project space and which way is out.</summary>
     public List<(Vector3 Position, Vector2 Out)> Doors { get; init; } = [];
+    /// <summary>How many of <see cref="Doors"/> (the first ones) are the building's own front doors; the rest are shops'.</summary>
+    public int MainDoors { get; init; }
+    /// <summary>The parts of the building the interior fills (its sections' outer walls), project space: elsewhere
+    /// (a courtyard tenement's closed wings) a walker finds solid building.</summary>
+    public List<Vector2[]> Sections { get; init; } = [];
     /// <summary>Door leaves that swing (T30), not in <see cref="Vertices"/> or <see cref="Interior"/>: draw them at an
     /// angle (<see cref="DoorLeaf.Default"/> when nobody is walking).</summary>
     public List<DoorLeaf> Leaves { get; init; } = [];
@@ -139,6 +144,8 @@ public static class Scene
         float[] inside = [];
         List<WalkBox> colliders = [];
         List<(Vector3, Vector2)> doors = [];
+        var mainDoors = 0;
+        List<Vector2[]> sections = [];
         var leaves = new List<DoorLeaf>();
         InteriorPlan? plan = null;
         var summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated";
@@ -163,7 +170,7 @@ public static class Scene
                     min = new(float.MaxValue); max = new(float.MinValue);
                     foreach (var module in g.Building.Modules)
                         if ((module.Lods & 1) != 0)
-                            Flatten(module.Mesh, g.Building.Materials, m, verts, ref min, ref max, set.Outside);
+                            Flatten(module.Mesh, g.Building.Materials, m, verts, ref min, ref max, module.Type is "gate" or "passage" ? null : set.Outside);
                 }
                 // furniture keeps its own shapes (stand-ins a game may swap for its own models, BadBuilding D39)
                 foreach (var f in model.Furniture) Flatten(f.Shape, model.Materials, m, iv, ref imin, ref imax);
@@ -174,11 +181,20 @@ public static class Scene
                 int StoreyOf(float y) => Enumerable.Range(0, pl.Levels).LastOrDefault(s => pl.FloorOf(s) <= y + 0.3f, 0);
                 plan = plan with { Swings = leaves.Select(l => new PlanSwing(StoreyOf(l.Hinge.Y), new Vector2(l.Hinge.X, l.Hinge.Z), l.Closed, l.Open, l.Width, l.Front)).ToList() };
                 colliders = model.Colliders.Select(c => WalkBox.From(c, m)).ToList();
-                doors = model.Entrances.Select(e =>
+                // the front doors, a building's own ways in (its staircases' street doors) before its shops' (D49)
+                var shopDoors = BB.Interior.Shell.Of(g.Building)?.ShopDoors.Select(d => d.Id).ToHashSet() ?? [];
+                doors = model.Entrances.Where(e => !shopDoors.Contains(e.Id)).Concat(model.Entrances.Where(e => shopDoors.Contains(e.Id))).Select(e =>
                 {
                     var o = Vector3.TransformNormal(e.Out, m);
                     return (Vector3.Transform(e.Position, m), Vector2.Normalize(new Vector2(o.X, o.Z)));
                 }).ToList();
+                mainDoors = model.Entrances.Count(e => !shopDoors.Contains(e.Id));
+                if (model.Plan is { } ap)
+                    sections = ap.Sections.Select(sec =>
+                    {
+                        Vector2 Q(float u, float v) { var q = Vector3.Transform(new Vector3(model.Frame.Plan(u, v).X, 0, model.Frame.Plan(u, v).Y), m); return new Vector2(q.X, q.Z); }
+                        return new[] { Q(sec.Box.U0, sec.Box.V0), Q(sec.Box.U1, sec.Box.V0), Q(sec.Box.U1, sec.Box.V1), Q(sec.Box.U0, sec.Box.V1) };
+                    }).ToList();
                 var flats = plan.Rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
                 summary += $"; inside: {plan.Rooms.Count} rooms{(flats > 0 ? $" in {flats} flats" : "")}, {plan.Furniture.Count} pieces of furniture";
                 issues.AddRange(model.Report.Issues.Where(i => i.Severity != BB.Validation.Severity.Info).Select(i => new Tecton.Validation.Issue(
@@ -189,7 +205,7 @@ public static class Scene
         return new SceneMesh
         {
             NodeId = b.Id, Key = key, Vertices = verts.ToArray(), Min = min, Max = max, Ok = g.Ok,
-            Summary = summary, Issues = issues, Interior = inside, Plan = plan, Colliders = colliders, Doors = doors, Leaves = leaves,
+            Summary = summary, Issues = issues, Interior = inside, Plan = plan, Colliders = colliders, Doors = doors, MainDoors = mainDoors, Sections = sections, Leaves = leaves,
         };
     }
 

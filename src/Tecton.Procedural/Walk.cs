@@ -47,10 +47,13 @@ public readonly record struct WalkBox(Vector3 Centre, Vector3 Half, Vector3 X, V
 public sealed class WalkWorld
 {
     public List<WalkBox> Boxes { get; } = [];
-    /// <summary>Buildings without an interior: their outline in project space, from the ground to the roof.</summary>
-    public List<(Vector2[] Outline, float Low, float High)> Blocks { get; } = [];
-    /// <summary>Front doors: where they are (the sill, project space) and which way is out.</summary>
-    public List<(Vector3 Position, Vector2 Out, string Building)> Doors { get; } = [];
+    /// <summary>What's solid of the buildings, project space, from the ground to the roof: a building without an
+    /// interior whole, one with an interior where the interior isn't (a courtyard tenement's closed wings, D52); never
+    /// its yards.</summary>
+    public List<SolidBlock> Blocks { get; } = [];
+    /// <summary>Front doors: where they are (the sill, project space) and which way is out; <c>Main</c> false for a
+    /// shop's door.</summary>
+    public List<(Vector3 Position, Vector2 Out, string Building, bool Main)> Doors { get; } = [];
     public Func<Vector2, float?> Ground { get; init; } = _ => null;
     /// <summary>Door leaves (T30): solid at whatever angle they stand at (<see cref="AngleOf"/>).</summary>
     public List<DoorLeaf> Leaves { get; } = [];
@@ -65,13 +68,17 @@ public sealed class WalkWorld
         foreach (var m in meshes)
         {
             if (p.Find(m.NodeId) is not BuildingNode b || !Bridge.Shown(p, b) || m.Vertices.Length == 0) continue;
+            var toProject = p.ToProjectSpace(b);
+            var yards = b.Footprint.Holes.Select(h => h.Select(toProject).ToArray()).ToList();
             if (m.Colliders.Count > 0)
             {
                 w.Boxes.AddRange(m.Colliders);
                 w.Leaves.AddRange(m.Leaves);
-                foreach (var (at, o) in m.Doors) w.Doors.Add((at, o, b.Id));
+                for (var i = 0; i < m.Doors.Count; i++) w.Doors.Add((m.Doors[i].Position, m.Doors[i].Out, b.Id, i < m.MainDoors));
+                // the rest of the building, where no interior is, is solid (its colliders close the interior's own walls)
+                w.Blocks.Add(new SolidBlock([.. b.Footprint.Outer.Select(toProject)], [.. yards, .. m.Sections], m.Min.Y, m.Max.Y));
             }
-            else w.Blocks.Add(([.. b.Footprint.Outer.Select(p.ToProjectSpace(b))], m.Min.Y, m.Max.Y));
+            else w.Blocks.Add(new SolidBlock([.. b.Footprint.Outer.Select(toProject)], yards, m.Min.Y, m.Max.Y));
         }
         return w;
     }
@@ -84,8 +91,36 @@ public sealed class WalkWorld
         var from = new Vector3(at.X, reach, at.Y);
         foreach (var b in Boxes)
             if (b.TopBelow(from) is { } y && y > best) best = y;
-        foreach (var (outline, _, high) in Blocks)
-            if (high <= reach && Geometry.Plan.Contains(outline, at)) best = MathF.Max(best, high);
+        foreach (var block in Blocks)
+            if (block.High <= reach && block.Contains(at)) best = MathF.Max(best, block.High);
+        return best;
+    }
+}
+
+/// <summary>A solid piece of a building for walking (T34, D52): its outline less its openings (yards, and the parts an
+/// interior fills), between two heights.</summary>
+public sealed record SolidBlock(Vector2[] Outline, List<Vector2[]> Openings, float Low, float High)
+{
+    public bool Contains(Vector2 p) => Geometry.Plan.Contains(Outline, p) && !Openings.Any(o => Geometry.Plan.Contains(o, p));
+
+    /// <summary>The nearest point of its walls: edges with solid building on one side and open space on the other
+    /// (where an interior meets a yard, both sides are open: no wall there).</summary>
+    public (Vector2 Point, float Dist) Nearest(Vector2 p)
+    {
+        var best = (Point: p, Dist: float.MaxValue);
+        foreach (var ring in Openings.Prepend(Outline))
+            for (var i = 0; i < ring.Length; i++)
+            {
+                Vector2 a = ring[i], b = ring[(i + 1) % ring.Length], ab = b - a;
+                if (ab.LengthSquared() < 1e-9f) continue;
+                var t = Math.Clamp(Vector2.Dot(p - a, ab) / ab.LengthSquared(), 0, 1);
+                var q = a + ab * t;
+                var d = Vector2.Distance(p, q);
+                if (d >= best.Dist) continue;
+                var n = Vector2.Normalize(new Vector2(-ab.Y, ab.X)) * 0.02f;
+                if (Contains(q + n) == Contains(q - n)) continue;
+                best = (q, d);
+            }
         return best;
     }
 }
@@ -191,11 +226,11 @@ public sealed class Walker
                 at = new Vector2(b.Centre.X, b.Centre.Z) + ax * u + az * v;
                 moved = true;
             }
-            foreach (var (outline, bl, bh) in w.Blocks)
+            foreach (var block in w.Blocks)
             {
-                if (bh <= low || bl >= high) continue;
-                var inside = Geometry.Plan.Contains(outline, at);
-                var (near, dist) = Nearest(outline, at);
+                if (block.High <= low || block.Low >= high) continue;
+                var inside = block.Contains(at);
+                var (near, dist) = block.Nearest(at);
                 if (!inside && dist >= Radius) continue;
                 // out past the nearest wall, a radius clear of it
                 var dir = inside ? near - at : at - near;
@@ -206,20 +241,6 @@ public sealed class Walker
             if (!moved) break;
         }
         return at;
-    }
-
-    private static (Vector2 Point, float Dist) Nearest(Vector2[] ring, Vector2 p)
-    {
-        var best = (ring[0], float.MaxValue);
-        for (var i = 0; i < ring.Length; i++)
-        {
-            Vector2 a = ring[i], b = ring[(i + 1) % ring.Length], ab = b - a;
-            var t = ab.LengthSquared() < 1e-9f ? 0 : Math.Clamp(Vector2.Dot(p - a, ab) / ab.LengthSquared(), 0, 1);
-            var q = a + ab * t;
-            var d = Vector2.Distance(p, q);
-            if (d < best.Item2) best = (q, d);
-        }
-        return best;
     }
 
     /// <summary>The door leaf the walker is looking at, near enough to reach (2 m), or null.</summary>

@@ -201,7 +201,8 @@ public static class DoorLeaves
             var o = Vector2.Normalize(new Vector2(e.Out.X, e.Out.Z));
             var along = new Vector2(-o.Y, o.X);
             float a0 = float.MaxValue, a1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue, d0 = float.MaxValue, d1 = float.MinValue;
-            foreach (var module in ext.Modules.Where(x => (x.Lods & 1) != 0))
+            // a brama's gate leaves (D7) are its own: not a door panel, even in the door's colours
+            foreach (var module in ext.Modules.Where(x => (x.Lods & 1) != 0 && x.Type is not ("gate" or "passage")))
                 if (module.Mesh.Groups.TryGetValue("door", out var idx))
                     foreach (var i in idx)
                     {

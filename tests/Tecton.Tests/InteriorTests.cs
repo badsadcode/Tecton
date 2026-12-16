@@ -120,4 +120,25 @@ public class InteriorTests
         var cut = Renderer.Render(p, new RenderOptions { Width = 120, Height = 80, Samples = 1, Cut = 1 }).Png;
         Assert.NotEqual(whole, cut);
     }
+
+    [Fact]
+    public void ACourtyardTenementsFrontHouseHasRoomsAndTheBramaStaysOpen()
+    {
+        // BadBuilding D52: a tenement round a yard, between neighbours: the front house gets its interior
+        var b = Make.Building("b_1", 28, 30);
+        b.Generator.Style = "kamienica";
+        b.Facts.Levels = 5;
+        b.Footprint.Holes = [[new(-9, -2), new(9, -2), new(9, 9), new(-9, 9)]];   // the yard behind the front house (z = -15..-2)
+        b.Interior = new InteriorSettings();
+        var west = Make.Building("b_2", 20, 30, x: -24);
+        var east = Make.Building("b_3", 20, 30, x: 24);
+        var street = new StreetNode { Id = "t_1", Name = "Ulica", Points = [new(-60, -21), new(60, -21)] };   // north of the front house
+        var p = new Project { Nodes = [b, west, east, street] };
+        var m = Scene.Build(p, b, "");
+        Assert.DoesNotContain(m.Issues, i => i.Code == "interior.unavailable");
+        var plan = m.Plan!;
+        Assert.Contains(plan.Rooms, r => r.Kind == "stair");
+        // nothing on the ground floor in the yard's width, straight through from the street (the brama is there)
+        Assert.Contains(plan.Rooms, r => r.Storey == 2 && r.Kind == "kitchen");
+    }
 }

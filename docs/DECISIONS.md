@@ -377,3 +377,15 @@ usually wants the hall merged with the rooms beside it first; refused, it says s
 the right axis for its direction.
 Merging rooms (T29) now joins their rectangles where two make one (sharing a whole side, again and again):
 BadBuilding wants a flight inside one rectangle of a room, and a merged room reads as the one room it is.
+
+## T37 — Courtyard tenements: the front house
+BadBuilding's D52 (branch `claude/courtyard-kamienice` until merged) gives a kamienica built round a courtyard the
+interior of its front house: the range along the street, ending at the yard, with the brama (the gate passage, its
+D7) kept clear on the ground floor and flats running over it upstairs. The wings (oficyny) stay closed: their
+staircases face the yard sideways, which BadBuilding's plans can't say yet (Noor's Q13). In Tecton:
+* Walking treats what the interior doesn't fill as solid building (`SolidBlock`: the footprint less its yards and the
+  interior's sections), so you can walk in through the brama, stand in the yard, and not walk through a closed wing.
+  Where an interior meets the yard, nothing is in the way.
+* A brama's gate leaves (its own parts, `gate`, drawn in the doors' colours) aren't mistaken for front doors any more.
+* Walks start at a building's own front door (its staircase), not a shop's.
+* The message for other buildings round a courtyard says only tenements get interiors so far.
