@@ -1148,6 +1148,47 @@ D57's) get interiors, planned as the corridor building (archetype `office`):
   lobby sees out through its whole wall; the furnisher treats it as glass. The plan check no longer counts walls meeting
   a curtain wall, or a ribbon of glass longer than 6 m, as running into a window: they meet it at its mullions.
 * Not yet: towers deeper than a section (20 m) and buildings with no door to a street (the Office style puts its doors
-  on street walls only) stay closed; schools, kindergartens and fire stations (the Civic style) are next.
+  on street walls only) stay closed; schools, kindergartens and fire stations (the Civic style) are next (D61).
 * Safety net (D56): 12 of its 368 buildings changed, all offices: the 9 office-style ones outside (the lobby) and in,
   the 3 brutalist offices inside only. Accepted with this decision.
+
+## D61 — Schools, kindergartens and fire stations (Tecton, 16 Dec 2026)
+Tom: "Schools and civic". The Civic style's buildings (D29) get interiors, archetype `civic`:
+* **A school** is D60's corridor building with **classrooms** in place of offices: the staircase at the main door,
+  the corridor behind it, classrooms either side about 7.2 m wide (two window bays), the toilets across the corridor.
+  The lobby beside the staircase and the toilets beside it (in a school too shallow for rooms behind the corridor)
+  end between the wide windows, where the wall is clear: the lobby 1.4 to 4.4 m wide, the toilets 2 to 3 m. A room too
+  small to teach in (under 16 m²) is an office; on the ground floor the smallest is the staff room, an office too.
+* **A kindergarten** likewise, with **playrooms** about 6 m wide; one under 12 m² is a store room; on the ground floor
+  the smallest is the kitchen. A small building keeps its biggest room for the children whatever its size.
+* **One storey**: kindergartens and village fire stations often have one, so `Shell.Of` lets a civic building of
+  one storey through (a house could already, D45). There's no staircase then: an **entrance hall** stands where it
+  would (the landing's depth and a metre), the plan has no stairs, and the hall is the entrance's room.
+* **A fire station** is planned by its doors. The exterior's vehicle doors (role `roller`) are read as openings now
+  (civic buildings only: a house's garage door isn't, yet) and drawn shut from inside; their entrance markers stay
+  sealed. The **staff door** gets the staircase (the tight one; 1.3 m half width where it's tighter still; on one
+  storey a hall as narrow as 1.8 m), placed so the garage's wall misses the vehicle doors and the landing stays in
+  front of the door, flush with the end wall when there'd be no room beside it. Between the vehicle doors' end and
+  the staircase the **garage**, the building's whole depth, a **fire engine** behind each vehicle door where it fits
+  (cab to the door) and shelves of gear. Behind the staircase the toilet and the lockers, off the garage. Beyond the
+  staircase the duty room, and in a long building more rooms on from it, one through another, their walls clear of
+  the windows, a store room behind each when the building is deep. Upstairs over the garage the **hall** (the
+  świetlica, where the village meets; a meeting room with three long tables in a row), the office and its kitchen.
+* **The hose tower** (D29) stands inside the footprint, so the shell now carries what stands in it
+  (`Shell.Shafts`, read from the `tower` module's walls) and the rooms are cut round it (pieces under 0.6 m dropped);
+  a tower in the staircase gives the section up. A fire station with a tower has its plan checked before it's built.
+* **Furniture**: a classroom has a blackboard on a side wall (one without a door, where there's a choice), the
+  teacher's desk in front of it facing the class, rows of pupils' desks facing the board with an aisle down the
+  middle, a bookshelf; a playroom low tables, toy shelves, a sofa and, in a big one, cots for the nap; a garage its
+  engines and shelves. New pieces `blackboard` and `fire_engine`, their colours (`f_board`, `f_red`) added only to the
+  interiors that use them. A meeting room over 60 m² gets two more tables in a row with the first. Room kinds
+  `classroom`, `playroom` and `garage` join the known ones; classrooms have the lamperia walls, playrooms the kitchen's
+  bright paint, the garage plaster over a concrete floor.
+* Not yet: a fire station with 16 m or so of front (three vehicle doors and no staff door) stays shut and says so; a
+  school whose main door is in an arm under 8 m wide, likewise; walls the staircase fixes still meet windows now and
+  then (warnings, not errors), and the corridor's walls meet the end walls' windows.
+* Found on the way, not fixed here: six of the safety net's buildings outside this style (two houses, one each of
+  prl_block, kamienica and brutalism on the L footprint, and a kamienica's 1.0 m doorway) have generated plans that
+  `Check` rejects; the generator doesn't check its own plans, so their interiors are built all the same.
+* Safety net (D56): 24 of its 368 buildings changed, all civic, all inside only (19 have interiors now, the other 5 say
+  why not). Accepted with this decision.

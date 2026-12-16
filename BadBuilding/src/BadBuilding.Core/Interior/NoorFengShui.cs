@@ -82,6 +82,9 @@ public static class NoorFengShui
                 case "meeting": Meeting(w); break;
                 case "toilet": Toilet(w); break;
                 case "corridor": break;               // kept clear
+                case "classroom": Classroom(w); break; // D61: schools, kindergartens, fire stations
+                case "playroom": Playroom(w); break;
+                case "garage": Garage(w); break;
             }
             foreach (var p in w.Placed)
             {
@@ -424,6 +427,10 @@ public static class NoorFengShui
         float len = MathF.Min(3.6f, MathF.Max(w.Area.W, w.Area.H) - 2.0f), wide = 2.0f;
         if (len >= 1.4f)
             FreeStanding(w, "dining_table", alongU ? len : wide, alongU ? wide : len, 0.76f, r => -Vector2.Distance(r.Centre, centre));
+        // a hall (D61: the fire station's, where the village meets): more tables, in a row with the first
+        if (w.Room.Area > 60f && len >= 1.4f)
+            for (int k = 0; k < 2; k++)
+                FreeStanding(w, "dining_table", alongU ? len : wide, alongU ? wide : len, 0.76f, r => -MathF.Abs(alongU ? r.Centre.Y - centre.Y : r.Centre.X - centre.X) * 3f - Vector2.Distance(r.Centre, centre) * 0.2f);
         AgainstWall(w, "bookshelf", 1.0f, 0.4f, 1.9f, (e, r) => Corner(w, e, r), tall: true);
     }
 
@@ -433,6 +440,68 @@ public static class NoorFengShui
         int n = w.Room.Area >= 6f ? 2 : 1;
         for (int k = 0; k < n; k++) AgainstWall(w, "toilet", 0.45f, 0.68f, 0.8f, (e, r) => Corner(w, e, r) * 0.5f - NearestDoor(w, r) * -0.2f);
         AgainstWall(w, "basin", 0.6f, 0.45f, 0.88f, (e, r) => -NearestDoor(w, r) * 0.1f);
+    }
+
+    /// <summary>A classroom (D61): the blackboard on a side wall, the teacher's desk in front of it facing the class,
+    /// rows of pupils' desks (two to a desk) facing the board with an aisle down the middle, a bookshelf.</summary>
+    private static void Classroom(RoomWork w)
+    {
+        // the board's wall: a side wall (across the rows of windows) with no door, else one with the fewest
+        var walls = new[] { 2, 3 }.OrderBy(e => (EdgeHasDoor(w, e) ? 2 : 0) + (EdgeHasWindow(w, e) ? 1 : 0)).ThenBy(_ => w.Rng.NextDouble()).ToList();
+        int board = walls[0];
+        float along0 = w.Area.V0, along1 = w.Area.V1, len = w.Area.W;
+        if (len < 4.2f || along1 - along0 < 3.0f) { Office(w); return; }
+        float BoardLine(float d) => board == 2 ? w.Area.U0 + d : w.Area.U1 - d;   // d out from the board's wall
+        Rect Across(float d0, float d1, float a0, float a1) => new(MathF.Min(BoardLine(d0), BoardLine(d1)), a0, MathF.Max(BoardLine(d0), BoardLine(d1)), a1);
+        Place(w, new Spot("blackboard", Across(0, 0.08f, (along0 + along1) * 0.5f - 1.5f, (along0 + along1) * 0.5f + 1.5f), 2.05f, RoomWork.Facing(board), board, false));
+        // the teacher's desk, turned to face the class (its chair on the board's side)
+        float mid = (along0 + along1) * 0.5f;
+        Place(w, new Spot("desk", Across(0.5f, 1.6f, mid - 0.7f, mid + 0.7f), 0.76f, -RoomWork.Facing(board), board == 2 ? 3 : 2, false));
+        // the pupils' desks, the chair behind each (away from the board): rows from 2.2 m out, columns either side of an aisle
+        const float dw = 1.2f, dd = 1.1f, gap = 0.45f, aisle = 0.8f;
+        int perSide = Math.Max(1, (int)((along1 - along0 - aisle - 1.0f) * 0.5f / dw));
+        for (float d = 2.2f; d + dd <= len - 0.7f; d += dd + gap)
+            for (int k = 0; k < perSide; k++)
+                foreach (float a in new[] { mid - aisle * 0.5f - (k + 1) * dw, mid + aisle * 0.5f + k * dw })
+                    Place(w, new Spot("desk", Across(d, d + dd, a, a + dw), 0.76f, RoomWork.Facing(board), board, false));
+        AgainstWall(w, "bookshelf", 1.0f, 0.4f, 1.9f, (e, r) => (e == board ? -5f : 0f) + Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>A kindergarten's playroom (D61): low tables, shelves of toys, a sofa for stories, a few cots for the
+    /// afternoon nap in a big one.</summary>
+    private static void Playroom(RoomWork w)
+    {
+        var centre = w.Area.Centre;
+        for (int k = 0; k < (w.Room.Area > 24f ? 2 : 1); k++)
+            FreeStanding(w, "kitchen_table", 1.2f, 1.8f, 0.55f, r => -Vector2.Distance(r.Centre, centre) * 0.5f + NearestDoor(w, r) * 0.2f);
+        for (int k = 0; k < 2; k++) AgainstWall(w, "shelves", 1.2f, 0.4f, 1.2f, (e, r) => Corner(w, e, r));
+        AgainstWall(w, "sofa", 1.8f, 0.85f, 0.85f, (e, r) => (EdgeHasDoor(w, e) ? -1f : 0f) + Corner(w, e, r) * 0.3f);
+        if (w.Room.Area > 30f)
+            for (int k = 0; k < 3; k++) AgainstWall(w, "bed_single", 0.7f, 1.4f, 0.4f, (e, r) => -NearestDoor(w, r) * -0.2f, noWindow: true);
+    }
+
+    /// <summary>A fire station's garage (D61): a fire engine behind each vehicle door, its cab to the door; shelves of
+    /// hoses and gear along the walls.</summary>
+    private static void Garage(RoomWork w)
+    {
+        // the vehicle doors: the wide shut openings in the front wall
+        var doors = w.Edges[0].Where(b => b.A1 - b.A0 >= 2.6f).Select(b => (b.A0 + b.A1) * 0.5f).ToList();
+        float len = MathF.Min(7.6f, w.Area.H - 1.2f);
+        if (len >= 5f)
+            foreach (float at in doors)
+            {
+                var r = new Rect(at - 1.25f, w.Area.V0 + 0.6f, at + 1.25f, w.Area.V0 + 0.6f + len);
+                if (r.U0 >= w.Area.U0 && r.U1 <= w.Area.U1) Place(w, new Spot("fire_engine", r, 3.0f, new Vector2(0, -1), -1, false));
+            }
+        for (int k = 0; k < 2; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => (e == 1 ? 2f : 0f) + Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>One piece at a spot of its own, if it's clear and leaves the room walkable.</summary>
+    private static Spot? Place(RoomWork w, Spot p)
+    {
+        if (p.R.U0 < w.Area.U0 - 0.01f || p.R.U1 > w.Area.U1 + 0.01f || p.R.V0 < w.Area.V0 - 0.01f || p.R.V1 > w.Area.V1 + 0.01f) return null;
+        if (w.Keep.Any(k => k.Overlaps(p.R)) || w.Placed.Any(q => q.R.Overlaps(p.R, 0.02f))) return null;
+        return Take(w, [(0f, p)]);
     }
 
     private static void Storage(RoomWork w)
@@ -490,6 +559,9 @@ public static class NoorFengShui
             else { v0 = p.R.V0 + a0; v1 = p.R.V0 + a1; u0 = wallLine + sgn * d0; u1 = wallLine + sgn * d1; }
             BoxMesh(m.Frame, item.Shape, role, MathF.Min(u0, u1), MathF.Max(u0, u1), MathF.Min(v0, v1), MathF.Max(v0, v1), f + y0, f + y1);
         }
+        // the colours only a school or a fire station needs (D61), added when first used
+        if (p.Kind == "fire_engine") m.Materials.TryAdd("f_red", Kit.Mat("f_red", "b02a22", 0.45f));
+        if (p.Kind == "blackboard") m.Materials.TryAdd("f_board", Kit.Mat("f_board", "2f4a3a", 0.8f));
         switch (p.Kind)
         {
             case "bed_double" or "bed_single":
@@ -518,6 +590,25 @@ public static class NoorFengShui
                 Part("f_metal", W * 0.5f - 0.25f, W * 0.5f - 0.2f, top + 0.25f, top + 0.3f, 0, 0.42f);
                 break;
             }
+            case "blackboard":
+                Part("f_wood", 0, W, 0, 0.06f, 0.82f, 0.88f);                // the chalk tray
+                Part("f_board", 0.04f, W - 0.04f, 0, 0.03f, 0.88f, 2.0f);
+                Part("f_wood", 0, W, 0, 0.04f, 2.0f, 2.05f);
+                break;
+            case "fire_engine":
+                // its cab toward the door (d = 0), the body behind with a ladder on the roof
+                Part("f_black", 0.15f, W - 0.15f, 0.3f, D - 0.2f, 0.35f, 0.85f);                    // the chassis
+                foreach (float d0 in new[] { 0.6f, D - 2.4f, D - 1.2f })
+                {
+                    Part("f_black", 0, 0.3f, d0, d0 + 0.95f, 0, 1.0f); Part("f_black", W - 0.3f, W, d0, d0 + 0.95f, 0, 1.0f);   // wheels
+                }
+                Part("f_red", 0.05f, W - 0.05f, 0, 2.0f, 0.6f, 2.75f);                                // the cab
+                Part("f_black", 0.2f, W - 0.2f, -0.01f, 0.02f, 1.65f, 2.5f);                         // its windscreen
+                Part("f_white", 0.3f, W - 0.3f, 0.6f, 1.2f, 2.75f, 2.9f);                            // the light bar
+                Part("f_red", 0.05f, W - 0.05f, 2.1f, D, 0.85f, 2.9f);                               // the body
+                Part("f_metal", 0.1f, W - 0.1f, 2.4f, D - 0.2f, 1.6f, 1.65f);                       // its lockers' line
+                Part("f_metal", 0.55f, W - 0.55f, 2.3f, D - 0.1f, 2.9f, 3.0f);                      // the ladder
+                break;
             case "bookshelf" or "shelves":
             {
                 string role = p.Kind == "shelves" ? "f_metal" : "f_wood";

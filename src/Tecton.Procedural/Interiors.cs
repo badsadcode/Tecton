@@ -76,7 +76,7 @@ public static class Interiors
     public static IReadOnlyCollection<string> Styles => BB.Interior.Shell.Styles;
 
     /// <summary>The room kinds BadBuilding furnishes; any other kind is allowed and stays empty.</summary>
-    public static readonly string[] FurnishedKinds = ["living", "bedroom", "kitchen", "bathroom", "hall", "storage", "office", "meeting", "toilet"];
+    public static readonly string[] FurnishedKinds = ["living", "bedroom", "kitchen", "bathroom", "hall", "storage", "office", "meeting", "toilet", "classroom", "playroom", "garage"];
 
     /// <summary>Furniture added from the catalogue is known by this prefix and the piece's own id.</summary>
     public const string AddedPrefix = "added/";

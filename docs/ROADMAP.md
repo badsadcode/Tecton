@@ -135,8 +135,11 @@ them for Poland. Started 16 December 2026 (T42).
       open, the ground floor planned in its own outline, the staircase's landing reaching back to its door.
 - [x] Offices and public buildings (BadBuilding D60, T48, 16 December 2026): the corridor building, offices either side,
       toilets, meeting rooms, furnished; curtain walls are windows inside; the office lobby is one storey. 7 of 15 styles.
-- [ ] Next for interiors: schools, kindergartens and fire stations (the Civic style), then shops, industrial halls,
-      churches.
+- [x] Schools, kindergartens and fire stations (BadBuilding D61, T49, 16 December 2026): classrooms, playrooms, a
+      garage with its fire engines and the village hall upstairs; buildings of one storey get an entrance hall. 8 of 15
+      styles.
+- [ ] Next for interiors: shops, industrial halls, churches. Also: generated plans that their own check rejects
+      (six in the safety net, D61's finding), and the WC on the real half landing.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

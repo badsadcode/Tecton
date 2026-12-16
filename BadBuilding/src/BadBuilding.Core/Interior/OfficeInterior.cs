@@ -14,6 +14,11 @@ public static partial class InteriorGenerator
     private sealed partial class Work
     {
         private const float OfficeCorridor = 2.0f, OfficeBack = 3.5f, OfficeRoom = 4.2f, OfficeRoomMin = 2.7f, OfficeLobby = 2.2f;
+        // the rooms off the corridor (D61: a school's classrooms and a kindergarten's playrooms, wider than offices)
+        private string _roomKind = "office";
+        private float _roomTarget = OfficeRoom, _roomMin = OfficeRoomMin;
+        // the staircase's room; a building of one storey (D61) has an entrance hall in its place
+        private string CoreKind => s.Levels > 1 ? "stair" : "hall";
 
         /// <summary>Whether the corridor fits behind the staircases (and how): rooms behind it, or along the back wall.</summary>
         private bool OfficeFits(out string why)
@@ -45,10 +50,18 @@ public static partial class InteriorGenerator
                 float e = _cores[i];
                 int ci = _coreBase + i;
                 string core = $"{pre}/c{ci}/stair";
-                _rooms.Add(new RoomPlan(core, "stair", null, [(new Vector2(e - CoreHalf, _v0), new Vector2(e + CoreHalf, _dc))]));
+                _rooms.Add(new RoomPlan(core, CoreKind, null, [(new Vector2(e - CoreHalf, _v0), new Vector2(e + CoreHalf, _dc))]));
                 float right = bounds[i + 1] - (e + CoreHalf), left = e - CoreHalf - bounds[i];
                 int side = right >= left ? 1 : -1;
                 float cw = e + side * CoreHalf, lw = MathF.Min(OfficeLobby, MathF.Max(side > 0 ? right : left, 0));
+                // a school's lobby (D61) ends between its wide windows: 1.4 to 4.4 m wide, wherever the wall is clear
+                // (leaving room for the toilets beside it when there are none behind the corridor)
+                float most = MathF.Min(4.4f, (side > 0 ? right : left) - (back ? 0.5f : 2.0f + OfficeRoomMin));
+                if (_roomKind != "office" && lw >= 1.4f && most >= lw)
+                {
+                    float far = side > 0 ? ClearCut(cw + lw, 0, st, cw + 1.4f, cw + most) : ClearCut(cw - lw, 0, st, cw - most, cw - 1.4f);
+                    lw = Math.Clamp(MathF.Abs(far - cw), 1.4f, most);
+                }
                 taken.Add((e - CoreHalf, e + CoreHalf));
                 if (lw >= 1.4f)
                 {
@@ -61,6 +74,12 @@ public static partial class InteriorGenerator
                     if (!back && room >= 2.0f + OfficeRoomMin)
                     {
                         float t0 = side > 0 ? l1 : l0 - 2.0f, t1 = t0 + 2.0f;
+                        // (a school's, D61, ends between the windows too: 2 to 3 m wide)
+                        if (_roomKind != "office" && room >= 3.0f + OfficeRoomMin)
+                        {
+                            if (side > 0) t1 = ClearCut(t1, 0, st, l1 + 2.0f, l1 + 3.0f);
+                            else t0 = ClearCut(t0, 0, st, l0 - 3.0f, l0 - 2.0f);
+                        }
                         var wc = new RoomPlan($"{pre}/c{ci}/toilet0", "toilet", null, [(new Vector2(t0, _v0), new Vector2(t1, c0))]);
                         _rooms.Add(wc);
                         Door(true, c0, (t0 + t1) * 0.5f, SmallDoor, corridor.Id, wc.Id);
@@ -84,12 +103,13 @@ public static partial class InteriorGenerator
             void Band(float a0, float a1, float v0, float v1, int wall, float doorLine)
             {
                 if (a1 - a0 < OfficeRoomMin) return;
-                int n = Math.Clamp((int)MathF.Round((a1 - a0) / OfficeRoom), 1, 20);
+                int n = Math.Clamp((int)MathF.Round((a1 - a0) / _roomTarget), 1, 20);
+                float least = MathF.Min(_roomMin, (a1 - a0) / n);
                 var xs = new List<float> { a0 };
                 for (int j = 1; j < n; j++)
                 {
                     float x = a0 + (a1 - a0) * j / n;
-                    float lo = xs[^1] + OfficeRoomMin, hi = a1 - OfficeRoomMin;
+                    float lo = xs[^1] + least, hi = a1 - least;
                     if (lo > hi) break;
                     x = Math.Clamp(ClearCut(x, wall, st, lo, hi), lo, hi);
                     xs.Add(x);
@@ -97,7 +117,7 @@ public static partial class InteriorGenerator
                 xs.Add(a1);
                 for (int j = 0; j + 1 < xs.Count; j++)
                 {
-                    var r = new RoomPlan($"{pre}/office{no++}", "office", null, [(new Vector2(xs[j], v0), new Vector2(xs[j + 1], v1))]);
+                    var r = new RoomPlan($"{pre}/{_roomKind}{no++}", _roomKind, null, [(new Vector2(xs[j], v0), new Vector2(xs[j + 1], v1))]);
                     _rooms.Add(r);
                     offices.Add(r);
                     float mid = Math.Clamp((xs[j] + xs[j + 1]) * 0.5f, xs[j] + DoorWidth * 0.5f + 0.15f, xs[j + 1] - DoorWidth * 0.5f - 0.15f);
@@ -110,13 +130,22 @@ public static partial class InteriorGenerator
             // the storey's biggest office, if it's big enough, is its meeting room (its doorway follows the new id)
             static float Area(RoomPlan r) => (r.Rects[0].Max.X - r.Rects[0].Min.X) * (r.Rects[0].Max.Y - r.Rects[0].Min.Y);
             var big = offices.OrderByDescending(Area).FirstOrDefault();
-            if (big != null && Area(big) >= 22f)
+            if (_roomKind == "office" && big != null && Area(big) >= 22f) Rename(big, "meeting");
+            if (_roomKind != "office") CivicRooms(st, offices);
+        }
+
+        /// <summary>A room of the storey planned given another kind (its id follows, and its doorways).</summary>
+        private RoomPlan Rename(RoomPlan r, string kind)
+        {
+            int k = r.Id.LastIndexOf($"/{r.Kind}", StringComparison.Ordinal);
+            var to = r with { Kind = kind, Id = $"{r.Id[..k]}/{kind}{r.Id[(k + r.Kind.Length + 1)..]}" };
+            _rooms[_rooms.IndexOf(r)] = to;
+            for (int d = 0; d < _doors.Count; d++)
             {
-                var meeting = big with { Kind = "meeting", Id = big.Id.Replace("/office", "/meeting") };
-                _rooms[_rooms.IndexOf(big)] = meeting;
-                for (int d = 0; d < _doors.Count; d++)
-                    if (_doors[d].B == big.Id) _doors[d] = _doors[d] with { B = meeting.Id };
+                if (_doors[d].A == r.Id) _doors[d] = _doors[d] with { A = to.Id };
+                if (_doors[d].B == r.Id) _doors[d] = _doors[d] with { B = to.Id };
             }
+            return to;
         }
 
         /// <summary>The parts of lo..hi that none of the spans covers.</summary>

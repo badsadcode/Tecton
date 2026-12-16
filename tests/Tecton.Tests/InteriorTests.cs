@@ -212,4 +212,20 @@ public class InteriorTests
         Assert.Contains(plan2!.Rooms, r => r.Kind == "office");
         Assert.DoesNotContain(plan2.Rooms, r => r.Kind is "kitchen" or "bedroom");
     }
+
+    [Fact]
+    public void SchoolsKindergartensAndFireStationsGetTheirRooms()
+    {
+        // BadBuilding D61: the Civic style's three kinds of building, each with its own rooms
+        foreach (var (type, kind, levels) in new[] { ("school", "classroom", 2), ("kindergarten", "playroom", 1), ("fire_station", "garage", 2) })
+        {
+            var (p, b) = Block("civic", type == "fire_station" ? 22 : 36, 13, levels);
+            b.Facts.Type = type;
+            b.Generator.Seed = 2;
+            var plan = Scene.Build(p, b, "").Plan;
+            Assert.True(plan != null, type);
+            Assert.Contains(plan!.Rooms, r => r.Kind == kind);
+            Assert.Contains(kind, Interiors.FurnishedKinds);
+        }
+    }
 }

@@ -507,3 +507,12 @@ plan and can be picked for a room; the "brutalist offices don't get interiors" m
 now one storey outside, so the safety net showed the office-style buildings' exteriors changing too (12 buildings in
 all), accepted.
 
+
+## T49 — Schools, kindergartens and fire stations
+Tom: "Schools and civic". BadBuilding's D61: the Civic style's buildings get interiors. Schools are corridor buildings
+of classrooms (blackboard, teacher's desk, rows of pupils' desks), kindergartens of playrooms with a kitchen (most of
+one storey, an entrance hall in place of the staircase), fire stations a garage behind the vehicle doors with a fire
+engine at each, the staircase at the staff door and the village hall upstairs; the hose tower is kept out of the
+rooms. In Tecton the new kinds (classroom, playroom, garage) have their colours in the floor plan and are furnished
+kinds. The safety net showed exactly the 24 civic buildings changing, inside only, accepted. 8 of 15 styles have
+interiors.

@@ -139,6 +139,14 @@ public static partial class InteriorGenerator
             bool kam = s.Style is "kamienica" or "socrealism";
             // D60: offices and public buildings, the corridor building
             bool office = s.Style == "office" || s.Style == "brutalism" && s.Type is not ("apartments" or "residential" or "yes" or null);
+            // D61: schools and kindergartens are corridor buildings too, with classrooms and playrooms; a fire station
+            // is planned by its doors
+            bool civic = s.Style == "civic", fire = civic && s.Type == "fire_station";
+            if (civic && !fire)
+            {
+                office = true;
+                (_roomKind, _roomTarget, _roomMin) = s.Type == "kindergarten" ? ("playroom", 6.0f, 4.0f) : ("classroom", 7.2f, 4.0f);
+            }
             var ring = s.Outer;
             int n = ring.Count;
             if (n < 4) return null;
@@ -202,7 +210,7 @@ public static partial class InteriorGenerator
                 k = j + 1;
             }
 
-            var plan = NewPlan(kam ? "kamienica" : office ? "office" : "block", s.Levels);
+            var plan = NewPlan(kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -232,12 +240,15 @@ public static partial class InteriorGenerator
                     if (_v0 + Landing + StairRun + HalfLanding > _v1 - 3.4f) (StairRun, HalfLanding) = (Tight.Run, Tight.Half);
                 }
                 _dc = _v0 + Landing + StairRun + HalfLanding;
+                if (s.Levels == 1) _dc = MathF.Min(_dc, _v0 + Landing + 1.0f);   // one storey (D61): an entrance hall, no stairs
                 if (_inset[0] > 0 && _dc > _v1 - 2.5f) { whys.Add("no staircase fits behind the columns"); continue; }
 
                 // the staircases: the entrances on this section's front, far enough apart and clear of the ends
                 (CoreHalf, Hall, MinFlat) = TightPlan;
                 _cores.Clear();
                 var mine = new List<EntranceDoor>();
+                // a fire station's vehicle doors (D61) open into the garage, not onto a staircase
+                var rollers = fire ? s.Openings.Where(o => o.Kind == "roller").Select(o => (A: MathF.Min(_f.Local(o.A).U, _f.Local(o.B).U), B: MathF.Max(_f.Local(o.A).U, _f.Local(o.B).U))).ToList() : [];
                 foreach (var e in s.Entrances.OrderBy(e => _f.Local(new Vector2(e.Position.X, e.Position.Z)).U))
                 {
                     var (u, v) = _f.Local(new Vector2(e.Position.X, e.Position.Z));
@@ -245,12 +256,34 @@ public static partial class InteriorGenerator
                     bool onFront = (MathF.Abs(v - _vF) < 0.6f || _inset[0] > 0 && MathF.Abs(v - _vF - _inset[0]) < 0.6f)
                                    && Vector2.Dot(new Vector2(e.Out.X, e.Out.Z), -_f.In) > 0.9f && u > _uMin && u < _uMax;
                     if (!onFront) continue;
+                    if (fire)
+                    {
+                        if (_cores.Count > 0 || rollers.Any(r => u > r.A - 0.1f && u < r.B + 0.1f)) continue;
+                        // the staff door's staircase, between the garage (its wall clear of the vehicle doors, 3 m wide
+                        // at least) and the end wall, its landing in front of the door; flush with the end wall when
+                        // there'd be no room beside it; the narrowest that climbs where it's tight, and on one storey
+                        // an entrance hall as narrow as 1.8 m
+                        float left = rollers.Where(r => r.A < u).Select(r => r.B + 0.25f).DefaultIfEmpty(_u0).Max();
+                        left = MathF.Max(left, _u0 + 3.0f);
+                        foreach (float h in s.Levels > 1 ? new[] { TightPlan.Core, 1.3f } : new[] { TightPlan.Core, 1.3f, 1.1f, 0.9f })
+                        {
+                            float cLo = MathF.Max(u - (h - 0.6f), left + h), cHi = MathF.Min(u + (h - 0.6f), _u1 - h);
+                            if (cLo > cHi + 1e-4f) continue;
+                            float uc = Math.Clamp(u, cLo, cHi);
+                            if (_u1 - (uc + h) < 2.6f && cHi >= _u1 - h - 1e-4f) uc = _u1 - h;
+                            CoreHalf = h;
+                            _cores.Add(uc); mine.Add(e);
+                            break;
+                        }
+                        continue;
+                    }
                     bool fits = (u - CoreHalf - MinFlat >= _u0 - 0.01f || u - CoreHalf >= _u0 + 0.5f) && u + CoreHalf <= _u1 - 0.5f;
                     if (fits && (_cores.Count == 0 || u - _cores[^1] >= 7.5f)) { _cores.Add(u); mine.Add(e); }
                 }
-                if (_cores.Count == 0) { whys.Add($"no staircase fits in a {_uMax - _uMin:0.0} m section"); continue; }
+                if (_cores.Count == 0) { whys.Add(fire ? "no staff door beside the vehicle doors" : $"no staircase fits in a {_uMax - _uMin:0.0} m section"); continue; }
                 if (office && !OfficeFits(out var ow)) { whys.Add(ow); continue; }
-                // roomy unless a flat beside some staircase would be too narrow for it
+                // roomy unless a flat beside some staircase would be too narrow for it (a fire station's is the tight one, D61)
+                if (!fire)
                 {
                     var bnd = new List<float> { _u0 };
                     for (int i = 1; i < _cores.Count; i++) bnd.Add((_cores[i - 1] + _cores[i]) * 0.5f);
@@ -275,7 +308,7 @@ public static partial class InteriorGenerator
                 for (int i = 0; i < _cores.Count; i++)
                 {
                     sec.Entrances.Add(new AuthoredEntrance { Door = mine[i].Id, Room = $"{_id}/s0/c{_coreBase + i}/stair" });
-                    sec.Stairs.Add(new AuthoredStair { Kind = "dogleg", U = _cores[i], HalfWidth = CoreHalf, Landing = Landing, Run = StairRun, HalfLanding = HalfLanding });
+                    if (s.Levels > 1) sec.Stairs.Add(new AuthoredStair { Kind = "dogleg", U = _cores[i], HalfWidth = CoreHalf, Landing = Landing, Run = StairRun, HalfLanding = HalfLanding });
                 }
                 if (!kam) SectionOpenings();   // the block's walls miss the windows too (D58)
                 for (int st = 0; st < s.Levels; st++)
@@ -283,20 +316,27 @@ public static partial class InteriorGenerator
                     // the ground floor behind its columns: planned in its own, smaller outline (D59)
                     var groundBox = st == 0 && GroundSetBack ? GroundBox() : null;
                     if (groundBox != null) Ground(groundBox);
-                    if (kam) KamStorey(st); else if (office) OfficeStorey(st); else Storey(st);
+                    if (kam) KamStorey(st); else if (fire) FireStorey(st); else if (office) OfficeStorey(st); else Storey(st);
                     var sto = StoreyOf(st);
                     if (groundBox != null) { sto.Box = _sec.ToPlan(groundBox); Ground(null); }
                     sec.Storeys.Add(sto);
                 }
                 if (kam) foreach (var (sd, sr) in _kamEntrances) sec.Entrances.Add(new AuthoredEntrance { Door = sd, Room = sr });
                 _coreBase += _cores.Count;
+                if (_civicFail != null) { whys.Add(_civicFail); _civicFail = null; continue; }
                 // an office building's section with no room for offices beside its staircase isn't one (D60)
-                if (office && !sec.Storeys.SelectMany(x => x.Rooms).Any(r => r.Kind is "office" or "meeting"))
-                { whys.Add("no room for offices beside the staircase"); continue; }
+                if (office && !sec.Storeys.SelectMany(x => x.Rooms).Any(r => r.Kind is "office" or "meeting" or "classroom" or "playroom"))
+                { whys.Add($"no room for {(civic ? _roomKind : "office")}s beside the staircase"); continue; }
                 plan.Sections.Add(sec);
             }
             // the courtyard's wings (D53), behind a front house that has an interior
             if (kam && yards.Count > 0 && plan.Sections.Count > 0) KamWings(plan, local, yards, whys);
+            // a fire station with a hose tower inside has its plan checked before it's built (D61: rooms cut round it)
+            if (fire && s.Shafts.Count > 0 && plan.Sections.Count > 0 && Check(s, plan) is { HasErrors: true } rep)
+            {
+                Why = "the plan doesn't hold: " + string.Join("; ", rep.Issues.Where(i => i.Severity == Severity.Error).Select(i => i.Message).Take(3));
+                return null;
+            }
             if (plan.Sections.Count == 0)
             {
                 Why = runs.Count == 0 ? $"footprint {uHi - uLo:0.0} m long: nowhere 8.5 m deep behind a door wall" : string.Join("; ", whys);
@@ -328,6 +368,7 @@ public static partial class InteriorGenerator
                 string kind = o.Kind;
                 // a balcony door is a way out onto its balcony, when the exterior says there is one (D35)
                 if (kind == "balcony_door" && !s.Balconies.Any(bs => !bs.Loggia && Vector2.Distance(new Vector2(bs.Position.X, bs.Position.Z), (o.A + o.B) * 0.5f) < 0.8f && MathF.Abs(bs.Position.Y - o.Y0) < 0.3f)) kind = "glass";
+                if (kind == "roller") kind = "shut";   // a fire station's vehicle door (D61): shut, seen from the garage
                 if (kind == "door" && !mine.Any(e => Vector2.Distance(new Vector2(e.Position.X, e.Position.Z), (o.A + o.B) * 0.5f) < 1.2f)) kind = "shut";
                 // a shop's door (D49): the exterior draws it in front of the display window; the interior opens the
                 // window from the floor there, a game-scale doorway, and keeps the glass either side
@@ -461,7 +502,9 @@ public static partial class InteriorGenerator
             "hall" => "plaster",
             "bathroom" => "tile",
             "kitchen" => "kitchen",
-            "storage" => "plaster",
+            "storage" or "garage" => "plaster",
+            "classroom" => "lamperia",
+            "playroom" => "kitchen",
             "bedroom" => flat != null && (Rng.Fnv1a(flat) & 1) == 1 ? _wallpaperB : _wallpaperA,
             _ => _wallpaperA,
         };
@@ -469,7 +512,8 @@ public static partial class InteriorGenerator
         private static string FloorRole(string kind) => kind switch
         {
             "stair" => "terrazzo",
-            "hall" => "lino",
+            "hall" or "classroom" or "playroom" => "lino",
+            "garage" => "terrazzo",
             "bathroom" or "kitchen" => "floor_tile",
             _ => "parquet",
         };

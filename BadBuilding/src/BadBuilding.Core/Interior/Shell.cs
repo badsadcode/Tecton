@@ -4,7 +4,7 @@ using BadBuilding.Model;
 namespace BadBuilding.Interior;
 
 /// <summary>An opening in the facade as the exterior built it (D33): its two ends in plan (on the wall line), its
-/// height range, and what fills it ("glass", "door", "glass_block", "shopfront").</summary>
+/// height range, and what fills it ("glass", "door", "glass_block", "shopfront", "roller").</summary>
 public sealed record Opening(Vector2 A, Vector2 B, float Y0, float Y1, string Kind);
 
 /// <summary>A way through the ground floor into a courtyard (D7, D52): its street end and yard end (the middle, at the
@@ -58,9 +58,12 @@ public sealed record Shell
     public IReadOnlyList<PassageWay> Passages { get; init; } = [];
     /// <summary>Where the ground floor stands back behind columns (D59).</summary>
     public IReadOnlyList<SetBack> SetBacks { get; init; } = [];
+    /// <summary>What stands inside the footprint from the ground up through every storey (D61: a fire station's
+    /// hose-drying tower), as boxes in plan (min and max x, z): the rooms keep out of them.</summary>
+    public IReadOnlyList<(Vector2 Min, Vector2 Max)> Shafts { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic"];
 
     /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
     public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
@@ -72,7 +75,8 @@ public sealed record Shell
         var plan = b.Plan;
         // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
-        if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
+        // a house may have one storey (D45), and so may a kindergarten or a village fire station (D61)
+        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic")) return null;
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
         var setBacks = SetBacksOf(b);
@@ -97,6 +101,7 @@ public sealed record Shell
                                  .Select(m => new BalconySite(m.Position, m.Direction, m.Size.X, m.Size.Y) { Loggia = m.Kind == "loggia" }).ToList(),
             Yards = plan.Edges.Where(e => e.Ring > 0).GroupBy(e => e.Ring).OrderBy(g => g.Key).Select(g => (IReadOnlyList<Vector2>)g.OrderBy(e => e.Index).Select(e => e.A).ToList()).ToList(),
             Passages = PassagesOf(b),
+            Shafts = plan.Style == "civic" ? ShaftsOf(b) : [],
         };
     }
 
@@ -134,6 +139,21 @@ public sealed record Shell
         return res;
     }
 
+    /// <summary>The towers standing inside the footprint (D61: the fire station's hose tower, a box drawn square to
+    /// the world's axes): their walls' extent in plan.</summary>
+    private static List<(Vector2 Min, Vector2 Max)> ShaftsOf(Building b)
+    {
+        var res = new List<(Vector2, Vector2)>();
+        foreach (var m in b.Modules.Where(x => x.Type == "tower"))
+        {
+            if (!m.Mesh.Groups.TryGetValue("wall", out var idx) || idx.Count == 0) continue;
+            var lo = new Vector2(float.MaxValue); var hi = new Vector2(float.MinValue);
+            foreach (int i in idx) { var p = m.Mesh.Positions[i]; lo = Vector2.Min(lo, new Vector2(p.X, p.Z)); hi = Vector2.Max(hi, new Vector2(p.X, p.Z)); }
+            res.Add((lo, hi));
+        }
+        return res;
+    }
+
     /// <summary>A wall with a ceiling or soffit drawn into it: its ground floor is set back behind columns (D57).</summary>
     public static bool SetBack(Building b) =>
         b.Modules.Any(m => m.Type == "wall" && (m.Mesh.Groups.ContainsKey("ceiling") || m.Mesh.Groups.ContainsKey("soffit")));
@@ -154,7 +174,7 @@ public sealed record Shell
     }
 
     // (a curtain wall, D60, is one pane of glass from the first floor to the roof: every storey's whole wall a window)
-    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void", "curtain"];
+    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void", "curtain", "roller"];
 
     /// <summary>Every opening in the walls, read back from the infill quads the facade drew (Kit.WallWithOpening puts
     /// one quad of glass or door at the back of each hole): its corners give the hole's extent.</summary>
@@ -173,6 +193,8 @@ public sealed record Shell
             foreach (var (role, idx) in mesh.Groups)
             {
                 if (!Fills.Contains(role)) continue;
+                // a roller door (D61): the fire station's vehicle doors; a house's garage door isn't read (yet)
+                if (role == "roller" && b.Plan?.Style != "civic") continue;
                 // a quad is a fan from its first vertex: its two triangles share their smallest index
                 var quads = new Dictionary<int, (Vector3 Min, Vector3 Max, Vector3 N)>();
                 for (int t = 0; t + 2 < idx.Count; t += 3)
