@@ -157,6 +157,38 @@ public sealed class InteriorSettings
     public ulong? Seed { get; set; }
     /// <summary>Furniture in the flats (BadBuilding's NoorFengShui), or empty rooms.</summary>
     public bool Furnished { get; set; } = true;
+    /// <summary>The author's changes to rooms, by room id (DECISIONS T26).</summary>
+    public List<RoomEdit> Rooms { get; set; } = [];
+    /// <summary>The author's changes to furniture, by piece id.</summary>
+    public List<FurnitureEdit> Furniture { get; set; } = [];
+
+    public InteriorSettings Clone() => new()
+    {
+        Mode = Mode, Seed = Seed, Furnished = Furnished,
+        Rooms = Rooms.Select(r => new RoomEdit { Id = r.Id, Kind = r.Kind, Name = r.Name }).ToList(),
+        Furniture = Furniture.Select(f => new FurnitureEdit { Id = f.Id, Offset = f.Offset, Turns = f.Turns, Removed = f.Removed }).ToList(),
+    };
+}
+
+/// <summary>A room made different from the generated plan: another kind (it is furnished as that kind) and/or a name.</summary>
+public sealed class RoomEdit
+{
+    public required string Id { get; set; }
+    /// <summary>bedroom, living, kitchen, bathroom, hall, storage… (others are left empty). Null: as generated.</summary>
+    public string? Kind { get; set; }
+    /// <summary>The author's name for the room ("Babcia's room"). Null: none.</summary>
+    public string? Name { get; set; }
+}
+
+/// <summary>A piece of furniture moved, turned or taken away. The offset is in the building's own plan (x, z, metres),
+/// so it stays right when the building moves or turns.</summary>
+public sealed class FurnitureEdit
+{
+    public required string Id { get; set; }
+    public System.Numerics.Vector2 Offset { get; set; }
+    /// <summary>Quarter turns about the piece's centre, counter-clockwise seen from above.</summary>
+    public int Turns { get; set; }
+    public bool Removed { get; set; }
 }
 
 /// <summary>

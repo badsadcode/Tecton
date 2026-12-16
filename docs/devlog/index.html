@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-006" class="current"><span class="date">16 Dec 2026</span>006 · Knock knock</a></li>
+      <li><a href="#entry-007" class="current"><span class="date">16 Dec 2026</span>007 · Babcia gets her room</a></li>
+      <li><a href="#entry-006"><span class="date">16 Dec 2026</span>006 · Knock knock</a></li>
       <li><a href="#entry-005"><span class="date">16 Dec 2026</span>005 · Maps and hills</a></li>
       <li><a href="#entry-004"><span class="date">16 Dec 2026</span>004 · Real places</a></li>
       <li><a href="#entry-003"><span class="date">16 Dec 2026</span>003 · Hands on</a></li>
@@ -164,6 +165,97 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 007 ============================== -->
+    <article class="entry" id="entry-007">
+      <div class="meta">
+        <span class="pill green">Entry 007</span>
+        <span>16 December 2026, at this point just showing off</span>
+        <span>·</span>
+        <span>Milestone 3b: editing floor plans</span>
+      </div>
+      <h2>Babcia gets her room</h2>
+      <p class="dek">The generator decided the dacha needed a living room. The family decided Babcia needed a bedroom. The family wins.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        The floor plan isn't just for looking anymore. Click a room to rename it or turn it into a different kind of room,
+        and the furniture changes to match. Click a piece of furniture to drag it somewhere else, turn it, or throw it out.
+        Every change can be undone, and none of them is lost when the building is generated again.
+      </div>
+
+      <figure>
+        <img src="img/m5-editor.jpg" alt="Tecton with the dacha's floor plan open: the room in the corner is labelled Babcia, bedroom, 9.6 square metres; a single bed is selected in it, and a panel on the right offers Turn and Remove buttons." loading="lazy">
+        <figcaption><b>The floor plan, now editable.</b> The corner room was planned as a living room. It's now
+          <b>Babcia</b>'s bedroom (named rooms show in yellow), and its single bed is selected, ready to be moved.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Rooms: a new name, a new purpose</h3>
+      <p>Click a room in the plan and give it a name ("Babcia", "Pracownia", "the room nobody goes into"), or pick another
+        kind from the list. Change a living room into a bedroom and Tecton doesn't just change the label: it asks
+        BadBuilding to furnish the room again, as a bedroom. The sofa leaves, a bed arrives.</p>
+      <figure>
+        <img src="img/m5-babcia.jpg" alt="The dacha's ground floor seen from above in the cutaway: the corner room that used to have a red sofa now has a bed with a green blanket." loading="lazy">
+        <figcaption><b>Before: a red sofa. After: a bed.</b> Same room, same walls, furnished for its new job.</figcaption>
+      </figure>
+
+      <h3><span class="num">2</span>Furniture: grab it, turn it, bin it</h3>
+      <p>Click any piece of furniture in the plan and drag it where it belongs (it moves in 5 cm steps, so things line
+        up). Press <b>R</b> to turn it a quarter, <b>Delete</b> to get rid of it. Moved pieces are tinted green so you can
+        tell your work from the generator's. Changed your mind? "Put it back as generated" undoes one piece, and "Reset
+        plan edits" undoes the lot.</p>
+      <figure>
+        <img src="img/m5-move.jpg" alt="Three pictures: the bed being dragged across the room in the plan with a yellow preview outline; the same bed turned sideways after pressing R; and the 3D cutaway showing the turned bed in the room." loading="lazy">
+        <figcaption><b>Drag, R, done.</b> Left: dragging the bed (the yellow outline is where it will land). Middle: turned
+          with R. Right: the 3D view already shows it.</figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>Your changes survive</h3>
+      <p>Tecton never stores "the plan with your changes baked in". It stores <i>your changes</i>, like a list of
+        instructions: "this room is a bedroom called Babcia", "this bed moved 40 cm to the right". Every time the house is
+        generated, the instructions are played again on top. If one ever stops making sense (say, you rerolled the
+        interior and that bed doesn't exist anymore), Tecton tells you instead of quietly forgetting it.</p>
+
+      <h3><span class="num">4</span>What I didn't fake</h3>
+      <p>You can't move walls or add doors yet. That isn't laziness, I promise. The walls are built inside BadBuilding
+        from its own plan, and BadBuilding has no way yet to be handed a different plan. Tecton could fake it by drawing
+        walls on top, but then the game would get walls that don't line up with the doors, and the next generation would
+        quietly undo them. The honest fix belongs in BadBuilding, and it's at the top of its to-do list.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">1</div><div class="l">grandmother, now with a room of her own</div></div>
+        <div class="stat"><div class="n">5 cm</div><div class="l">steps when dragging furniture</div></div>
+        <div class="stat"><div class="n">120</div><div class="l">automatic tests, all green</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">walls faked</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🛏️</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>The bed that came back</h4>
+          <p>My first version of "remember the change" kept a reference to the list of changes instead of a copy of it.
+            Everything worked, until a test made a change, undid it, did it again, and tinkered with its own list in
+            between. On "redo", Tecton happily replayed the <i>tinkered</i> version, not the one you actually made.</p>
+          <p class="verdict">In furniture terms: move the bed, undo, redo, and a different bed shows up somewhere else. The
+            app's editor never tripped on it (it always hands over a fresh list), but a script or a future feature could
+            have. Fixed before it bit anyone: every change now keeps its own copy, sealed at the moment you make it.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>A BadBuilding session</b> to teach it two things Tecton needs: building walls from a plan someone drew, and
+          tenement interiors.</li>
+        <li><b>Adding furniture</b> from a catalogue, not just moving what's there.</li>
+        <li><b>Walking around inside</b> at eye level.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Babcia says thank you. She also says the bed should go by the window. Noted.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 006 ============================== -->
     <article class="entry" id="entry-006">
       <div class="meta">

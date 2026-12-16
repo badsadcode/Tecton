@@ -17,8 +17,24 @@ public sealed class FloorPlanView : Control
     private InteriorPlan? _plan;
     private int _storey;
     private string _message = "Select a building with an interior (Properties › Interior: generated) to see its plan.";
-    private PlanRoom? _picked;
+    private string? _roomId, _itemId;
+    private PlanRoom? _picked => _plan?.Rooms.FirstOrDefault(r => r.Id == _roomId);
+    private PlanItem? _item => _plan?.Furniture.FirstOrDefault(f => f.Id == _itemId);
     private Func<Point, Vector2>? _fromScreen;
+    private Vector2? _dragFrom;
+    private Vector2 _drag;
+
+    /// <summary>A room or a piece was picked (or nothing): the editor beside the plan follows.</summary>
+    public event Action<PlanRoom?, PlanItem?>? Picked;
+    /// <summary>A piece was dragged: its id and the move, in project space.</summary>
+    public event Action<string, Vector2>? Moved;
+    /// <summary>R or Delete on a picked piece.</summary>
+    public event Action<string, bool>? TurnOrRemove;
+
+    public PlanRoom? PickedRoom => _picked;
+    public PlanItem? PickedItem => _item;
+
+    public FloorPlanView() { Focusable = true; }
 
     /// <summary>Everforest-ish fills by room kind; anything else gets the last one.</summary>
     private static readonly Dictionary<string, string> Fills = new()
@@ -29,8 +45,10 @@ public sealed class FloorPlanView : Control
 
     public void Show(InteriorPlan? plan, int storey, string? why = null)
     {
-        if (!ReferenceEquals(plan, _plan)) _picked = null;
         _plan = plan;
+        // keep the selection across regenerations (ids are stable); drop what's gone
+        if (_roomId != null && _picked == null) _roomId = null;
+        if (_itemId != null && _item == null) _itemId = null;
         _storey = plan == null ? 0 : Math.Clamp(storey, 0, plan.Levels - 1);
         _message = why ?? "Select a building with an interior (Properties › Interior: generated) to see its plan.";
         InvalidateVisual();
@@ -65,7 +83,17 @@ public sealed class FloorPlanView : Control
             foreach (var q in r.Quads)
                 dc.DrawGeometry(B(Fills.GetValueOrDefault(r.Kind, "#4d5248")), ReferenceEquals(r, _picked) ? new Pen(B("#a7c080"), 2.5) : null, Poly(q));
         foreach (var f in _plan.Furniture.Where(f => f.Storey == _storey))
-            dc.DrawGeometry(B("#33d3c6aa"), new Pen(B("#9da9a0"), 1), Poly(f.Quad));
+        {
+            var picked = f.Id == _itemId;
+            var quad = picked && _dragFrom != null ? f.Quad.Select(q => q + _drag).ToArray() : f.Quad;
+            dc.DrawGeometry(B(picked ? "#66dbbc7f" : f.Edited ? "#55a7c080" : "#33d3c6aa"), new Pen(B(picked ? "#dbbc7f" : f.Edited ? "#a7c080" : "#9da9a0"), picked ? 2 : 1), Poly(quad));
+            if (picked)
+            {
+                // which way it faces
+                var c = quad.Aggregate(Vector2.Zero, (a, b) => a + b) / 4;
+                dc.DrawLine(new Pen(B("#dbbc7f"), 2), S(c), S(c + f.Facing * 0.5f));
+            }
+        }
         foreach (var d in _plan.Doors.Where(d => d.Storey == _storey))
         {
             // a doorway: a light bar across the wall, as wide as the opening
@@ -75,17 +103,21 @@ public sealed class FloorPlanView : Control
         dc.DrawGeometry(null, new Pen(B("#859289"), 1.5), Poly(pts));
         foreach (var r in rooms)
         {
-            var label = $"{Pretty(r.Kind)}\n{r.Area:0.#} m²";
-            var ft = Format(label, Math.Clamp(scale * 0.42, 8.5, 12), "#d3c6aa");
+            var label = r.Name != null ? $"{r.Name}\n{Pretty(r.Kind)} · {r.Area:0.#} m²" : $"{Pretty(r.Kind)}\n{r.Area:0.#} m²";
+            var size = Math.Clamp(scale * 0.42, 8.5, 12);
+            var ft = Format(label, size, r.Name != null ? "#dbbc7f" : "#d3c6aa");
             var c = S(r.Centre);
-            var w = r.Quads.Max(q => Math.Abs(S(q[2]).X - S(q[0]).X));
-            if (ft.Width < w * 0.95) dc.DrawText(ft, new Point(c.X - ft.Width / 2, c.Y - ft.Height / 2));
+            // the room's width on screen (its biggest rectangle, however the building is turned); shrink to fit
+            var w = r.Quads.Max(q => q.Max(v => S(v).X) - q.Min(v => S(v).X)) * 0.8;
+            if (ft.Width > w) ft = Format(label, Math.Max(7, size * w / ft.Width), r.Name != null ? "#dbbc7f" : "#d3c6aa");
+            if (ft.Width <= w * 1.15) dc.DrawText(ft, new Point(c.X - ft.Width / 2, c.Y - ft.Height / 2));
         }
 
         // caption, scale bar
         var flats = rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
         var caption = $"Storey {_storey} of {_plan.Levels}{(_storey == 0 ? " (ground floor)" : "")} · {rooms.Count} rooms{(flats > 0 ? $", {flats} flats" : "")}";
-        if (_picked != null) caption += $"  ·  {Pretty(_picked.Kind)}, {_picked.Area:0.#} m²{(_picked.Flat != null ? $", flat {string.Join('/', _picked.Flat.Split('/').TakeLast(2))}" : "")}";
+        if (_item != null) caption += $"  ·  {_item.Kind.Replace('_', ' ')}: drag to move, R to turn, Delete to remove";
+        else if (_picked != null) caption += $"  ·  {_picked.Name ?? Pretty(_picked.Kind)}, {_picked.Area:0.#} m²{(_picked.Flat != null ? $", flat {string.Join('/', _picked.Flat.Split('/').TakeLast(2))}" : "")}";
         Text(dc, caption, new Point(12, 8), 12, "#9da9a0", Bounds.Width - 24);
         var bar = new[] { 1, 2, 5, 10, 20 }.LastOrDefault(m => m * scale < Bounds.Width / 5, 1);
         var y = Bounds.Height - 12;
@@ -105,9 +137,162 @@ public sealed class FloorPlanView : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        Focus();
         if (_plan == null || _fromScreen == null) return;
         var at = _fromScreen(e.GetPosition(this));
-        _picked = _plan.Rooms.Where(r => r.Storey == _storey).FirstOrDefault(r => r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, at)));
+        // furniture first (it sits in rooms), smallest first (a lamp on a table)
+        var item = _plan.Furniture.Where(f => f.Storey == _storey && Tecton.Geometry.Plan.Contains(f.Quad, at))
+            .OrderBy(f => Tecton.Geometry.Plan.Area(f.Quad)).FirstOrDefault();
+        _itemId = item?.Id;
+        _roomId = item == null ? _plan.Rooms.Where(r => r.Storey == _storey).FirstOrDefault(r => r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, at)))?.Id : item.Room;
+        if (item != null) { _dragFrom = at; _drag = Vector2.Zero; e.Pointer.Capture(this); }
+        Picked?.Invoke(_picked, _item);
         InvalidateVisual();
     }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_dragFrom is not { } from || _fromScreen == null) return;
+        var d = _fromScreen(e.GetPosition(this)) - from;
+        _drag = new Vector2(MathF.Round(d.X / 0.05f) * 0.05f, MathF.Round(d.Y / 0.05f) * 0.05f);   // 5 cm steps
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        e.Pointer.Capture(null);
+        if (_dragFrom != null && _itemId != null && _drag.Length() >= 0.05f) Moved?.Invoke(_itemId, _drag);
+        _dragFrom = null;
+        _drag = Vector2.Zero;
+        InvalidateVisual();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_itemId == null) return;
+        if (e.Key == Key.R) { TurnOrRemove?.Invoke(_itemId, false); e.Handled = true; }
+        else if (e.Key is Key.Delete or Key.Back) { TurnOrRemove?.Invoke(_itemId, true); _itemId = null; Picked?.Invoke(_picked, null); e.Handled = true; }
+    }
+}
+
+/// <summary>
+/// The floor plan with its editor (DECISIONS T26): pick a room to rename it or make it another kind (it is furnished
+/// again for that kind), pick a piece to move, turn or remove it. Every change is one undoable edit of the building's
+/// interior settings, made by the window through <see cref="Edit"/>.
+/// </summary>
+public sealed class FloorPlanPanel : DockPanel
+{
+    private readonly FloorPlanView _view = new();
+    private readonly StackPanel _editor = new() { Width = 230, Margin = new Thickness(10, 6, 4, 6), Spacing = 6 };
+    private Tecton.Model.BuildingNode? _building;
+    private float _rotation;
+
+    /// <summary>Set by the window: applies a change to a copy of the building's interior settings as one undo step.</summary>
+    public Action<Tecton.Model.BuildingNode, Action<Tecton.Model.InteriorSettings>, string>? Edit { get; set; }
+
+    public FloorPlanPanel()
+    {
+        SetDock(_editor, Dock.Right);
+        Children.Add(new ScrollViewer { Content = _editor, [DockPanel.DockProperty] = Dock.Right });
+        Children.Add(_view);
+        _view.Picked += (_, _) => BuildEditor();
+        _view.Moved += (id, d) =>
+        {
+            if (_building == null) return;
+            // project-space move → the building's own plan (edits stay right when the building turns)
+            var local = Tecton.Geometry.Plan.Inverse(new Tecton.Model.Transform { Rotation = _rotation }, d);
+            Edit?.Invoke(_building, s => Piece(s, id).Offset += local, "move furniture");
+        };
+        _view.TurnOrRemove += (id, remove) =>
+        {
+            if (_building == null) return;
+            Edit?.Invoke(_building, s => { var p = Piece(s, id); if (remove) p.Removed = true; else p.Turns = (p.Turns + 1) % 4; }, remove ? "remove furniture" : "turn furniture");
+        };
+    }
+
+    private static Tecton.Model.FurnitureEdit Piece(Tecton.Model.InteriorSettings s, string id)
+    {
+        var p = s.Furniture.FirstOrDefault(f => f.Id == id);
+        if (p == null) s.Furniture.Add(p = new Tecton.Model.FurnitureEdit { Id = id });
+        return p;
+    }
+
+    private static Tecton.Model.RoomEdit Room(Tecton.Model.InteriorSettings s, string id)
+    {
+        var r = s.Rooms.FirstOrDefault(x => x.Id == id);
+        if (r == null) s.Rooms.Add(r = new Tecton.Model.RoomEdit { Id = id });
+        return r;
+    }
+
+    public void Show(InteriorPlan? plan, int storey, string? why, Tecton.Model.BuildingNode? building, float rotation)
+    {
+        _building = building;
+        _rotation = rotation;
+        _view.Show(plan, storey, why);
+        BuildEditor();
+    }
+
+    private void BuildEditor()
+    {
+        _editor.Children.Clear();
+        var settings = _building?.Interior;
+        _editor.IsVisible = settings != null;
+        if (settings == null || _building == null) return;
+        var b = _building;
+        TextBlock Head(string t) => new() { Text = t, FontWeight = FontWeight.SemiBold, Foreground = PropertiesPanel.Res("GreenBrush"), Margin = new Thickness(0, 4, 0, 0) };
+        TextBlock Note(string t) => new() { Text = t, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = PropertiesPanel.Res("GreyBrush") };
+        Button Btn(string t, Action a) { var x = new Button { Content = t, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
+
+        if (_view.PickedItem is { } item)
+        {
+            _editor.Children.Add(Head(item.Kind.Replace('_', ' ')));
+            _editor.Children.Add(Note("Drag it in the plan. R turns it, Delete removes it."));
+            var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
+            row.Children.Add(Btn("⟲ Turn", () => Edit?.Invoke(b, s => Piece(s, item.Id).Turns = (Piece(s, item.Id).Turns + 1) % 4, "turn furniture")));
+            row.Children.Add(Btn("✕ Remove", () => Edit?.Invoke(b, s => Piece(s, item.Id).Removed = true, "remove furniture")));
+            _editor.Children.Add(row);
+            if (settings.Furniture.Any(f => f.Id == item.Id))
+                _editor.Children.Add(Btn("Put it back as generated", () => Edit?.Invoke(b, s => s.Furniture.RemoveAll(f => f.Id == item.Id), "reset furniture")));
+        }
+        else if (_view.PickedRoom is { } room && room.Kind != "stair")
+        {
+            _editor.Children.Add(Head(room.Name ?? Pretty(room.Kind)));
+            var name = new TextBox { Text = room.Name ?? "", PlaceholderText = "a name (optional)" };
+            void SetName() { var t = string.IsNullOrWhiteSpace(name.Text) ? null : name.Text.Trim(); if (t != room.Name) Edit?.Invoke(b, s => { Room(s, room.Id).Name = t; Tidy(s); }, "rename a room"); }
+            name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { SetName(); e.Handled = true; } };
+            name.LostFocus += (_, _) => SetName();
+            _editor.Children.Add(name);
+            var kinds = Interiors.FurnishedKinds.Concat([room.Kind]).Distinct().ToList();
+            var kind = new ComboBox { ItemsSource = kinds, SelectedItem = room.Kind, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+            kind.SelectionChanged += (_, _) =>
+            {
+                if (kind.SelectedItem is string k && k != room.Kind)
+                    Edit?.Invoke(b, s => { Room(s, room.Id).Kind = k == room.GeneratedKind ? null : k; Tidy(s); }, $"make a room a {Pretty(k)}");
+            };
+            _editor.Children.Add(kind);
+            _editor.Children.Add(Note(room.GeneratedKind != null ? $"Planned as a {Pretty(room.GeneratedKind)}. Changing the kind furnishes it again." : "Changing the kind furnishes the room again for it."));
+            if (settings.Rooms.Any(r => r.Id == room.Id))
+                _editor.Children.Add(Btn("Room as generated", () => Edit?.Invoke(b, s => s.Rooms.RemoveAll(r => r.Id == room.Id), "reset a room")));
+        }
+        else _editor.Children.Add(Note("Click a room to rename it or change its kind; click a piece of furniture to move, turn or remove it."));
+
+        var edits = settings.Rooms.Count + settings.Furniture.Count;
+        _editor.Children.Add(new Border { Height = 1, Background = PropertiesPanel.Res("Bg3Brush"), Margin = new Thickness(0, 6) });
+        _editor.Children.Add(Note(edits == 0 ? "No edits: the plan is as generated." : $"{settings.Rooms.Count} room edit(s), {settings.Furniture.Count} furniture edit(s)."));
+        var removed = settings.Furniture.Count(f => f.Removed);
+        if (removed > 0) _editor.Children.Add(Btn($"Bring back {removed} removed piece(s)", () => Edit?.Invoke(b, s => { foreach (var f in s.Furniture) f.Removed = false; Tidy(s); }, "restore furniture")));
+        if (edits > 0) _editor.Children.Add(Btn("Reset plan edits", () => Edit?.Invoke(b, s => { s.Rooms.Clear(); s.Furniture.Clear(); }, "reset the floor plan")));
+    }
+
+    /// <summary>Edits that change nothing are dropped, so "as generated" really is.</summary>
+    private static void Tidy(Tecton.Model.InteriorSettings s)
+    {
+        s.Rooms.RemoveAll(r => r.Kind == null && r.Name == null);
+        s.Furniture.RemoveAll(f => f.Offset == Vector2.Zero && f.Turns == 0 && !f.Removed);
+    }
+
+    private static string Pretty(string kind) => kind switch { "stair" => "staircase", "living" => "living room", _ => kind.Replace('_', ' ') };
 }

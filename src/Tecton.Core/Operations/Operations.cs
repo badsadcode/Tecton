@@ -132,6 +132,23 @@ public sealed class SetProperty(string id, string key, string? value) : IOperati
     }
 }
 
+/// <summary>Replaces a building's interior settings, edits included: one undo step per change to the plan.</summary>
+public sealed class SetInterior(string id, InteriorSettings? settings, string description = "edit the interior") : IOperation
+{
+    // a copy taken now: the caller may go on changing its own object, and a redo must replay what was asked
+    private readonly InteriorSettings? _new = settings?.Clone();
+    private InteriorSettings? _old;
+    public string Description => description;
+    public void Apply(Project p)
+    {
+        if (p.Find(id) is not BuildingNode b) throw new OperationException($"no building '{id}'");
+        if (b.Locked) throw new OperationException($"'{b.Name}' is locked");
+        _old = b.Interior;
+        b.Interior = _new?.Clone();
+    }
+    public void Revert(Project p) => ((BuildingNode)p.Find(id)!).Interior = _old;
+}
+
 /// <summary>Sets (or clears) the project's geographic placement: done by OSM imports, undoable like any edit.</summary>
 public sealed class SetGeo(GeoReference? geo) : IOperation
 {

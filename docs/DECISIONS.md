@@ -207,3 +207,16 @@ whole. The GPU does it with a discard above the cut; `tecton render --cut <store
 floor-plan tab draws the selected building's storey north up: rooms coloured by kind with names and areas, doorways,
 furniture, a scale bar; clicking a room names it. Editing rooms by hand (moving walls, changing kinds) is the next
 step, as edits layered on the generated plan like T4's.
+
+## T26 — Plan edits are layered on the generated plan
+The author can rename a room, make it another kind, and move, turn (quarter turns) or remove furniture. These are
+stored on the building's `interior` as edits keyed by BadBuilding's stable room and piece ids, never as a copy of
+the plan: the plan is regenerated and the edits replayed, like T4 and T20. Order: the plan is made unfurnished, room
+kinds are changed, NoorFengShui furnishes for those kinds (a bedroom made a kitchen gets a counter and a fridge), then
+pieces are moved, turned or taken away. Offsets are in the building's own plan, so they stay right when the building
+moves or turns. Edits whose room or piece no longer exists (another interior seed, a reshaped outline) are reported as
+`interior.stale_edit` and kept, never silently dropped; "Reset plan edits" clears them. Every change is one
+`SetInterior` operation (one undo step) in the app's floor-plan editor and in `tecton plan`.
+Moving walls, merging or splitting rooms and adding doors are not here: BadBuilding builds the interior's geometry
+from its own internal room plan and has no way to take an authored one. That is a BadBuilding change (an authored
+plan as input to its geometry stage), proposed for its own session, not something to imitate in Tecton.

@@ -70,6 +70,12 @@ public partial class MainWindow : Window
         SnapBox.IsCheckedChanged += (_, _) => View.Snap = SnapBox.IsChecked == true;
 
         Wire();
+        FloorPlan.Edit = (b, change, what) =>
+        {
+            var settings = b.Interior?.Clone() ?? new InteriorSettings();
+            change(settings);
+            Run(new SetInterior(b.Id, settings, what), $"{b.Name}: {what}.");
+        };
         _autosave.Tick += (_, _) => Autosave.Write(_doc);
         _autosave.Start();
         Closing += OnClosing;
@@ -261,9 +267,9 @@ public partial class MainWindow : Window
             var why = b.Interior == null
                 ? $"{b.Name} is an exterior only. Properties › Interior › generated gives it rooms, doors and furniture."
                 : m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message;
-            FloorPlan.Show(m.Plan, _storey, why);
+            FloorPlan.Show(m.Plan, _storey, why, b.Interior != null ? b : null, _doc.Project.TotalRotation(b));
         }
-        else FloorPlan.Show(null, 0, _doc.Selected is BuildingNode ? "Generating…" : null);
+        else FloorPlan.Show(null, 0, _doc.Selected is BuildingNode ? "Generating…" : null, null, 0);
     }
 
     private void UpdateTitle() => Title = $"{_doc.Title} — Tecton";

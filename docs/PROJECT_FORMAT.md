@@ -51,7 +51,7 @@ Every node has:
 | `generator` | `engine` (`"badbuilding"`), `seed`, `style` (see `tecton styles`; unset = chosen from the facts), `preset`, `stage_seeds` (`{"facade": 7}` rerolls one stage) |
 | `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
 | `shops` | `[[x, z], …]` shops mapped in or at the building; absent = unknown (the generator guesses), `[]` = none |
-| `interior` | absent = an exterior only; `{ "mode": "generated", "seed"?, "furnished": true }` = rooms, doorways and furniture from BadBuilding (`seed` rerolls them without touching the facade) |
+| `interior` | absent = an exterior only; `{ "mode": "generated", "seed"?, "furnished": true, "rooms"?, "furniture"? }` = rooms, doorways and furniture from BadBuilding (`seed` rerolls them without touching the facade). `rooms`: the author's edits, `[{ "id", "kind"?, "name"? }]`; `furniture`: `[{ "id", "offset": [x, z], "turns", "removed" }]`, the offset in the building's own plan (DECISIONS T26) |
 
 The geometry is **not** in the file: it is generated from the above, the same every time.
 

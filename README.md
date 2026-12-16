@@ -53,6 +53,7 @@ dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
 | Ctrl+D / Ctrl+Shift+D | duplicate / duplicate as variants (new seeds) |
 | Ctrl+C, X, V · Ctrl+Z, Y | clipboard · undo, redo |
 | **C** · Page Up/Down | cutaway: look inside buildings with interiors · change storey (the Floor plan tab follows) |
+| Floor plan tab | click a room to rename it or change its kind; drag furniture, **R** turns it, **Delete** removes it |
 
 Add › Reference image… lays a site plan or map screenshot on the ground to trace over. **Ctrl+I** imports a real
 area from OpenStreetMap: pick it on the map or search a place, and tick "ground heights" to stand it on real terrain. On a machine without a GPU,

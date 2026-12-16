@@ -134,7 +134,8 @@ public static class Scene
         var summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated";
         if (b.Interior != null && g.Ok)
         {
-            var (model, why) = Interiors.Generate(b, g.Building);
+            var (model, why) = Interiors.Generate(b, g.Building, out var stale, out var generatedKinds);
+            foreach (var st in stale) issues.Add(new(Tecton.Validation.Severity.Warning, "interior.stale_edit", b.Id, $"{b.Name}: an edit no longer applies: {st} (kept; Reset plan edits clears it)"));
             if (model == null)
                 issues.Add(new(Tecton.Validation.Severity.Warning, "interior.unavailable", b.Id, $"{b.Name}: no interior: {why}"));
             else
@@ -145,7 +146,7 @@ public static class Scene
                 // furniture keeps its own shapes (stand-ins a game may swap for its own models, BadBuilding D39)
                 foreach (var f in model.Furniture) Flatten(f.Shape, model.Materials, m, iv, ref imin, ref imax);
                 inside = [.. iv];
-                plan = Interiors.Plan(model, m);
+                plan = Interiors.Plan(model, m, b.Interior, generatedKinds);
                 var flats = plan.Rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
                 summary += $"; inside: {plan.Rooms.Count} rooms{(flats > 0 ? $" in {flats} flats" : "")}, {plan.Furniture.Count} pieces of furniture";
                 issues.AddRange(model.Report.Issues.Where(i => i.Severity != BB.Validation.Severity.Info).Select(i => new Tecton.Validation.Issue(

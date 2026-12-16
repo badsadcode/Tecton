@@ -157,6 +157,26 @@ public class CliTests
     }
 
     [Fact]
+    public void PlanEditsFromTheCommandLine()
+    {
+        Run("new", P);
+        Run("add", "building", P, "--rect", "10x8", "--name", "Dom", "--type", "house", "--style", "house", "--levels", "1", "--interior", "generated");
+        var inside = Json("interior", P, "Dom");
+        var rooms = inside.GetProperty("storeys")[0].GetProperty("rooms").EnumerateArray().ToList();
+        var bedroom = rooms.First(r => r.GetProperty("kind").GetString() == "bedroom").GetProperty("id").GetString()!;
+        var piece = inside.GetProperty("storeys")[0].GetProperty("furniture")[0].GetProperty("id").GetString()!;
+        Assert.Equal(Exit.Ok, Run("plan", P, "Dom", "room", bedroom.Split('/').Last(), "--kind", "kitchen", "--name", "Kuchnia").Code);
+        Assert.Equal(Exit.Ok, Run("plan", P, "Dom", "furniture", piece, "--move", "0.5,0", "--turn", "1").Code);
+        var after = Json("interior", P, "Dom").GetProperty("storeys")[0];
+        var room = after.GetProperty("rooms").EnumerateArray().Single(r => r.GetProperty("id").GetString() == bedroom);
+        Assert.Equal("Kuchnia", room.GetProperty("name").GetString());
+        Assert.Equal("bedroom", room.GetProperty("generated_kind").GetString());
+        Assert.Equal(Exit.Ok, Run("plan", P, "Dom", "reset").Code);
+        Assert.Equal(Exit.NotFound, Run("plan", P, "Dom", "room", "nope").Code);
+        Assert.Equal(Exit.Usage, Run("plan", P, "Dom", "room", bedroom).Code);   // nothing to change
+    }
+
+    [Fact]
     public void RenderWritesAPicture()
     {
         Run("new", P);

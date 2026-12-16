@@ -120,7 +120,7 @@
             <ListBox x:Name="Problems" Background="Transparent" Margin="0,0,0,4" />
           </TabItem>
           <TabItem x:Name="PlanTab" Header="Floor plan" FontSize="13">
-            <panels:FloorPlanView x:Name="FloorPlan" Margin="0,0,0,4" />
+            <panels:FloorPlanPanel x:Name="FloorPlan" Margin="0,0,0,4" />
           </TabItem>
         </TabControl>
       </Border>

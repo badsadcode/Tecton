@@ -63,8 +63,11 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Cutaway view by storey in the app and in `tecton render --cut`; a floor-plan tab with rooms, areas, doorways
       and furniture (T25); `tecton interior` lists rooms storey by storey.
 - [x] Exports: an interior GLB and a `tecton.interior` plan beside the exterior. 114 tests.
-- [ ] Next: edit the plan (room kinds, moving walls, adding doors) as edits on the generated layout; place and move
-      furniture; interiors for more archetypes, kamienice first (BadBuilding's side, its own session); walkthrough.
+- [x] Plan editing (milestone 3b, 16 December 2026): rename rooms, change their kind (furnished again for it),
+      move, turn and remove furniture, in the floor-plan tab and with `tecton plan`; stale edits reported (T26). 120 tests.
+- [ ] Next, BadBuilding's side (its own session): an authored room plan as input to its geometry (walls, doors,
+      merged and split rooms); interiors for more archetypes, kamienice first. Tecton's side: adding furniture from a
+      catalogue; a first-person walkthrough.
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

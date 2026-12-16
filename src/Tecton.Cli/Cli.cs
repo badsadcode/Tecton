@@ -64,6 +64,10 @@ public static class Cli
         new("export", "tecton export <file.tct> --out <dir> [--node <node>] [--json]", "Write game-ready files: GLB + LODs + Noor manifests + placement manifest", ExportCmd),
         new("interior", "tecton interior <file.tct> <node> [--storey <n>] [--json]",
             "Generate a building's interior (set interior=generated first) and list its rooms, storey by storey", InteriorCmd),
+        new("plan", "tecton plan <file.tct> <building> room <room-id> [--kind <kind>] [--name <text>]\n" +
+                    "       tecton plan <file.tct> <building> furniture <piece-id> [--move dx,dz] [--turn <quarter turns>] [--remove | --restore]\n" +
+                    "       tecton plan <file.tct> <building> reset [room <id> | furniture <id>]",
+            "Edit a generated floor plan: room kinds and names, furniture moved, turned or removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
             "Draw a picture of the project (no GPU or window needed)", RenderCmd),
         new("osm", "tecton osm import <file.tct> (--osm <data.osm> | --around <lat,lon> [--radius 150] | --bbox <minlon,minlat,maxlon,maxlat>)\n" +
@@ -619,9 +623,9 @@ public static class Cli
             Storeys = storeys.Select(s => new
             {
                 Storey = s, Floor = Math.Round(plan.FloorOf(s), 2),
-                Rooms = plan.Rooms.Where(r => r.Storey == s).Select(r => new { r.Id, r.Kind, r.Flat, Area = Math.Round(r.Area, 1) }),
+                Rooms = plan.Rooms.Where(r => r.Storey == s).Select(r => new { r.Id, r.Kind, r.Name, r.GeneratedKind, r.Flat, Area = Math.Round(r.Area, 1) }),
                 Doors = plan.Doors.Count(d => d.Storey == s),
-                Furniture = plan.Furniture.Where(f => f.Storey == s).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()),
+                Furniture = plan.Furniture.Where(f => f.Storey == s).Select(f => new { f.Id, f.Kind, f.Room, f.Edited }),
             }),
         });
         c.Line($"{b.Name}: {m.Summary}");
@@ -630,8 +634,90 @@ public static class Cli
             var rooms = plan.Rooms.Where(r => r.Storey == s).ToList();
             c.Line($"  storey {s} (floor at {plan.FloorOf(s):0.0} m): {rooms.Count} rooms, {plan.Doors.Count(d => d.Storey == s)} doorways, {plan.Furniture.Count(f => f.Storey == s)} pieces of furniture");
             foreach (var g in rooms.GroupBy(r => r.Flat ?? "common"))
-                c.Line($"    {(g.Key == "common" ? "shared" : "flat " + string.Join("/", g.Key.Split('/').TakeLast(2)))}: {string.Join(", ", g.Select(r => $"{r.Kind} {r.Area:0.#} m²"))}");
+                c.Line($"    {(g.Key == "common" ? "shared" : "flat " + string.Join("/", g.Key.Split('/').TakeLast(2)))}: {string.Join(", ", g.Select(r => $"{r.Name ?? r.Kind}{(r.Name != null ? $" ({r.Kind})" : "")} {r.Area:0.#} m²"))}");
         }
+        return Exit.Ok;
+    }
+
+    /// <summary>A room or piece id from its full id or a unique ending ("L/bedroom1").</summary>
+    private static string PlanId(IEnumerable<string> ids, string given, string what)
+    {
+        var all = ids.ToList();
+        if (all.Contains(given)) return given;
+        var hits = all.Where(i => i.EndsWith(given, StringComparison.Ordinal) || i.EndsWith("/" + given, StringComparison.Ordinal)).ToList();
+        return hits.Count switch
+        {
+            1 => hits[0],
+            0 => throw new NodeNotFound($"no {what} '{given}' in the plan (see tecton interior --json)"),
+            _ => throw new UsageException($"'{given}' matches {hits.Count} {what}s: give more of the id"),
+        };
+    }
+
+    private static int PlanCmd(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var p = Load(path);
+        var node = Resolve(p, a.At(1, "the building"));
+        var what = a.At(2, "room, furniture or reset");
+        if (node is not BuildingNode b || b.Interior == null) throw new OperationException($"'{node.Name}' has no interior: tecton set <file> \"{node.Name}\" interior=generated");
+        var scene = Scene.Build(p, b, "");
+        if (scene.Plan is not { } plan) throw new OperationException(scene.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message ?? "no interior could be generated");
+        var settings = b.Interior.Clone();
+        string done;
+        switch (what)
+        {
+            case "room":
+            {
+                var id = PlanId(plan.Rooms.Select(r => r.Id), a.At(3, "the room id"), "room");
+                var kind = a.Option("kind"); var name = a.Option("name");
+                a.RejectUnknown();
+                if (kind == null && name == null) throw new UsageException("give --kind and/or --name");
+                if (plan.Rooms.First(r => r.Id == id).Kind == "stair" && kind != null) throw new OperationException("a staircase stays a staircase");
+                var e = settings.Rooms.FirstOrDefault(r => r.Id == id) ?? new RoomEdit { Id = id };
+                if (!settings.Rooms.Contains(e)) settings.Rooms.Add(e);
+                if (kind != null) e.Kind = kind.Length == 0 ? null : kind.Trim().ToLowerInvariant();
+                if (name != null) e.Name = name.Length == 0 ? null : name.Trim();
+                if (e.Kind == null && e.Name == null) settings.Rooms.Remove(e);
+                done = $"room {id}: {(e.Kind ?? "kind as generated")}{(e.Name != null ? $", \"{e.Name}\"" : "")}";
+                break;
+            }
+            case "furniture":
+            {
+                var id = PlanId(plan.Furniture.Select(f => f.Id).Concat(settings.Furniture.Where(f => f.Removed).Select(f => f.Id)), a.At(3, "the piece id"), "piece of furniture");
+                var move = a.Option("move"); var turn = a.Option("turn"); var remove = a.Flag("remove"); var restore = a.Flag("restore");
+                a.RejectUnknown();
+                var e = settings.Furniture.FirstOrDefault(f => f.Id == id) ?? new FurnitureEdit { Id = id };
+                if (!settings.Furniture.Contains(e)) settings.Furniture.Add(e);
+                if (move != null)
+                {
+                    var d = Properties.ParsePosition(move, Vector3.Zero);
+                    // the offset is in the building's own plan: turn the project-space move back by the building's rotation
+                    var local = Geometry.Plan.Inverse(new Model.Transform { Rotation = p.TotalRotation(b) }, new Vector2(d.X, d.Z));
+                    e.Offset += local;
+                }
+                if (turn != null) e.Turns = (e.Turns + (int.TryParse(turn, NumberStyles.Integer, CultureInfo.InvariantCulture, out var t) ? t : throw new UsageException("--turn must be a whole number of quarter turns"))) % 4;
+                if (remove) e.Removed = true;
+                if (restore) e.Removed = false;
+                if (e.Offset == Vector2.Zero && e.Turns == 0 && !e.Removed) settings.Furniture.Remove(e);
+                done = $"furniture {id}: {(e.Removed ? "removed" : $"moved {e.Offset.X:0.##},{e.Offset.Y:0.##} m, {e.Turns} quarter turn(s)")}";
+                break;
+            }
+            case "reset":
+            {
+                var kindOf = a.Positional.Count > 3 ? a.Positional[3] : null;
+                var target = a.Positional.Count > 4 ? a.Positional[4] : null;
+                a.RejectUnknown();
+                if (kindOf == null) { settings.Rooms.Clear(); settings.Furniture.Clear(); done = "every plan edit cleared"; }
+                else if (kindOf == "room" && target != null) { var id = PlanId(settings.Rooms.Select(r => r.Id), target, "edited room"); settings.Rooms.RemoveAll(r => r.Id == id); done = $"room {id} as generated"; }
+                else if (kindOf == "furniture" && target != null) { var id = PlanId(settings.Furniture.Select(f => f.Id), target, "edited piece"); settings.Furniture.RemoveAll(f => f.Id == id); done = $"{id} as generated"; }
+                else throw new UsageException("reset, reset room <id> or reset furniture <id>");
+                break;
+            }
+            default: throw new UsageException($"'{what}' is not room, furniture or reset");
+        }
+        Change(p, path, new SetInterior(b.Id, settings, "edit the floor plan"));
+        c.Emit(new { Ok = true, b.Id, Done = done, Edits = new { Rooms = settings.Rooms.Count, Furniture = settings.Furniture.Count } });
+        c.Line($"{b.Name}: {done}.");
         return Exit.Ok;
     }
 

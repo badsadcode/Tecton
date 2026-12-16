@@ -46,7 +46,10 @@ dotnet run --project src/Tecton.Cli -- help
 | `osm refresh <file> (--osm <data.osm> \| --download) [--add-new]` | update OSM buildings from newer data; edits are kept, conflicts reported |
 | `geo <file> (--latlon <lat,lon> \| --xz <x,z>)` | convert between latitude/longitude and project coordinates |
 | `render <file> --out <png> [--width] [--height] [--top] [--yaw] [--pitch] [--node] [--cut <storey>]` | a picture of the project (or one node), no GPU needed; `--top` is a plan facing north; `--cut` slices buildings with interiors to show a storey |
-| `interior <file> <node> [--storey <n>]` | generate the building's interior (`set … interior=generated` first) and list its rooms storey by storey |
+| `interior <file> <node> [--storey <n>]` | generate the building's interior (`set … interior=generated` first) and list its rooms storey by storey (`--json` has the room and furniture ids) |
+| `plan <file> <node> room <id> [--kind <kind>] [--name <text>]` | change a room's kind (it is furnished again for it) or name it; ids can be shortened to a unique ending (`living0`) |
+| `plan <file> <node> furniture <id> [--move dx,dz] [--turn <n>] [--remove \| --restore]` | move (project metres), turn (quarter turns) or remove a piece |
+| `plan <file> <node> reset [room <id> \| furniture <id>]` | back to the generated plan, all of it or one room or piece |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |
 

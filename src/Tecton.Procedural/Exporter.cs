@@ -103,11 +103,11 @@ public static class Exporter
     /// </summary>
     private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, string folder, string slug, Vector3 pivot)
     {
-        var (model, why) = Interiors.Generate(b, exterior);
+        var (model, why) = Interiors.Generate(b, exterior, out _, out var generatedKinds);
         if (model == null) return (null, null, why);
         var id = Ids.UuidV5(Ids.Namespace, $"{p.Id:D}/{b.Id}/interior");
         File.WriteAllBytes(Path.Combine(folder, slug + ".interior.glb"), BB.Export.GlbWriter.Write(Interiors.AsBuilding(model, exterior), markers: false, assetId: id));
-        var plan = Interiors.Plan(model, Matrix4x4.CreateTranslation(-pivot));
+        var plan = Interiors.Plan(model, Matrix4x4.CreateTranslation(-pivot), b.Interior, generatedKinds);
         static Vector2 R(Vector2 v) => new(MathF.Round(v.X, 3) + 0f, MathF.Round(v.Y, 3) + 0f);
         static Vector2[] Q(Vector2[] q) => [.. q.Select(R)];
         var json = new
@@ -115,9 +115,9 @@ public static class Exporter
             Format = "tecton.interior", FormatVersion = 1, AssetId = id.ToString("D"),
             Space = "the interior model's own space: x east, y up, z south, origin at the exterior's pivot",
             plan.Levels, plan.StoreyHeight, plan.FirstFloor,
-            Rooms = plan.Rooms.Select(r => new { r.Id, r.Kind, r.Storey, r.Flat, Area = MathF.Round(r.Area, 2), Floor = MathF.Round(plan.FloorOf(r.Storey), 3), Polygons = r.Quads.Select(Q) }),
+            Rooms = plan.Rooms.Select(r => new { r.Id, r.Kind, r.Name, r.Storey, r.Flat, Area = MathF.Round(r.Area, 2), Floor = MathF.Round(plan.FloorOf(r.Storey), 3), Polygons = r.Quads.Select(Q) }),
             Doorways = plan.Doors.Select(d => new { d.Storey, Position = R(d.Position), Normal = R(d.Normal), Width = MathF.Round(d.Width, 3), d.From, d.To }),
-            Furniture = plan.Furniture.Select(f => new { f.Storey, f.Kind, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
+            Furniture = plan.Furniture.Select(f => new { f.Id, f.Storey, f.Kind, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
         };
         File.WriteAllText(Path.Combine(folder, slug + ".interior.json"), JsonSerializer.Serialize(json, Json) + "\n", new UTF8Encoding(false));
         return ($"{slug}/{slug}.interior.glb", $"{slug}/{slug}.interior.json", null);

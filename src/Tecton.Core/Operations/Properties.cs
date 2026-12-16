@@ -78,9 +78,12 @@ public static class Properties
 
         new("interior", "none|generated", "What's inside: nothing (an exterior), or rooms, doors and furniture planned by the generator", Building,
             n => B(n).Interior == null ? "none" : B(n).Interior!.Mode.ToString().ToLowerInvariant(),
-            (n, v) => B(n).Interior = Text(v) is null or "none" ? null : new InteriorSettings
+            (n, v) =>
             {
-                Mode = ParseEnum<InteriorMode>(v!), Seed = B(n).Interior?.Seed, Furnished = B(n).Interior?.Furnished ?? true,
+                if (Text(v) is null or "none") { B(n).Interior = null; return; }
+                var settings = B(n).Interior?.Clone() ?? new InteriorSettings();   // keeps the seed and the author's edits
+                settings.Mode = ParseEnum<InteriorMode>(v!);
+                B(n).Interior = settings;
             }),
         new("interior_seed", "integer", "Another layout for the same building (empty: the building's seed)", Building,
             n => B(n).Interior?.Seed?.ToString(Inv),
