@@ -572,7 +572,7 @@ public sealed class ViewportControl : Panel
         if (Walking)
         {
             // drag to look around
-            if (captured && _walker != null) { _walker.Look(-(float)delta.X * 0.25f, -(float)delta.Y * 0.2f); AimWalker(); }
+            if (captured && _walker != null) { _walker.Look(-(float)delta.X * 0.25f, -(float)delta.Y * 0.2f); AimWalker(); Moved(); }
             return;
         }
         if (captured && Math.Abs(p.X - _press.X) + Math.Abs(p.Y - _press.Y) > 3) _dragging = true;
@@ -807,6 +807,42 @@ public sealed class ViewportControl : Panel
             w.Place(_world, centre);
             w.Heading = Camera.Yaw;
         }
+        Begin(w);
+    }
+
+    /// <summary>Walks from a spot (the floor plan, T34): on the floor at <paramref name="floorY"/>, looking along
+    /// <paramref name="face"/>. Already walking: just goes there.</summary>
+    public void WalkFrom(Vector2 at, float floorY, Vector2 face)
+    {
+        if (_project == null) return;
+        if (_walker != null && _world != null)
+        {
+            _walker.Place(_world, at, floorY + 0.1f);
+            _walker.Face(face);
+            _walker.LookUp = 0;
+            _eyeY = _walker.Eye.Y;
+            AimWalker();
+            UpdateWhere();
+            Moved();
+            Dispatcher.UIThread.Post(() => Focus());   // the keyboard walks, not the plan that was double-clicked
+            return;
+        }
+        _before = (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic);
+        _world = WalkWorld.From(_project, _cache.Values);
+        _world.AngleOf = LeafAngle;
+        _gl.LeafAngle = LeafAngle;
+        var w = new Walker();
+        w.Place(_world, at, floorY + 0.1f);   // on that storey's floor, not on the bed someone stands on it
+        w.Face(face);
+        Begin(w);
+    }
+
+    /// <summary>The walker moved or turned: where it stands and which way it looks (project space).</summary>
+    public event Action<Vector3, Vector2>? WalkMoved;
+    private void Moved() { if (_walker != null) WalkMoved?.Invoke(_walker.Feet, _walker.Forward); }
+
+    private void Begin(Walker w)
+    {
         _walker = w;
         _eyeY = w.Eye.Y;
         _keys.Clear();
@@ -825,6 +861,7 @@ public sealed class ViewportControl : Panel
         Dispatcher.UIThread.Post(() => Focus());   // a toolbar button may have kept the keyboard
         WalkingChanged?.Invoke();
         StatusChanged?.Invoke();
+        Moved();
     }
 
     public void StopWalk()
@@ -857,10 +894,11 @@ public sealed class ViewportControl : Panel
         _eyeY = _walker.Eye.Y;
         AimWalker();
         UpdateWhere();
+        Moved();
     }
 
     /// <summary>Turns on the spot (for scripted screenshots).</summary>
-    public void LookFor(float dHeading, float dUp) { _walker?.Look(dHeading, dUp); AimWalker(); }
+    public void LookFor(float dHeading, float dUp) { _walker?.Look(dHeading, dUp); AimWalker(); Moved(); }
 
     private void WalkTick()
     {
@@ -892,6 +930,7 @@ public sealed class ViewportControl : Panel
         _eyeY = MathF.Abs(target - _eyeY) < 0.005f ? target : _eyeY + (target - _eyeY) * MathF.Min(1, dt * 12);
         if (_walker.Feet != before || turn != 0 || MathF.Abs(_eyeY - target) > 0.001f) AimWalker();
         if (_walker.Feet != before) UpdateWhere();
+        if (_walker.Feet != before || turn != 0) Moved();
     }
 
     private void UpdateWhere()

@@ -350,3 +350,11 @@ Moving walls now also moves a doorway in a wall that meets the moved one when th
 distance from the corner instead of being cut by the wall (a flat's hall door beside the staircase).
 The plan draws stairs: a flight with a line a step and an arrow the way it climbs, a core outlined.
 Not yet: turning a flight round, adding or removing staircases.
+
+## T34 — Walking from the floor plan
+Double-click a spot in a room of the floor plan (or "Walk from here" on a picked room) and the walk (T28) starts
+there: on that storey's floor (the walker is placed looking no higher than 10 cm over it, so a spot on a bed puts you
+on the floor and the first step pushes you clear), looking towards the room's middle, or along its longer side from
+the middle. Walking already, a double-click goes there. While walking, the plan follows: a dot and a view cone mark
+the walker in the selected building, and the plan's storey (and the storey list) changes as you climb the stairs.
+The 3D view gets the keyboard back after a double-click in the plan.

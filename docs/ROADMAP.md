@@ -83,8 +83,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
       opening direction, angle and rooms; a `doors` list in the interior plan (T32). 149 tests.
 - [x] Moving the staircase (16 December 2026): a house's flight anywhere in its room, a block's staircase along
       its front wall with its walls, on every storey, dragged in the plan or `tecton plan … stairs` (T33). 152 tests.
-- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); walking from the floor plan (click a room, stand there);
-      a door part in Noor Interchange (Noor's call); turning a flight round.
+- [x] Walking from the floor plan (16 December 2026): double-click a room (or "Walk from here"), the plan marks the
+      walker and follows its storey up the stairs (T34). 153 tests.
+- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); a door part in Noor Interchange (Noor's call); turning a
+      flight round.
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

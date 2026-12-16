@@ -53,7 +53,7 @@ dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
 | Ctrl+D / Ctrl+Shift+D | duplicate / duplicate as variants (new seeds) |
 | Ctrl+C, X, V · Ctrl+Z, Y | clipboard · undo, redo |
 | **C** · Page Up/Down | cutaway: look inside buildings with interiors · change storey (the Floor plan tab follows) |
-| **G** | walk in through the selected building's front door at eye level: W A S D (↑ ↓ too), ← → turn, drag to look, **E** opens and shuts the door ahead (or just walk into a shut one), Shift runs, Esc comes back |
+| **G** · double-click in the floor plan | walk in through the selected building's front door, or from that spot, at eye level (the plan shows where you are): W A S D (↑ ↓ too), ← → turn, drag to look, **E** opens and shuts the door ahead (or just walk into a shut one), Shift runs, Esc comes back |
 | Floor plan tab | click a room to rename it or change its kind; drag furniture, **R** turns it, **Delete** removes it; **Add furniture…** picks from the catalogue ([docs/CATALOGUE.md](docs/CATALOGUE.md)), wardrobes and the like snap to walls (Alt: they don't); drag a wall between two rooms to move it, or the stairs; a picked room can be split, merged with a neighbour or get a doorway; a picked doorway goes with **Delete**, or gets a door (or loses it) and swings the other way |
 
 Add › Reference image… lays a site plan or map screenshot on the ground to trace over. **Ctrl+I** imports a real

@@ -154,7 +154,25 @@ public partial class MainWindow : Window
         View.WalkingChanged += () =>
         {
             ViewWalk.IsChecked = View.Walking;
+            if (!View.Walking) FloorPlan.ShowWalker(null);
             UpdateStatus();
+        };
+        // walking from the floor plan (T34), and the plan following the walk: the walker on it, its storey
+        FloorPlan.WalkFrom = (at, storey, face) =>
+        {
+            if (_doc.Selected is not BuildingNode b || !View.Meshes.TryGetValue(b.Id, out var m) || m.Plan is not { } plan) return;
+            if (View.Tool != Tool.Select) View.SetTool(Tool.Select);
+            View.WalkFrom(at, plan.FloorOf(storey), face);
+            ViewWalk.IsChecked = View.Walking;
+        };
+        View.WalkMoved += (feet, forward) =>
+        {
+            if (_doc.Selected is not BuildingNode b || !View.Meshes.TryGetValue(b.Id, out var m) || m.Plan is not { } plan
+                || !Plan.Contains(b.Footprint.Outer.Select(_doc.Project.ToProjectSpace(b)).ToList(), new Vector2(feet.X, feet.Z)))
+            { FloorPlan.ShowWalker(null); return; }
+            var storey = Enumerable.Range(0, plan.Levels).LastOrDefault(s => plan.FloorOf(s) <= feet.Y + 0.3f, 0);
+            if (storey != _storey) { _storey = storey; RefreshStoreys(); }
+            FloorPlan.ShowWalker((new Vector2(feet.X, feet.Z), forward, storey));
         };
         StoreyBox.SelectionChanged += (_, _) =>
         {

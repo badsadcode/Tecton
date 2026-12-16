@@ -34,6 +34,12 @@ public sealed class FloorPlanView : Control
     public event Action<PlanWall, float>? WallMoved;
     /// <summary>Delete on a picked doorway.</summary>
     public event Action<PlanDoor>? DoorRemoved;
+    /// <summary>Double-click: walk from there (T34), on the storey shown.</summary>
+    public event Action<Vector2, int>? WalkHere;
+    private (Vector2 At, Vector2 Forward, int Storey)? _walker;
+    /// <summary>Someone walking in this building: where, looking which way, on which storey (null: nobody).</summary>
+    public (Vector2 At, Vector2 Forward, int Storey)? Walker { get => _walker; set { _walker = value; InvalidateVisual(); } }
+
     /// <summary>A staircase was dragged (T33): it, and the move in project space.</summary>
     public event Action<PlanStair, Vector2>? StairMoved;
     private int? _stairIndex;
@@ -216,6 +222,23 @@ public sealed class FloorPlanView : Control
             if (ft.Width <= w * 1.15) dc.DrawText(ft, new Point(c.X - ft.Width / 2, c.Y - ft.Height / 2));
         }
 
+        // the walker (T34): a dot and what it sees
+        if (_walker is { } wk && wk.Storey == _storey)
+        {
+            var f = wk.Forward;
+            Vector2 Turn(float deg) { var a = deg * MathF.PI / 180; return new Vector2(f.X * MathF.Cos(a) - f.Y * MathF.Sin(a), f.X * MathF.Sin(a) + f.Y * MathF.Cos(a)); }
+            var cone = new StreamGeometry();
+            using (var c = cone.Open())
+            {
+                c.BeginFigure(S(wk.At), true);
+                c.LineTo(S(wk.At + Turn(-30) * 1.8f));
+                c.LineTo(S(wk.At + Turn(30) * 1.8f));
+                c.EndFigure(true);
+            }
+            dc.DrawGeometry(B("#40e69875"), null, cone);
+            dc.DrawEllipse(B("#e69875"), new Pen(B("#2d353b"), 1.5), S(wk.At), Math.Max(4, 0.25 * scale), Math.Max(4, 0.25 * scale));
+        }
+
         // caption, scale bar
         var flats = rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
         var caption = $"Storey {_storey} of {_plan.Levels}{(_storey == 0 ? " (ground floor)" : "")} · {rooms.Count} rooms{(flats > 0 ? $", {flats} flats" : "")}";
@@ -247,6 +270,14 @@ public sealed class FloorPlanView : Control
         Focus();
         if (_plan == null || _fromScreen == null) return;
         var at = _fromScreen(e.GetPosition(this));
+        if (e.ClickCount == 2 && _plan.Rooms.Any(r => r.Storey == _storey && r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, at))))
+        {
+            // a double-click in a room: walk from there
+            _dragFrom = null; _stairDrag = false; _wallDrag = null;
+            e.Pointer.Capture(null);
+            WalkHere?.Invoke(at, _storey);
+            return;
+        }
         // furniture first (it sits in rooms), smallest first (a lamp on a table)
         var item = _plan.Furniture.Where(f => f.Storey == _storey && Tecton.Geometry.Plan.Contains(f.Quad, at))
             .OrderBy(f => Tecton.Geometry.Plan.Area(f.Quad)).FirstOrDefault();
@@ -409,6 +440,24 @@ public sealed class FloorPlanPanel : DockPanel
         return [c + side * w + front * d, c - side * w + front * d, c - side * w - front * d, c + side * w - front * d];
     }
 
+    /// <summary>Set by the window: walk from a spot (project space) on a storey, looking a way (T34).</summary>
+    public Action<Vector2, int, Vector2>? WalkFrom { get; set; }
+
+    /// <summary>Someone walking in the shown building (or nobody): the plan marks them.</summary>
+    public void ShowWalker((Vector2 At, Vector2 Forward, int Storey)? walker) => _view.Walker = walker;
+
+    /// <summary>Which way to look, starting at a spot in a room: towards its middle, or along its longer side when
+    /// standing in the middle already.</summary>
+    private Vector2 FaceFrom(Vector2 at, int storey)
+    {
+        var room = _plan?.Rooms.FirstOrDefault(r => r.Storey == storey && r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, at)));
+        if (room == null || _plan == null) return new Vector2(0, -1);
+        var to = room.Centre - at;
+        if (to.Length() > 0.6f) return Vector2.Normalize(to);
+        var q = room.FrameRects.OrderByDescending(r => (r.Max.X - r.Min.X) * (r.Max.Y - r.Min.Y)).FirstOrDefault();
+        return q.Max.X - q.Min.X >= q.Max.Y - q.Min.Y ? _plan.FrameU : _plan.FrameIn;
+    }
+
     /// <summary>Set by the window: edits the building's drawn plan (T29) as one undo step; returns why not, or null.</summary>
     public Func<Tecton.Model.BuildingNode, Func<BadBuilding.Interior.AuthoredPlan, Interiors.PlanContext, string?>, string, string?>? EditPlan { get; set; }
     private string? _refused;
@@ -450,6 +499,7 @@ public sealed class FloorPlanPanel : DockPanel
             Edit?.Invoke(_building, s => { var p = Piece(s, id); if (remove) p.Removed = true; else p.Turns = (p.Turns + 1) % 4; }, remove ? "remove furniture" : "turn furniture");
         };
         _view.Landing = Landing;
+        _view.WalkHere += (at, storey) => WalkFrom?.Invoke(at, storey, FaceFrom(at, storey));
         _view.StairMoved += (s, d) =>
         {
             if (_plan == null) return;
@@ -621,9 +671,11 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(Note(room.GeneratedKind != null ? $"Planned as a {Pretty(room.GeneratedKind)}. Changing the kind furnishes it again." : "Changing the kind furnishes the room again for it."));
             if (settings.Rooms.Any(r => r.Id == room.Id))
                 _editor.Children.Add(Btn("Room as generated", () => Edit?.Invoke(b, s => s.Rooms.RemoveAll(r => r.Id == room.Id), "reset a room")));
+            if (WalkFrom != null)
+                _editor.Children.Add(Btn("🚶 Walk from here", () => WalkFrom(room.Centre, room.Storey, FaceFrom(room.Centre, room.Storey))));
             if (_plan != null && EditPlan != null) AddWallTools(room);
         }
-        else _editor.Children.Add(Note("Click a room to rename it or change its kind; click a piece of furniture to move, turn or remove it."));
+        else _editor.Children.Add(Note("Click a room to rename it or change its kind; click a piece of furniture to move, turn or remove it. Double-click to walk from there."));
 
         if (_refused != null)
             _editor.Children.Add(new TextBlock { Text = "Can't: " + _refused, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = PropertiesPanel.Res("RedBrush"), Margin = new Thickness(0, 4, 0, 0) });

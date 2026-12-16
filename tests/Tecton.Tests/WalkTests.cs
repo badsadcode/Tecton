@@ -132,4 +132,28 @@ public class WalkTests
         var look = Vector3.Normalize(c.Target - c.Eye);
         Assert.True(look.X < -0.9f && look.Y > 0.1f);   // heading 90 looks west, a little up
     }
+
+    [Fact]
+    public void FromASpotInThePlanYouStandOnThatStoreysFloor()
+    {
+        var (p, _) = House();
+        var m = Bridge.Buildings(p).Select(b => Scene.Build(p, b, "")).Single();
+        var world = WalkWorld.From(p, [m]);
+        var plan = m.Plan!;
+        foreach (var storey in new[] { 0, 1 })
+        {
+            var room = plan.Rooms.First(r => r.Storey == storey && r.Kind == "bedroom");
+            var w = new Walker();
+            w.Place(world, room.Centre, plan.FloorOf(storey) + 0.1f);
+            Assert.Equal(plan.FloorOf(storey), w.Feet.Y, 1);
+        }
+        // a spot on a bed: on the floor beside it, not on the bed (the first step pushes you off it)
+        var bed = plan.Furniture.First(f => f.Storey == 0 && f.Kind.StartsWith("bed"));
+        var at = bed.Quad.Aggregate(Vector2.Zero, (a, c) => a + c) / 4;
+        var w2 = new Walker();
+        w2.Place(world, at, plan.FloorOf(0) + 0.1f);
+        Assert.Equal(plan.FloorOf(0), w2.Feet.Y, 1);
+        w2.Step(world, Vector2.Zero, 1 / 60f, false);
+        Assert.False(Tecton.Geometry.Plan.Contains(bed.Quad, new Vector2(w2.Feet.X, w2.Feet.Z)), "standing inside the bed");
+    }
 }
