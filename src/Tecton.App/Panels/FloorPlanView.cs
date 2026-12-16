@@ -634,6 +634,8 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(Note(stairs.Kind == "dogleg"
                 ? "Drag it along the front wall: its walls move with it on every storey. It stays behind the street door."
                 : "Drag the flight anywhere in its room: it moves on every storey and keeps its back to the nearer wall."));
+            if (stairs.Kind == "straight")
+                _editor.Children.Add(Btn("⇅ Turn it round", () => Plan(pl => PlanEdits.TurnStairs(pl, stairs.Index), "turn the stairs round")));
         }
         else if (_view.PickedDoor is { } door)
         {

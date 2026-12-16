@@ -155,6 +155,18 @@ public static class PlanEdits
         return null;
     }
 
+    /// <summary>Turns a house's flight round (T35, BadBuilding's D50): it climbs the other way, from the same place.
+    /// A block's staircase can't be: its landing is at the street door.</summary>
+    public static string? TurnStairs(AuthoredPlan p, int index)
+    {
+        var all = p.Sections.SelectMany(sec => sec.Stairs).ToList();
+        if (index < 0 || index >= all.Count) return "no such staircase";
+        var stair = all[index];
+        if (stair.Kind != "straight") return "a block's staircase starts at the street door: it can't be turned round";
+        stair.Reverse = !stair.Reverse;
+        return null;
+    }
+
     /// <summary>Splits a room in two with a new wall across its biggest rectangle at <paramref name="at"/> (0..1 of
     /// the way along it), the wall running along u when <paramref name="alongU"/>; the new room (same kind) gets the
     /// far part and a doorway to the old one, and the old room's doorways go to whichever part they open into.

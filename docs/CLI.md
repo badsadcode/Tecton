@@ -56,7 +56,7 @@ dotnet run --project src/Tecton.Cli -- help
 | `plan <file> <node> merge <room> <room>` | the second room becomes part of the first |
 | `plan <file> <node> door add\|remove <room> <room>` | a doorway between two rooms on the wall they share (1.3 m, or 1.1 m where that's all there is), or none |
 | `plan <file> <node> door leaf <room> <room> on\|off` · `door swing <room> <room>` | a door in the doorway or an open doorway; the door swings into the other room |
-| `plan <file> <node> stairs [<n>] --move dx,dz` | move a staircase (the nth: `interior --json` lists them on each storey) by project metres: a house's flight anywhere in its room (it keeps its back to the nearer wall), a block's or tenement's staircase sideways along the front wall, its walls with it, on every storey |
+| `plan <file> <node> stairs [<n>] [--move dx,dz] [--turn-round]` | turn a house's flight round (it climbs the other way, from the same place), and/or move a staircase (the nth: `interior --json` lists them on each storey) by project metres: a house's flight anywhere in its room (it keeps its back to the nearer wall), a block's or tenement's staircase sideways along the front wall, its walls with it, on every storey |
 | `plan <file> <node> generated` | back to the generator's rooms (the drawn plan is dropped; names, kinds and furniture edits stay) |
 | `catalogue [--project <file>]` | the furniture catalogue by category: built-in, yours, and a project's own `catalogues/` folder |
 | `styles` | the building styles |

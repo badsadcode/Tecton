@@ -85,4 +85,27 @@ public class StairTests
             Assert.Equal(r.Area, now.Area, 1);
         }
     }
+
+    [Fact]
+    public void AFlightTurnedRoundClimbsTheOtherWay()
+    {
+        var (p, b) = Building("house", 10, 8, 2);
+        var before = Assert.Single(Scene.Build(p, b, "").Plan!.Stairs);
+        Assert.Null(Edit(p, b, (pl, _) => PlanEdits.TurnStairs(pl, 0)));
+        var m = Scene.Build(p, b, "");
+        var turned = Assert.Single(m.Plan!.Stairs);
+        Assert.True(Vector2.Dot(turned.Up, before.Up) < -0.99f);
+        Assert.Equal(Mid(before.Quad), Mid(turned.Quad));   // same place
+        // up it from its new foot
+        var world = WalkWorld.From(p, [m]);
+        var w = new Walker();
+        w.Place(world, Mid(turned.Quad) - turned.Up * 2.6f, m.Plan.FloorOf(0) + 0.5f);
+        var ground = w.Feet.Y;
+        w.Face(turned.Up);
+        for (var t = 0; t < 480; t++) w.Step(world, new Vector2(0, 1), 1 / 60f, false);
+        Assert.True(w.Feet.Y > ground + 2.5f, $"climbed only to {w.Feet.Y} from {ground}");
+        // a block's staircase can't be turned
+        var (p2, b2) = Building("prl_block", 40, 12, 5);
+        Assert.Contains("street door", Edit(p2, b2, (pl, _) => PlanEdits.TurnStairs(pl, 0)));
+    }
 }

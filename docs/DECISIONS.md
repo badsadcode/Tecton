@@ -358,3 +358,11 @@ on the floor and the first step pushes you clear), looking towards the room's mi
 the middle. Walking already, a double-click goes there. While walking, the plan follows: a dot and a view cone mark
 the walker in the selected building, and the plan's storey (and the storey list) changes as you climb the stairs.
 The 3D view gets the keyboard back after a double-click in the plan.
+
+## T35 — Turning a flight round
+A house's flight can be turned round: it climbs the other way from the same place ("Turn it round" on the picked
+stairs, `tecton plan … stairs --turn-round`). BadBuilding builds flights only up its frame's v axis, so this needed a
+BadBuilding change: `AuthoredStair.Reverse` (its D50: steps, the walk-up ramp, the rail upstairs and the furniture
+keep-out all follow it), on BadBuilding's branch `claude/reversed-flights` until merged. The plan's arrow follows the
+flight. A block's staircase can't be turned (its landing is at the street door); a quarter turn (a flight along the
+other axis) isn't there yet.
