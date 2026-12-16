@@ -109,7 +109,7 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 
 ## Milestone 4 — the generator games run (direction set 16 December 2026, CONCEPT §15a)
 Games will use Tecton as Baltic Drive uses BadBuilding now: the library that generates their buildings, 17 million of
-them for Poland. Not started; the order is open until the questions in CONCEPT §15a are answered.
+them for Poland. Started 16 December 2026 (T42).
 - [x] Baltic Drive's .NET: 8 today, moving to 10, so the generator targets .NET 10 (Tom, 16 December 2026).
 - [x] How Baltic Drive uses BadBuilding today: read from its code, written up in docs/BALTIC_DRIVE.md (16 December 2026).
 - [x] BadBuilding moved into Tecton with its history (`BadBuilding/`, T42, 16 December 2026): one build, one test run
@@ -120,7 +120,6 @@ them for Poland. Not started; the order is open until the questions in CONCEPT �
 - [ ] Same inputs, same building, everywhere: determinism tests across machines.
 - [ ] Speed and memory at country scale: a benchmark of a whole city, interiors generated on demand.
 - [ ] Styles and buildings authored in the studio used by the game's generation.
-- [ ] A path for Baltic Drive from BadBuilding to Tecton without rebuilding its world.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order
@@ -130,4 +129,4 @@ and per-engine profiles (§14), reference images and photos (§10).
 
 ## Not Tecton's job
 Terrain, landscape, gameplay, traffic, NPCs (concept §16). Changes inside Baltic Drive happen in Baltic Drive's
-own sessions; Tecton only promises files it can read.
+own sessions; Tecton promises the generator it calls (docs/BALTIC_DRIVE.md).
