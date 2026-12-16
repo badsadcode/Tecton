@@ -370,7 +370,7 @@ other axis) isn't there yet.
 ## T36 — A quarter turn for a house's flight
 "Quarter turn" on the picked stairs (`tecton plan … stairs --quarter-turn`) turns a house's flight a quarter about its
 middle: up the plan's v, along u, down v, along −u, and round again. BadBuilding builds flights along u with its D51
-(`AuthoredStair.AlongU`), on its branch `claude/quarter-turn-flights` until merged. The turned flight slides along its
+(`AuthoredStair.AlongU`), in BadBuilding's `main` since badsadcode/BadBuilding#3. The turned flight slides along its
 climb to stay inside its room and goes against the nearer wall across it (any distance: a quarter turn rarely lands
 against a wall). A flight is about four metres long and a house's hall about two and a half wide, so a quarter turn
 usually wants the hall merged with the rooms beside it first; refused, it says so. Moving a flight (T33) now snaps on

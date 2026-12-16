@@ -34,9 +34,6 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
-Quarter-turned stairs need BadBuilding's D51: until it is merged into BadBuilding's `main`, check out its branch
-`claude/quarter-turn-flights`.
-
 ## Try it
 
 The desktop app:
