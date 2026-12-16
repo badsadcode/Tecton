@@ -34,9 +34,6 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
-Turning stairs round needs BadBuilding's D50: until it is merged into BadBuilding's `main`, check out its branch
-`claude/reversed-flights`.
-
 ## Try it
 
 The desktop app:
