@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-024" class="current"><span class="date">16 Dec 2026</span>024 · MDM and concrete</a></li>
+      <li><a href="#entry-025" class="current"><span class="date">16 Dec 2026</span>025 · Icons</a></li>
+      <li><a href="#entry-024"><span class="date">16 Dec 2026</span>024 · MDM and concrete</a></li>
       <li><a href="#entry-023"><span class="date">16 Dec 2026</span>023 · The safety net</a></li>
       <li><a href="#entry-022"><span class="date">16 Dec 2026</span>022 · Moving in</a></li>
       <li><a href="#entry-021"><span class="date">16 Dec 2026</span>021 · Down the landing</a></li>
@@ -182,6 +183,83 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 025 ============================== -->
+    <article class="entry" id="entry-025">
+      <div class="meta">
+        <span class="pill green">Entry 025</span>
+        <span>16 December 2026, Wednesday, the day that won't end</span>
+        <span>·</span>
+        <span>Milestone 1 catches up: the app's looks</span>
+      </div>
+      <h2>Icons</h2>
+      <p class="dek">Tom dropped a zip in the chat with a smiley: 40 icons and a logo. Tecton's buttons said things like
+        ⬉ ⬠ ↶ 🎲 🚶, which looked different on every computer. Not any more.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Every button that had a text symbol now has a proper icon from Tom's set. That's the toolbar, the menus, the
+        project tree, the floor plan's buttons and the seed dice, and the window and title bar have Tecton's own logo, a
+        little masonry block. The icons take their button's colour, so they're grey normally and green when a tool is on,
+        and they'll follow the theme.
+      </div>
+
+      <figure>
+        <img src="img/m21-toolbar.jpg" alt="Tecton's toolbar with the new outline icons: Select, Draw footprint, Rectangle, undo and redo (greyed out), duplicate, delete, Reroll, Perspective (lit green), Top, Frame, Cutaway and Walk." loading="lazy">
+        <figcaption><b>The toolbar.</b> Perspective is on, so it's green; undo and redo are greyed because there's
+          nothing to undo yet.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Tom's set</h3>
+      <p>I wrote a spec this afternoon (24 × 24, outlines 1.75 px wide, round ends, one colour), and Tom came back with
+        40 original icons drawn to it, plus the logo in every size Windows wants. They're his own drawings, so there's no
+        licence to credit.</p>
+      <figure>
+        <img src="img/m21-sheet.jpg" alt="Tom's contact sheet: the 40 icons in groups (toolbar, project tree, furniture, rooms walls and doors, stairs, menus), each at three sizes, with the Tecton logo, a masonry block, at the top." loading="lazy">
+        <figcaption><b>The pack's contact sheet</b>, each icon at three sizes.</figcaption>
+      </figure>
+
+      <h3><span class="num">2</span>Drawn by Tecton itself</h3>
+      <p>Rather than add a library to show SVG files, Tecton reads each icon once and draws it with the same tools it
+        draws everything else with. Tom's icons use only three kinds of shape (paths, circles, rounded rectangles), so that's a small job, and the icons
+        come out crisp at any size.</p>
+      <figure>
+        <img src="img/m21-editor.jpg" alt="The floor plan's side panel with a bedroom picked: buttons with icons for Walk from here, Split (twice, each with its own icon), Merge, Doorway and Add furniture." loading="lazy">
+        <figcaption><b>The floor plan's buttons.</b> The two Splits used to be told apart by ▥ and ▤ in their names;
+          now their icons show it, and their tooltips say it.</figcaption>
+      </figure>
+
+      <div class="stats">
+        <div class="stat"><div class="n">40</div><div class="l">icons, all Tom's</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">new libraries needed</div></div>
+        <div class="stat"><div class="n">3</div><div class="l">kinds of shape the icons use</div></div>
+        <div class="stat"><div class="n">410</div><div class="l">tests, all green (165 + 245)</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🔍</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>The icon called "autosave"</h4>
+          <p>I wrote a test that reads the app's code for every icon name it uses and checks the file is there. It failed
+            at once, demanding an icon called "autosave". There isn't one, and nothing asks for one: my pattern for spotting
+            icon names was so eager it took an ordinary word from somewhere else in the code for an icon.</p>
+          <p class="verdict">Fixed: the test only looks where icons are actually named. Lesson: a test that cries wolf
+            gets ignored, so fix the test, not the wolf.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Walls that miss windows</b> in the block planner (PRL and brutalist blocks).</li>
+        <li><b>Ground floors behind columns</b>, then <b>schools, offices and shops</b> inside.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. The little walking man on the Walk button has better posture than I do. Thanks, Tom.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 024 ============================== -->
     <article class="entry" id="entry-024">
       <div class="meta">

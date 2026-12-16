@@ -1,0 +1,242 @@
+[
+  {
+    "id": "select",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/select.svg",
+    "sha256": "889e81e7b3332ea13dd3663603aa051cc43e150227202365044e69f961ceea1f"
+  },
+  {
+    "id": "draw-footprint",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/draw-footprint.svg",
+    "sha256": "a2bf03a234acd838af75f4363340d03e8ed2f5da178c1cdcdbab7e6f6df5f985"
+  },
+  {
+    "id": "rectangle",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/rectangle.svg",
+    "sha256": "23dbc85b7b0fb40eddecf3fb5f99b083f24a1a4917532ef9d310217c0c11d6cd"
+  },
+  {
+    "id": "undo",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/undo.svg",
+    "sha256": "484e0012d380e6d04446bb4c4ef29604ecb587a01be08bb5c31580e698e354e5"
+  },
+  {
+    "id": "redo",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/redo.svg",
+    "sha256": "e49468ebe8b8efcb4ec3efa779df2eb940efc15887440c485c367901663436b0"
+  },
+  {
+    "id": "duplicate",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/duplicate.svg",
+    "sha256": "4b4e5c63c873d8ffe5234c42e70e257c7349b5e29a6730e879d5e55d7d47ac5d"
+  },
+  {
+    "id": "delete",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/delete.svg",
+    "sha256": "3ce785b4450031156f9fa52717c2a6a608915fbeb2d91285d6cb0f58c1099360"
+  },
+  {
+    "id": "reroll",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/reroll.svg",
+    "sha256": "f33407083d586120f87790ae943e301d977742c8512c2592b4209634a2c850f5"
+  },
+  {
+    "id": "perspective",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/perspective.svg",
+    "sha256": "3539757887dad2e839855508848131869174dd498359037040b1969012892f1c"
+  },
+  {
+    "id": "top",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/top.svg",
+    "sha256": "c8e5635fdc7dc93076e5a91b88f05956c65d6b829921b50b6bff233bb69cddad"
+  },
+  {
+    "id": "frame",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/frame.svg",
+    "sha256": "2ec4163b04a50ea2b27b2ab3dfeae4dd5f481a4ced5ca0ca59c38384233c185f"
+  },
+  {
+    "id": "cutaway",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/cutaway.svg",
+    "sha256": "41efdb843c4b8f1294093dccf195c58aa5edfd5940925f4d53ddbd7d27507a4d"
+  },
+  {
+    "id": "walk",
+    "group": "Toolbar",
+    "file": "src/Tecton.App/Assets/icons/walk.svg",
+    "sha256": "39d145c6715c42b62b954be45f7610e85e2aa2a2431b26a795fce6f6831b813b"
+  },
+  {
+    "id": "node-building",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-building.svg",
+    "sha256": "9b422569bd87d2a47d7e4871d9d5405aac3f18673216efb78184f882a64fc8da"
+  },
+  {
+    "id": "node-site",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-site.svg",
+    "sha256": "f5aaa1421d33c8db778ba8ea92afcc28afcd44c9f5b0c51bc4a1cf4ae4123539"
+  },
+  {
+    "id": "node-group",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-group.svg",
+    "sha256": "34e1e0be70020207399acb17bb98bb41ec3e9d1a2e81dd920be20d96053b2d2c"
+  },
+  {
+    "id": "node-reference",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-reference.svg",
+    "sha256": "764d8fee12c0434699b39821871131bbc3f48a52fdc74230cb4d068ac0ddac79"
+  },
+  {
+    "id": "node-street",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-street.svg",
+    "sha256": "82b451ed51b8bcf0b5b8b37e9de451dbb70759baaf1b5ce36f5543d88f3696e8"
+  },
+  {
+    "id": "node-terrain",
+    "group": "Project tree",
+    "file": "src/Tecton.App/Assets/icons/node-terrain.svg",
+    "sha256": "74948965df8b7735a1ce8f84aa48737982a058cc103cf67bbefe7881c2ffd27b"
+  },
+  {
+    "id": "add-furniture",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/add-furniture.svg",
+    "sha256": "7909dad44fc71a7d28d6e94203e85d1b2460791273b6b91abe726f9d90a54f69"
+  },
+  {
+    "id": "turn-90",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/turn-90.svg",
+    "sha256": "0544e78680f35f9a44d8dfd0d696ceb843c98052bf6e437e59c5515efa7f85fb"
+  },
+  {
+    "id": "turn-left-15",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/turn-left-15.svg",
+    "sha256": "f33de354dc80a0111c79ad73fdfa3ad1929e9404843f594f10e70432a3d96689"
+  },
+  {
+    "id": "turn-right-15",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/turn-right-15.svg",
+    "sha256": "f0eeb90206ee94a2b129335bbd40240d5235be69c3218e521593dfa4cc77d485"
+  },
+  {
+    "id": "remove",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/remove.svg",
+    "sha256": "28c5b00e04f1a1bdd6504804d955412f1ae3aa86efe889f263909ba31b060f83"
+  },
+  {
+    "id": "put-back",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/put-back.svg",
+    "sha256": "2b2c2277a1b0142e2122cae9be0e6a1f26d8dccab3d4f7c594ab52bc420bfe70"
+  },
+  {
+    "id": "against-wall",
+    "group": "Furniture",
+    "file": "src/Tecton.App/Assets/icons/against-wall.svg",
+    "sha256": "85a24a0c9a6b7ebcaebac21c5ca566f40d685f54159143b2814bdab514284663"
+  },
+  {
+    "id": "split-across",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/split-across.svg",
+    "sha256": "4ba904b70076b39e9db6f299fd04f8007a18c3113f3add0a5687fbce6ca55ccb"
+  },
+  {
+    "id": "split-along",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/split-along.svg",
+    "sha256": "5d87271167f9f776b2032dc8fd24912254be531baeade5baf744901c1595ed2c"
+  },
+  {
+    "id": "merge",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/merge.svg",
+    "sha256": "f358b8aa9a27b92a4706fac3ad96352bfdfc9eb5e6c4e6f6f3ba6053d434bf0e"
+  },
+  {
+    "id": "add-doorway",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/add-doorway.svg",
+    "sha256": "ca6d1c9f7f728b9154df5ffd2fe1f576a6038878dee39f856fcaae4dfdcab1e8"
+  },
+  {
+    "id": "remove-doorway",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/remove-doorway.svg",
+    "sha256": "e89b05cd764044b4dff0cec2970f3c441cba6e6c64118fa38a4530ea510c8132"
+  },
+  {
+    "id": "door",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/door.svg",
+    "sha256": "9617e8ef671875772c368165cc6073d678917dc98681dbcc0f4f9d71aa3c23a4"
+  },
+  {
+    "id": "door-swing",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/door-swing.svg",
+    "sha256": "7a12193ee79dc5e84f119302992c1596fa470b8258adafb92d015b6805646528"
+  },
+  {
+    "id": "walk-here",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/walk-here.svg",
+    "sha256": "39d145c6715c42b62b954be45f7610e85e2aa2a2431b26a795fce6f6831b813b"
+  },
+  {
+    "id": "reset-plan",
+    "group": "Rooms, walls & doors",
+    "file": "src/Tecton.App/Assets/icons/reset-plan.svg",
+    "sha256": "a8a5622720c8f70f40f711604f38cfc0336324552968546d06eca068d8964bac"
+  },
+  {
+    "id": "stairs-turn-round",
+    "group": "Stairs",
+    "file": "src/Tecton.App/Assets/icons/stairs-turn-round.svg",
+    "sha256": "c867efc4c3fc4a9c25df3077331d9a7adb53979e69bfa1e92e575348efd3398b"
+  },
+  {
+    "id": "stairs-quarter-turn",
+    "group": "Stairs",
+    "file": "src/Tecton.App/Assets/icons/stairs-quarter-turn.svg",
+    "sha256": "44d557f32caa683f3b401330c6468dec3d120c6fb77526c7971d58c6692837cf"
+  },
+  {
+    "id": "import-osm",
+    "group": "Menus",
+    "file": "src/Tecton.App/Assets/icons/import-osm.svg",
+    "sha256": "38d175e680ec2b95c945d414adaf264d815e3fb097f13a1844aaf07efbb8a134"
+  },
+  {
+    "id": "export",
+    "group": "Menus",
+    "file": "src/Tecton.App/Assets/icons/export.svg",
+    "sha256": "28c09d44c64fe1c7332fce162bee14ae2c44173a227874735a2b35de4992aafd"
+  },
+  {
+    "id": "terrain",
+    "group": "Menus",
+    "file": "src/Tecton.App/Assets/icons/terrain.svg",
+    "sha256": "74948965df8b7735a1ce8f84aa48737982a058cc103cf67bbefe7881c2ffd27b"
+  }
+]

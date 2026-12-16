@@ -603,7 +603,7 @@ public sealed class FloorPlanPanel : DockPanel
         var b = _building;
         TextBlock Head(string t) => new() { Text = t, FontWeight = FontWeight.SemiBold, Foreground = PropertiesPanel.Res("GreenBrush"), Margin = new Thickness(0, 4, 0, 0) };
         TextBlock Note(string t) => new() { Text = t, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = PropertiesPanel.Res("GreyBrush") };
-        Button Btn(string t, Action a) { var x = new Button { Content = t, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
+        Button Btn(string t, Action a, string? icon = null) { var x = new Button { Content = icon == null ? t : Controls.Icon.With(icon, t, 16), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
 
         if (_view.PickedItem is { } added && Added(added.Id) is { } piece)
         {
@@ -611,27 +611,27 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(Head(cat?.Name ?? piece.Item));
             _editor.Children.Add(Note($"Added from the catalogue ({piece.Item}{(cat?.NamePl != null ? $", {cat.NamePl}" : "")}). Drag it in the plan{(cat is { AgainstWall: true } ? " (near a wall it snaps to it; hold Alt not to)" : "")}; R turns it, Delete removes it."));
             var turns = new Avalonia.Controls.Primitives.UniformGrid { Columns = 3 };
-            turns.Children.Add(Btn("↺ 15°", () => TurnAdded(b, added.Id, 15)));
-            turns.Children.Add(Btn("⟲ 90°", () => TurnAdded(b, added.Id, 90)));
-            turns.Children.Add(Btn("↻ 15°", () => TurnAdded(b, added.Id, -15)));
+            turns.Children.Add(Btn("15°", () => TurnAdded(b, added.Id, 15), "turn-left-15"));
+            turns.Children.Add(Btn("90°", () => TurnAdded(b, added.Id, 90), "turn-90"));
+            turns.Children.Add(Btn("15°", () => TurnAdded(b, added.Id, -15), "turn-right-15"));
             _editor.Children.Add(turns);
             if (cat is { AgainstWall: true })
-                _editor.Children.Add(Btn("⇥ Against the wall", () => Edit?.Invoke(b, s =>
+                _editor.Children.Add(Btn("Against the wall", () => Edit?.Invoke(b, s =>
                 {
                     if (Added(s, added.Id) is { } a && _project != null && _plan != null) Interiors.SnapToWall(_project, b, _plan, a, cat, null);
-                }, "put furniture against the wall")));
-            _editor.Children.Add(Btn("✕ Remove", () => RemoveAdded(b, added.Id)));
+                }, "put furniture against the wall"), "against-wall"));
+            _editor.Children.Add(Btn("Remove", () => RemoveAdded(b, added.Id), "remove"));
         }
         else if (_view.PickedItem is { } item)
         {
             _editor.Children.Add(Head(item.Kind.Replace('_', ' ')));
             _editor.Children.Add(Note("Drag it in the plan. R turns it, Delete removes it."));
             var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
-            row.Children.Add(Btn("⟲ Turn", () => Edit?.Invoke(b, s => Piece(s, item.Id).Turns = (Piece(s, item.Id).Turns + 1) % 4, "turn furniture")));
-            row.Children.Add(Btn("✕ Remove", () => Edit?.Invoke(b, s => Piece(s, item.Id).Removed = true, "remove furniture")));
+            row.Children.Add(Btn("Turn", () => Edit?.Invoke(b, s => Piece(s, item.Id).Turns = (Piece(s, item.Id).Turns + 1) % 4, "turn furniture"), "turn-90"));
+            row.Children.Add(Btn("Remove", () => Edit?.Invoke(b, s => Piece(s, item.Id).Removed = true, "remove furniture"), "remove"));
             _editor.Children.Add(row);
             if (settings.Furniture.Any(f => f.Id == item.Id))
-                _editor.Children.Add(Btn("Put it back as generated", () => Edit?.Invoke(b, s => s.Furniture.RemoveAll(f => f.Id == item.Id), "reset furniture")));
+                _editor.Children.Add(Btn("Put it back as generated", () => Edit?.Invoke(b, s => s.Furniture.RemoveAll(f => f.Id == item.Id), "reset furniture"), "put-back"));
         }
         else if (_view.PickedStair is { } stairs)
         {
@@ -642,8 +642,8 @@ public sealed class FloorPlanPanel : DockPanel
             if (stairs.Kind == "straight")
             {
                 var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
-                row.Children.Add(Btn("⇅ Turn round", () => Plan(pl => PlanEdits.TurnStairs(pl, stairs.Index), "turn the stairs round")));
-                row.Children.Add(Btn("↻ Quarter turn", () => Plan(pl => PlanEdits.QuarterTurn(pl, stairs.Index), "turn the stairs a quarter")));
+                row.Children.Add(Btn("Turn round", () => Plan(pl => PlanEdits.TurnStairs(pl, stairs.Index), "turn the stairs round"), "stairs-turn-round"));
+                row.Children.Add(Btn("Quarter turn", () => Plan(pl => PlanEdits.QuarterTurn(pl, stairs.Index), "turn the stairs a quarter"), "stairs-quarter-turn"));
                 _editor.Children.Add(row);
             }
         }
@@ -652,16 +652,16 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(Head("Doorway"));
             string NameOf(string id) => _plan?.Rooms.FirstOrDefault(r => r.Id == id) is { } r ? r.Name ?? Pretty(r.Kind) : id;
             _editor.Children.Add(Note($"Between the {NameOf(door.From)} and the {NameOf(door.To)}, {door.Width:0.0} m wide. Delete removes it."));
-            _editor.Children.Add(Btn("✕ Remove doorway", () => Plan(pl => PlanEdits.RemoveDoor(pl, door.From, door.To, null), "remove a doorway")));
+            _editor.Children.Add(Btn("Remove doorway", () => Plan(pl => PlanEdits.RemoveDoor(pl, door.From, door.To, null), "remove a doorway"), "remove-doorway"));
             // the leaf (T30): one swings in this doorway if a swing starts at its ends
             var along = new Vector2(-door.Normal.Y, door.Normal.X) * door.Width / 2;
             var hasLeaf = _plan?.Swings.Any(s => s.Storey == door.Storey && !s.Front && MathF.Min(Vector2.Distance(s.Hinge, door.Position + along), Vector2.Distance(s.Hinge, door.Position - along)) < 0.3f) == true;
             var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 1 };
             row.Children.Add(Btn(hasLeaf ? "Open doorway (no door)" : "Put a door in it", () => Plan(null!, hasLeaf ? "take the door out" : "put a door in",
-                (pl, ctx) => PlanEdits.SetLeaf(pl, door.From, door.To, ctx.ToFrame(door.Position), !hasLeaf))));
+                (pl, ctx) => PlanEdits.SetLeaf(pl, door.From, door.To, ctx.ToFrame(door.Position), !hasLeaf)), "door"));
             if (hasLeaf)
-                row.Children.Add(Btn("⇄ Swing into the other room", () => Plan(null!, "swing a door the other way",
-                    (pl, ctx) => PlanEdits.SwapSwing(pl, door.From, door.To, ctx.ToFrame(door.Position)))));
+                row.Children.Add(Btn("Swing into the other room", () => Plan(null!, "swing a door the other way",
+                    (pl, ctx) => PlanEdits.SwapSwing(pl, door.From, door.To, ctx.ToFrame(door.Position))), "door-swing"));
             _editor.Children.Add(row);
         }
         else if (_view.PickedRoom is { } room && room.Kind != "stair")
@@ -682,9 +682,9 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(kind);
             _editor.Children.Add(Note(room.GeneratedKind != null ? $"Planned as a {Pretty(room.GeneratedKind)}. Changing the kind furnishes it again." : "Changing the kind furnishes the room again for it."));
             if (settings.Rooms.Any(r => r.Id == room.Id))
-                _editor.Children.Add(Btn("Room as generated", () => Edit?.Invoke(b, s => s.Rooms.RemoveAll(r => r.Id == room.Id), "reset a room")));
+                _editor.Children.Add(Btn("Room as generated", () => Edit?.Invoke(b, s => s.Rooms.RemoveAll(r => r.Id == room.Id), "reset a room"), "put-back"));
             if (WalkFrom != null)
-                _editor.Children.Add(Btn("🚶 Walk from here", () => WalkFrom(room.Centre, room.Storey, FaceFrom(room.Centre, room.Storey))));
+                _editor.Children.Add(Btn("Walk from here", () => WalkFrom(room.Centre, room.Storey, FaceFrom(room.Centre, room.Storey)), "walk-here"));
             if (_plan != null && EditPlan != null) AddWallTools(room);
         }
         else _editor.Children.Add(Note("Click a room to rename it or change its kind; click a piece of furniture to move, turn or remove it. Double-click to walk from there."));
@@ -694,14 +694,14 @@ public sealed class FloorPlanPanel : DockPanel
         if (_plan is { Drawn: true })
         {
             _editor.Children.Add(Note("These rooms follow your drawn plan."));
-            _editor.Children.Add(Btn("Back to the generated rooms", () => Edit?.Invoke(b, s => { s.Mode = Tecton.Model.InteriorMode.Generated; s.Plan = null; }, "go back to the generated rooms")));
+            _editor.Children.Add(Btn("Back to the generated rooms", () => Edit?.Invoke(b, s => { s.Mode = Tecton.Model.InteriorMode.Generated; s.Plan = null; }, "go back to the generated rooms"), "reset-plan"));
         }
         else if (_plan != null && EditPlan != null && _view.PickedRoom == null && _view.PickedItem == null && _view.PickedDoor == null)
             _editor.Children.Add(Note("Drag a wall between two rooms to move it."));
 
         if (_plan != null && ChooseItem != null)
         {
-            var add = Btn("＋ Add furniture…", () => _ = AddFromCatalogue());
+            var add = Btn("Add furniture…", () => _ = AddFromCatalogue(), "add-furniture");
             add.Classes.Add("accent");
             add.Margin = new Thickness(0, 6, 0, 0);
             _editor.Children.Add(add);
@@ -712,8 +712,8 @@ public sealed class FloorPlanPanel : DockPanel
         _editor.Children.Add(Note(edits == 0 ? "No edits: the plan is as generated."
             : $"{settings.Rooms.Count} room edit(s), {settings.Furniture.Count} furniture edit(s){(settings.Added.Count > 0 ? $", {settings.Added.Count} added piece(s)" : "")}."));
         var removed = settings.Furniture.Count(f => f.Removed);
-        if (removed > 0) _editor.Children.Add(Btn($"Bring back {removed} removed piece(s)", () => Edit?.Invoke(b, s => { foreach (var f in s.Furniture) f.Removed = false; Tidy(s); }, "restore furniture")));
-        if (edits > 0) _editor.Children.Add(Btn("Reset plan edits", () => Edit?.Invoke(b, s => { s.Rooms.Clear(); s.Furniture.Clear(); s.Added.Clear(); }, "reset the floor plan")));
+        if (removed > 0) _editor.Children.Add(Btn($"Bring back {removed} removed piece(s)", () => Edit?.Invoke(b, s => { foreach (var f in s.Furniture) f.Removed = false; Tidy(s); }, "restore furniture"), "put-back"));
+        if (edits > 0) _editor.Children.Add(Btn("Reset plan edits", () => Edit?.Invoke(b, s => { s.Rooms.Clear(); s.Furniture.Clear(); s.Added.Clear(); }, "reset the floor plan"), "reset-plan"));
     }
 
     /// <summary>The walls of a picked room (T29): split it, merge it with a neighbour, a doorway to a neighbour.</summary>
@@ -723,12 +723,16 @@ public sealed class FloorPlanPanel : DockPanel
             .Select(w => w.A == room.Id ? w.B : w.A).Distinct()
             .Select(id => _plan.Rooms.First(r => r.Id == id)).Where(r => r.Kind != "stair").ToList();
         string Label(PlanRoom r) => $"{r.Name ?? Pretty(r.Kind)} ({r.Area:0.#} m²)";
-        Button Btn(string t, Action a) { var x = new Button { Content = t, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
+        Button Btn(string t, Action a, string? icon = null) { var x = new Button { Content = icon == null ? t : Controls.Icon.With(icon, t, 16), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
         _editor.Children.Add(new TextBlock { Text = "Walls", FontWeight = FontWeight.SemiBold, Foreground = PropertiesPanel.Res("GreenBrush"), Margin = new Thickness(0, 8, 0, 0) });
         var split = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
         // across the longer side first: two squarer rooms
-        split.Children.Add(Btn("Split ▥", () => Split(room, longer: true)));
-        split.Children.Add(Btn("Split ▤", () => Split(room, longer: false)));
+        var across = Btn("Split", () => Split(room, longer: true), "split-across");
+        var along = Btn("Split", () => Split(room, longer: false), "split-along");
+        ToolTip.SetTip(across, "Split across its longer side: two squarer rooms");
+        ToolTip.SetTip(along, "Split along its longer side: two long rooms");
+        split.Children.Add(across);
+        split.Children.Add(along);
         _editor.Children.Add(split);
         if (neighbours.Count == 0) return;
         ComboBox Pick() => new() { ItemsSource = neighbours.Select(Label).ToList(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
@@ -736,8 +740,8 @@ public sealed class FloorPlanPanel : DockPanel
         _editor.Children.Add(with);
         var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
         PlanRoom Other() => neighbours[Math.Max(0, with.SelectedIndex)];
-        row.Children.Add(Btn("Merge", () => Plan(pl => PlanEdits.Merge(pl, room.Id, Other().Id), "merge two rooms")));
-        row.Children.Add(Btn("+ Doorway", () => Plan(pl => PlanEdits.AddDoor(pl, room.Id, Other().Id, null), "add a doorway")));
+        row.Children.Add(Btn("Merge", () => Plan(pl => PlanEdits.Merge(pl, room.Id, Other().Id), "merge two rooms"), "merge"));
+        row.Children.Add(Btn("Doorway", () => Plan(pl => PlanEdits.AddDoor(pl, room.Id, Other().Id, null), "add a doorway"), "add-doorway"));
         _editor.Children.Add(row);
     }
 

@@ -99,7 +99,9 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
       own (BadBuilding D55, T40). 161 tests.
 - [ ] Next: Noor's verdict on the wings, the corner and the WC (Q13); a WC on the real half landing (rooms between
       storeys); a door part in Noor Interchange (Noor's
-      call); icons for the app's buttons (docs/ICONS.md: Tom is finding them).
+      call).
+- [x] Icons (16 December 2026, T45): Tom's pack of 40 and the logo, drawn natively in the button's own colour, on the
+      toolbar, menus, project tree, floor plan and the window.
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

@@ -1,4 +1,11 @@
-# Icons wanted for Tecton Studio
+# Icons for Tecton Studio
+
+> **Delivered and wired in (16 December 2026, T45).** Tom's pack: 40 original SVGs to this spec in
+> `src/Tecton.App/Assets/icons/`, the logo (SVG, 1024 px PNG, Windows .ico) in `src/Tecton.App/Assets/app/`, its
+> README, manifest (with checksums) and contact sheet in [docs/icons](icons/). The app draws them itself
+> (`Controls/Icon`): outlines in the button's own colour, so grey normally and green when a tool is on. The list below
+> is the spec they were made to; a new icon follows it and goes in the same folder (the tests check the app names only
+> icons that are there, and that the pack's files are unchanged).
 
 Today the app's buttons use text symbols (⬉ ⬠ ▭ ↶ ✕ 🎲 🚶 …). They work, but they look different on every computer
 and some don't exist in every font. Real icons would make the app look like one thing. This is the list, and how

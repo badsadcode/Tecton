@@ -2,16 +2,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vp="using:Tecton.App.Viewport"
         xmlns:panels="using:Tecton.App.Panels"
+        xmlns:ui="using:Tecton.App.Controls"
         x:Class="Tecton.App.MainWindow"
         Title="Tecton" Width="1500" Height="900" MinWidth="900" MinHeight="560"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen" Icon="avares://TectonStudio/Assets/app/tecton.ico">
   <DockPanel>
     <!-- menu + brand -->
     <Border DockPanel.Dock="Top" Background="{StaticResource Bg0Brush}" BorderBrush="{StaticResource Bg2Brush}" BorderThickness="0,0,0,1">
       <DockPanel Height="38">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="14,0,10,0" Spacing="9" VerticalAlignment="Center">
-          <Path Data="M8,1 L15,5 L15,13 L8,17 L1,13 L1,5 Z M8,1 L8,17 M1,5 L8,9 L15,5 M1,9 L8,13 L15,9"
-                Stroke="{StaticResource GreenBrush}" StrokeThickness="1.4" StrokeJoin="Round" Width="16" Height="18" Stretch="Uniform" />
+          <ui:Icon NameOfIcon="app/tecton-app" Width="20" Height="20" />
           <TextBlock Text="TECTON" FontWeight="Bold" LetterSpacing="2.5" FontSize="13" VerticalAlignment="Center" />
         </StackPanel>
         <Menu x:Name="MainMenu" VerticalAlignment="Center">
@@ -21,45 +21,45 @@
             <MenuItem x:Name="MenuSave" Header="_Save" InputGesture="Ctrl+S" />
             <MenuItem x:Name="MenuSaveAs" Header="Save _As…" InputGesture="Ctrl+Shift+S" />
             <Separator />
-            <MenuItem x:Name="MenuOsm" Header="_Import from OpenStreetMap…" InputGesture="Ctrl+I" />
+            <MenuItem x:Name="MenuOsm" Header="_Import from OpenStreetMap…" InputGesture="Ctrl+I"><MenuItem.Icon><ui:Icon NameOfIcon="import-osm" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuOsmRefresh" Header="_Refresh from OpenStreetMap…" />
             <Separator />
-            <MenuItem x:Name="MenuExport" Header="_Export for games…" InputGesture="Ctrl+E" />
+            <MenuItem x:Name="MenuExport" Header="_Export for games…" InputGesture="Ctrl+E"><MenuItem.Icon><ui:Icon NameOfIcon="export" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuQuit" Header="_Quit" InputGesture="Ctrl+Q" />
           </MenuItem>
           <MenuItem Header="_Edit">
-            <MenuItem x:Name="MenuUndo" Header="_Undo" InputGesture="Ctrl+Z" />
-            <MenuItem x:Name="MenuRedo" Header="_Redo" InputGesture="Ctrl+Y" />
+            <MenuItem x:Name="MenuUndo" Header="_Undo" InputGesture="Ctrl+Z"><MenuItem.Icon><ui:Icon NameOfIcon="undo" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuRedo" Header="_Redo" InputGesture="Ctrl+Y"><MenuItem.Icon><ui:Icon NameOfIcon="redo" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuCut" Header="Cu_t" InputGesture="Ctrl+X" />
             <MenuItem x:Name="MenuCopy" Header="_Copy" InputGesture="Ctrl+C" />
             <MenuItem x:Name="MenuPaste" Header="_Paste" InputGesture="Ctrl+V" />
-            <MenuItem x:Name="MenuDuplicate" Header="D_uplicate" InputGesture="Ctrl+D" />
+            <MenuItem x:Name="MenuDuplicate" Header="D_uplicate" InputGesture="Ctrl+D"><MenuItem.Icon><ui:Icon NameOfIcon="duplicate" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuVariants" Header="Duplicate as _variants" InputGesture="Ctrl+Shift+D" />
             <Separator />
             <MenuItem x:Name="MenuSelectAll" Header="Select _all" InputGesture="Ctrl+A" />
-            <MenuItem x:Name="MenuDelete" Header="_Delete" InputGesture="Delete" />
-            <MenuItem x:Name="MenuReroll" Header="Re_roll seed" InputGesture="Ctrl+R" />
+            <MenuItem x:Name="MenuDelete" Header="_Delete" InputGesture="Delete"><MenuItem.Icon><ui:Icon NameOfIcon="delete" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuReroll" Header="Re_roll seed" InputGesture="Ctrl+R"><MenuItem.Icon><ui:Icon NameOfIcon="reroll" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
           </MenuItem>
           <MenuItem Header="_Add">
-            <MenuItem x:Name="MenuDraw" Header="Building by _drawing its footprint" InputGesture="B" />
-            <MenuItem x:Name="MenuAddRect" Header="Building (_rectangle)" />
+            <MenuItem x:Name="MenuDraw" Header="Building by _drawing its footprint" InputGesture="B"><MenuItem.Icon><ui:Icon NameOfIcon="draw-footprint" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuAddRect" Header="Building (_rectangle)"><MenuItem.Icon><ui:Icon NameOfIcon="rectangle" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuAddSite" Header="_Site" />
             <MenuItem x:Name="MenuAddGroup" Header="_Group" />
             <Separator />
             <MenuItem x:Name="MenuAddReference" Header="_Reference image…" />
-            <MenuItem x:Name="MenuAddTerrain" Header="_Terrain from elevation data" />
+            <MenuItem x:Name="MenuAddTerrain" Header="_Terrain from elevation data"><MenuItem.Icon><ui:Icon NameOfIcon="terrain" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
           </MenuItem>
           <MenuItem Header="_View">
-            <MenuItem x:Name="MenuPersp" Header="_Perspective" InputGesture="P" />
-            <MenuItem x:Name="MenuTop" Header="_Top (plan)" InputGesture="T" />
-            <MenuItem x:Name="MenuFrame" Header="_Frame selection" InputGesture="F" />
+            <MenuItem x:Name="MenuPersp" Header="_Perspective" InputGesture="P"><MenuItem.Icon><ui:Icon NameOfIcon="perspective" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuTop" Header="_Top (plan)" InputGesture="T"><MenuItem.Icon><ui:Icon NameOfIcon="top" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuFrame" Header="_Frame selection" InputGesture="F"><MenuItem.Icon><ui:Icon NameOfIcon="frame" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuFrameAll" Header="Frame _all" InputGesture="Home" />
             <Separator />
-            <MenuItem x:Name="MenuCutaway" Header="_Cutaway (look inside)" InputGesture="C" />
-            <MenuItem x:Name="MenuWalk" Header="_Walk inside (eye level)" InputGesture="G" />
+            <MenuItem x:Name="MenuCutaway" Header="_Cutaway (look inside)" InputGesture="C"><MenuItem.Icon><ui:Icon NameOfIcon="cutaway" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuWalk" Header="_Walk inside (eye level)" InputGesture="G"><MenuItem.Icon><ui:Icon NameOfIcon="walk" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem x:Name="MenuAbout" Header="_About Tecton" />
@@ -71,22 +71,22 @@
     <!-- toolbar -->
     <Border DockPanel.Dock="Top" Background="{StaticResource Bg0Brush}" Padding="8,5">
       <StackPanel Orientation="Horizontal" Spacing="2">
-        <ToggleButton x:Name="ToolSelect" Classes="tool" Content="⬉  Select" IsChecked="True" ToolTip.Tip="Select, orbit and pan (Esc)" />
-        <ToggleButton x:Name="ToolDraw" Classes="tool" Content="⬠  Draw footprint" ToolTip.Tip="Click corners to draw a new building (B)" />
-        <Button x:Name="BtnAddRect" Classes="tool" Content="▭  Rectangle" ToolTip.Tip="Add a 12 × 10 m building where you're looking" />
+        <ToggleButton x:Name="ToolSelect" Classes="tool" IsChecked="True" ToolTip.Tip="Select, orbit and pan (Esc)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="select" /><TextBlock Text="Select" VerticalAlignment="Center" /></StackPanel></ToggleButton>
+        <ToggleButton x:Name="ToolDraw" Classes="tool" ToolTip.Tip="Click corners to draw a new building (B)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="draw-footprint" /><TextBlock Text="Draw footprint" VerticalAlignment="Center" /></StackPanel></ToggleButton>
+        <Button x:Name="BtnAddRect" Classes="tool" ToolTip.Tip="Add a 12 × 10 m building where you're looking" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="rectangle" /><TextBlock Text="Rectangle" VerticalAlignment="Center" /></StackPanel></Button>
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
-        <Button x:Name="BtnUndo" Classes="tool" Content="↶" ToolTip.Tip="Undo (Ctrl+Z)" />
-        <Button x:Name="BtnRedo" Classes="tool" Content="↷" ToolTip.Tip="Redo (Ctrl+Y)" />
-        <Button x:Name="BtnDuplicate" Classes="tool" Content="⧉" ToolTip.Tip="Duplicate (Ctrl+D) · as variants with new seeds (Ctrl+Shift+D)" />
-        <Button x:Name="BtnDelete" Classes="tool" Content="✕" ToolTip.Tip="Delete the selection (Delete)" />
-        <Button x:Name="BtnReroll" Classes="tool" Content="🎲  Reroll" ToolTip.Tip="A new seed for the selected building (Ctrl+R)" />
+        <Button x:Name="BtnUndo" Classes="tool" ToolTip.Tip="Undo (Ctrl+Z)" ><ui:Icon NameOfIcon="undo" /></Button>
+        <Button x:Name="BtnRedo" Classes="tool" ToolTip.Tip="Redo (Ctrl+Y)" ><ui:Icon NameOfIcon="redo" /></Button>
+        <Button x:Name="BtnDuplicate" Classes="tool" ToolTip.Tip="Duplicate (Ctrl+D) · as variants with new seeds (Ctrl+Shift+D)" ><ui:Icon NameOfIcon="duplicate" /></Button>
+        <Button x:Name="BtnDelete" Classes="tool" ToolTip.Tip="Delete the selection (Delete)" ><ui:Icon NameOfIcon="delete" /></Button>
+        <Button x:Name="BtnReroll" Classes="tool" ToolTip.Tip="A new seed for the selected building (Ctrl+R)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="reroll" /><TextBlock Text="Reroll" VerticalAlignment="Center" /></StackPanel></Button>
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
-        <ToggleButton x:Name="ViewPersp" Classes="tool" Content="Perspective" IsChecked="True" ToolTip.Tip="(P)" />
-        <ToggleButton x:Name="ViewTop" Classes="tool" Content="Top" ToolTip.Tip="Plan view from above (T)" />
-        <Button x:Name="BtnFrame" Classes="tool" Content="⛶  Frame" ToolTip.Tip="Frame the selection (F), or everything (Home)" />
-        <ToggleButton x:Name="ViewCut" Classes="tool" Content="▥  Cutaway" ToolTip.Tip="Slice buildings that have interiors and look inside (C); Page Up/Down change the storey" />
+        <ToggleButton x:Name="ViewPersp" Classes="tool" IsChecked="True" ToolTip.Tip="(P)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="perspective" /><TextBlock Text="Perspective" VerticalAlignment="Center" /></StackPanel></ToggleButton>
+        <ToggleButton x:Name="ViewTop" Classes="tool" ToolTip.Tip="Plan view from above (T)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="top" /><TextBlock Text="Top" VerticalAlignment="Center" /></StackPanel></ToggleButton>
+        <Button x:Name="BtnFrame" Classes="tool" ToolTip.Tip="Frame the selection (F), or everything (Home)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="frame" /><TextBlock Text="Frame" VerticalAlignment="Center" /></StackPanel></Button>
+        <ToggleButton x:Name="ViewCut" Classes="tool" ToolTip.Tip="Slice buildings that have interiors and look inside (C); Page Up/Down change the storey" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="cutaway" /><TextBlock Text="Cutaway" VerticalAlignment="Center" /></StackPanel></ToggleButton>
         <ComboBox x:Name="StoreyBox" Width="130" VerticalAlignment="Center" IsVisible="False" />
-        <ToggleButton x:Name="ViewWalk" Classes="tool" Content="🚶  Walk" ToolTip.Tip="Walk in through the selected building's front door, at eye level (G); Esc comes back" />
+        <ToggleButton x:Name="ViewWalk" Classes="tool" ToolTip.Tip="Walk in through the selected building's front door, at eye level (G); Esc comes back" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="walk" /><TextBlock Text="Walk" VerticalAlignment="Center" /></StackPanel></ToggleButton>
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
         <CheckBox x:Name="SnapBox" Content="Snap" IsChecked="True" Margin="6,0" VerticalAlignment="Center" />
         <TextBlock Text="Grid" Classes="label" Margin="6,0,6,0" />

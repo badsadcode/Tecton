@@ -471,3 +471,16 @@ arcade, pilotis), get none yet. In Tecton the panel says which of those it is, a
 tenement style get their interiors. The safety net (T43) showed 25 of its 368 buildings changing, all of them these
 two styles, and they were accepted with the change.
 
+## T45 — Tom's icons
+Tom sent the icon pack (docs/ICONS.md's spec): 40 original outline SVGs and the logo, a masonry block. Wired in:
+* **Drawn natively, no new package.** `Controls/Icon` reads an SVG from the app's resources once and draws it with
+  Avalonia's own geometry: path, circle, rounded rect and groups with a transform (all the pack uses), fill and stroke
+  inherited down the tree. `currentColor` is the control's inherited foreground, so an icon takes its button's colour
+  (grey, green when a tool is on, dimmed when disabled) and follows the theme; fixed colours (the logo) stay as drawn.
+* **Where:** the toolbar (icon and label, undo/redo/duplicate/delete icon only), the menus that have one, the project
+  tree (one per kind of node), the floor plan's buttons (furniture, stairs, doorways, walls, walk from here, the
+  resets), the seed dice in Properties, and the logo in the title bar, the window and the Windows executable
+  (`ApplicationIcon`). The two Split buttons, told apart only by their icons now, say which way in their tooltips.
+* **Kept:** the pack's README, manifest and contact sheet in `docs/icons/`. Tests check every icon the app names
+  exists, the SVGs use only what the loader reads (no links, no scripts), and the files still match the manifest.
+

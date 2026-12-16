@@ -372,16 +372,24 @@ public partial class MainWindow : Window
 
     private static Control TreeRow(TreeItem item)
     {
-        var icon = item.Kind switch { "site" => "◫", "group" => "▤", "reference" => "▨", "streets" or "street" => "═", _ => "⌂" };
+        // what kind of thing it is, as an icon (T45)
+        var icon = item.Kind switch
+        {
+            "site" => "node-site", "group" => "node-group", "reference" => "node-reference", "streets" or "street" => "node-street",
+            "terrain" => "node-terrain", _ => "node-building",
+        };
+        var colour = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" or "streets" or "street" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") };
         var row = new DockPanel { LastChildFill = true };
         var detail = new TextBlock { Text = item.Detail, FontSize = 11.5, Foreground = PropertiesPanel.Res("GreyBrush"), Margin = new Thickness(8, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(detail, Dock.Right);
         row.Children.Add(detail);
+        var glyph = new Controls.Icon(icon, 15) { Foreground = colour, Opacity = item.Hidden ? 0.45 : 1, Margin = new Thickness(0, 0, 7, 0) };
+        DockPanel.SetDock(glyph, Dock.Left);
+        row.Children.Add(glyph);
         row.Children.Add(new TextBlock
         {
-            Text = $"{icon}  {item.Label}", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-            Opacity = item.Hidden ? 0.45 : 1,
-            Foreground = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" or "streets" or "street" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") },
+            Text = item.Label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            Opacity = item.Hidden ? 0.45 : 1, Foreground = colour,
         });
         return row;
     }

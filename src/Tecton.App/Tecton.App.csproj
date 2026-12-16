@@ -8,7 +8,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Tom's logo, a masonry block (T45): the Windows executable's own icon -->
+    <ApplicationIcon>Assets\app\tecton.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- the button icons and the logo (T45, docs/ICONS.md), read at run time by Controls/Icon -->
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />

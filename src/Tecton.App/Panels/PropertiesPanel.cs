@@ -212,7 +212,7 @@ public sealed class PropertiesPanel : UserControl
         tb.LostFocus += (_, _) => Apply();
         if (def.Key is not ("seed" or "interior_seed")) return tb;
 
-        var reroll = new Button { Content = "🎲", Padding = new Thickness(8, 2), Margin = new Thickness(4, 0, 0, 0) };
+        var reroll = new Button { Content = new Controls.Icon("reroll", 16), Padding = new Thickness(6, 2), Margin = new Thickness(4, 0, 0, 0) };
         ToolTip.SetTip(reroll, "Reroll: a new seed, a new variation of the same building (Ctrl+R)");
         reroll.Click += (_, _) =>
         {
