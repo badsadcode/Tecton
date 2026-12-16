@@ -357,10 +357,9 @@ option. What follows from that:
 - **A way across.** A game using BadBuilding today should be able to move to Tecton without rebuilding its world.
 
 Baltic Drive runs on .NET 8 and will be ported to .NET 10 (Tom, 16 December 2026), so Tecton's generator can target
-.NET 10 like the rest of Tecton. Still open, for Tom (and Noor, who knows the game): which of BadBuilding's calls
-Baltic Drive uses and how it streams buildings, and how authored styles and buildings should reach a game (compiled
-in, or data files it reads). Reading Baltic Drive's code would answer the first; that repository isn't one Tecton's
-sessions can see yet.
+.NET 10 like the rest of Tecton. How Baltic Drive calls BadBuilding and streams its buildings, read from its code,
+is in [BALTIC_DRIVE.md](BALTIC_DRIVE.md): the contract Tecton has to keep. Still open, for Tom (and Noor): how
+authored styles and buildings should reach a game (compiled in, or data files it reads).
 
 ## 16. Scope boundaries
 
