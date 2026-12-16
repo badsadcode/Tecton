@@ -73,9 +73,6 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
 /// </summary>
 public static class Interiors
 {
-    // InteriorGenerator.Furnish is a static switch: generations that change it take turns
-    private static readonly object Gate = new();
-
     public static IReadOnlyCollection<string> Styles => BB.Interior.Shell.Styles;
 
     /// <summary>The room kinds BadBuilding furnishes; any other kind is allowed and stays empty.</summary>
@@ -293,30 +290,22 @@ public static class Interiors
         }
         if (node.Interior.Seed is { } seed) shell = shell with { Seed = seed };
         var drawn = DrawnPlan(node);
-        lock (Gate)
+        // room kind edits furnish afterwards, for the new kinds (BadBuilding D56: said per call, no shared switch)
+        bool furnish = node.Interior.Furnished && !node.Interior.Rooms.Any(r => r.Kind != null);
+        if (drawn != null)
         {
-            var before = BB.Interior.InteriorGenerator.Furnish;
-            // room kind edits furnish afterwards, for the new kinds
-            BB.Interior.InteriorGenerator.Furnish = node.Interior.Furnished && !node.Interior.Rooms.Any(r => r.Kind != null);
-            try
-            {
-                if (drawn != null)
-                {
-                    var built = BB.Interior.InteriorGenerator.Generate(shell, drawn, out var problems);
-                    if (built == null) return (null, "the drawn plan can't be built: " + Plainly(problems));
-                    // the author answers for their own walls: warnings the generator's plan gives as well (its walls
-                    // behind windows, D33) aren't news, and each is said once
-                    var known = BB.Interior.InteriorGenerator.Plan(shell, out _) is { } own
-                        ? BB.Interior.InteriorGenerator.Check(shell, own).Issues.Select(i => i.Message).ToHashSet() : [];
-                    var seen = new HashSet<string>();
-                    built.Report.Issues.RemoveAll(i => i.Code.StartsWith("plan.", StringComparison.Ordinal) && (known.Contains(i.Message) || !seen.Add(i.Message)));
-                    return (built, null);
-                }
-                var m = BB.Interior.InteriorGenerator.Generate(shell, out var why);
-                return m == null ? (null, string.IsNullOrEmpty(why) ? "the footprint doesn't suit a floor plan" : why) : (m, null);
-            }
-            finally { BB.Interior.InteriorGenerator.Furnish = before; }
+            var built = BB.Interior.InteriorGenerator.Generate(shell, drawn, out var problems, furnish);
+            if (built == null) return (null, "the drawn plan can't be built: " + Plainly(problems));
+            // the author answers for their own walls: warnings the generator's plan gives as well (its walls
+            // behind windows, D33) aren't news, and each is said once
+            var known = BB.Interior.InteriorGenerator.Plan(shell, out _) is { } own
+                ? BB.Interior.InteriorGenerator.Check(shell, own).Issues.Select(i => i.Message).ToHashSet() : [];
+            var seen = new HashSet<string>();
+            built.Report.Issues.RemoveAll(i => i.Code.StartsWith("plan.", StringComparison.Ordinal) && (known.Contains(i.Message) || !seen.Add(i.Message)));
+            return (built, null);
         }
+        var m = BB.Interior.InteriorGenerator.Generate(shell, out var whyNot, furnish);
+        return m == null ? (null, string.IsNullOrEmpty(whyNot) ? "the footprint doesn't suit a floor plan" : whyNot) : (m, null);
     }
 
     /// <summary>The building's drawn plan (authored mode, T29), or null: the generator plans the rooms.</summary>

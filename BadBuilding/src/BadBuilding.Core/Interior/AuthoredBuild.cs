@@ -90,7 +90,7 @@ public static partial class InteriorGenerator
         };
 
         /// <summary>Builds a plan (generated, or authored and checked): everything the interior has.</summary>
-        public InteriorModel Build(AuthoredPlan p)
+        public InteriorModel Build(AuthoredPlan p, bool furnish)
         {
             _plan = p;
             _id = $"{s.Id}/interior";
@@ -201,7 +201,7 @@ public static partial class InteriorGenerator
             _sec = new AuthoredSection();
             foreach (var e in s.Entrances) if (!used.Contains(e.Id)) _m.Sealed.Add(e);
             _m.Plan = p.Clone();
-            if (Furnish) NoorFengShui.Furnish(_m);
+            if (furnish) NoorFengShui.Furnish(_m);
             DecayInterior();
             Validate();
             return _m;

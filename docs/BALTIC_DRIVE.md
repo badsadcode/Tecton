@@ -63,15 +63,19 @@ would mean for us"). This is what Tecton has to keep doing when it takes BadBuil
 ## Promises the game relies on
 
 1. **The same request gives the same building**, on any machine and every time it streams back in. Nothing is stored,
-   so a building that changed between two visits would be a different building.
+   so a building that changed between two visits would be a different building. Guarded since BadBuilding's D56: 368
+   game-like buildings' fingerprints in a golden file; any change to any of them fails the tests until it's accepted on
+   purpose.
 2. **Shells survive a save.** A flat safehouse (its D88) saves the building's `Shell` as JSON (System.Text.Json, with
    fields) and plans the interior again from it after loading: the shell's shape must keep reading back, release to
    release.
 3. **Thread safety.** Many buildings are generated at once on worker threads. No shared mutable state in generation.
-   (BadBuilding has one static switch today, `InteriorGenerator.Furnish`: harmless while nobody changes it during a
-   game, but a library shouldn't have it.)
+   Tested since BadBuilding's D56 (many threads give the same buildings as one). Its static `InteriorGenerator.Furnish`
+   is now only the default for the old overloads; `Generate(shell, out why, furnish)` says it per call, and Tecton no
+   longer changes the static.
 4. **Speed at streaming time.** Every building near the player is generated as the map streams. The game's HUD measures
-   it (`BadBuildingAdapter.Stats`: milliseconds and triangles a building).
+   it (`BadBuildingAdapter.Stats`: milliseconds and triangles a building); Tecton's side has `badbuilding bench`
+   (D56: exteriors 1.15 ms mean, interiors 8 ms median and 436 ms at worst, on a 4-core cloud machine).
 5. **Room ids, room kinds and furniture kinds are stable.** The game names flats from them and picks models and loot by
    them.
 

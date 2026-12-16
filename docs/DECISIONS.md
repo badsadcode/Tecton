@@ -452,3 +452,13 @@ badsadcode/BadBuilding's `main` as of its pull request #7 (e697b72) with all 80 
 * Not moved into Tecton's own projects (`src/`): BadBuilding keeps its own folder so its history, docs and decision
   numbers stay readable, and games keep referencing a library with no dependencies.
 
+## T43 — The safety net
+Tom: "Start with the safety net". Games store no buildings, so with Tecton as their generator (T41, T42) every
+change to it redraws Poland. BadBuilding's D56 adds the net in `BadBuilding/`: a fixed set of 368 game-like
+buildings (every style, 90 interiors), their fingerprints in a golden file that any change to any building fails
+against until accepted on purpose (`BADBUILDING_GOLDEN=accept dotnet test --filter Every_building_is_the_same`, and
+the golden file committed with the change), tests that many threads give the same buildings as one and that saved
+shells plan the same interiors, and `badbuilding bench`. In Tecton: `Interiors` no longer changes BadBuilding's static
+`Furnish` switch under a lock of its own; it says `furnish` per call. From now on, a change to the generator comes
+with its golden file, and its devlog says which buildings it changed.
+

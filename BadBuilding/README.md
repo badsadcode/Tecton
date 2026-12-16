@@ -104,7 +104,16 @@ python -m http.server --directory out/gallery 8766    # then open http://localho
 dotnet run --project src/BadBuilding.Cli -- generate --case l_block --out out/one
 dotnet run --project src/BadBuilding.Cli -- generate --case synthetic_slab --stage-seed look=5 --out out/one
 dotnet run --project src/BadBuilding.Cli -- stress --count 1000
+dotnet run -c Release --project src/BadBuilding.Cli -- bench
 dotnet test BadBuilding.slnx
+```
+
+**Every change to a building is a change in the games that use it** (they store none: D56). The tests fingerprint 368
+game-like buildings against `tests/BadBuilding.Tests/Golden/buildings.json`, and fail on any building that changed,
+saying which. When the change is meant, accept it and commit the golden file with it:
+
+```bash
+BADBUILDING_GOLDEN=accept dotnet test --filter Every_building_is_the_same
 ```
 
 The gallery shows each building in 3D beside its plan. The plan includes:

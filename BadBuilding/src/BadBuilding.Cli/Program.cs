@@ -16,6 +16,9 @@ namespace BadBuilding.Cli;
 ///     the interior (D33) of one sample as JSON: rooms (rectangles in the interior frame), doorways, colliders.
 /// badbuilding stress [--count 500]
 ///     random footprints: no exceptions, no non-finite vertices, nothing outside the outline.
+/// badbuilding bench [--samples samples/warsaw.json] [--rounds 3]
+///     the safety net's buildings (Corpus, D56) timed as a game generates them: each building's exterior, the
+///     interiors on their own, by style, and all of them on every core at once. Build in Release to compare.
 /// </summary>
 public static class Program
 {
@@ -23,7 +26,7 @@ public static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        if (args.Length == 0) { Console.WriteLine("usage: badbuilding gallery|generate|stress [options]"); return 1; }
+        if (args.Length == 0) { Console.WriteLine("usage: badbuilding gallery|generate|interior|stress|bench [options]"); return 1; }
         var opt = Options(args.Skip(1));
         return args[0] switch
         {
@@ -31,6 +34,7 @@ public static class Program
             "generate" => GenerateOne(opt),
             "stress" => Stress(opt),
             "interior" => InteriorPlan(opt),
+            "bench" => Bench(opt),
             _ => Fail($"unknown command {args[0]}"),
         };
     }
@@ -115,6 +119,56 @@ public static class Program
         }
         Console.WriteLine($"{count} footprints: {failures} failures, {errors} rejected with an error report");
         return failures > 0 ? 2 : 0;
+    }
+
+    /// <summary>The benchmark (D56): how long the safety net's buildings take, the way a game makes them.</summary>
+    private static int Bench(Dictionary<string, List<string>> o)
+    {
+        var entries = Corpus.Build(Get(o, "samples", "samples/warsaw.json"));
+        int rounds = Math.Max(1, int.Parse(Get(o, "rounds", "3")));
+#if DEBUG
+        Console.WriteLine("warning: a Debug build; for numbers to compare, dotnet run -c Release --project src/BadBuilding.Cli -- bench");
+#endif
+        // warm up: the first run of each style pays for the JIT
+        foreach (var e in entries) { var w = BuildingGenerator.Generate(e.Request); if (Interior.Shell.Of(w) is { } ws) Interior.InteriorGenerator.Generate(ws, out _); }
+
+        var ext = new Dictionary<string, List<double>>();
+        var inside = new List<double>();
+        long tris = 0;
+        var sw = new System.Diagnostics.Stopwatch();
+        for (int round = 0; round < rounds; round++)
+            foreach (var e in entries)
+            {
+                sw.Restart();
+                var b = BuildingGenerator.Generate(e.Request);
+                double ms = sw.Elapsed.TotalMilliseconds;
+                string style = b.Plan?.Style ?? "-";
+                (ext.TryGetValue(style, out var l) ? l : ext[style] = []).Add(ms);
+                if (round == 0) tris += b.Modules.Sum(m => m.Mesh.TriangleCount);
+                if (Interior.Shell.Of(b) is { } shell)
+                {
+                    sw.Restart();
+                    Interior.InteriorGenerator.Generate(shell, out _);
+                    inside.Add(sw.Elapsed.TotalMilliseconds);
+                }
+            }
+        static string Row(string name, List<double> xs)
+        {
+            var s = xs.OrderBy(x => x).ToList();
+            double P(double q) => s[Math.Clamp((int)Math.Ceiling(q * s.Count) - 1, 0, s.Count - 1)];
+            return $"{name,-16} {s.Count,6} {s.Average(),9:0.00} {P(0.5),9:0.00} {P(0.95),9:0.00} {s[^1],9:0.00}";
+        }
+        Console.WriteLine($"{entries.Count} buildings (corpus {Corpus.Version}), {rounds} rounds, {tris / Math.Max(1, entries.Count)} triangles a building");
+        Console.WriteLine($"{"exterior, ms",-16} {"runs",6} {"mean",9} {"median",9} {"p95",9} {"max",9}");
+        Console.WriteLine(Row("all", ext.Values.SelectMany(x => x).ToList()));
+        foreach (var (style, xs) in ext.OrderByDescending(kv => kv.Value.Average())) Console.WriteLine(Row("  " + style, xs));
+        if (inside.Count > 0) Console.WriteLine(Row("interior", inside));
+        // every core at once, as a game's streaming workers do
+        sw.Restart();
+        Parallel.ForEach(entries, e => BuildingGenerator.Generate(e.Request));
+        double all = sw.Elapsed.TotalSeconds;
+        Console.WriteLine($"on {Environment.ProcessorCount} cores at once: {entries.Count / all:0} exteriors a second");
+        return 0;
     }
 
     private static string Safe(string id) => new(id.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());

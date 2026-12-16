@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-022" class="current"><span class="date">16 Dec 2026</span>022 · Moving in</a></li>
+      <li><a href="#entry-023" class="current"><span class="date">16 Dec 2026</span>023 · The safety net</a></li>
+      <li><a href="#entry-022"><span class="date">16 Dec 2026</span>022 · Moving in</a></li>
       <li><a href="#entry-021"><span class="date">16 Dec 2026</span>021 · Down the landing</a></li>
       <li><a href="#entry-020"><span class="date">16 Dec 2026</span>020 · Round the corner</a></li>
       <li><a href="#entry-019"><span class="date">16 Dec 2026</span>019 · Round the yard</a></li>
@@ -180,6 +181,80 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 023 ============================== -->
+    <article class="entry" id="entry-023">
+      <div class="meta">
+        <span class="pill green">Entry 023</span>
+        <span>16 December 2026, Wednesday, and still going</span>
+        <span>·</span>
+        <span>Milestone 4: the generator games run</span>
+      </div>
+      <h2>The safety net</h2>
+      <p class="dek">Baltic Drive keeps none of its 17.8 million buildings: it makes them again every time you drive
+        past. So every change we make to the generator quietly rebuilds Poland. Now we'll know which bits.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        368 buildings, made the way the game asks for them, are fingerprinted inside and out, and the fingerprints live
+        in a file next to the tests. Change anything that changes any of those buildings and the tests stop and say which
+        ones and what changed. If you meant it, one command accepts it and the change goes in with its new fingerprints.
+        Also: proof that many threads build the same buildings as one, a speed benchmark, and one shared switch that could
+        have tripped the game up, gone.
+      </div>
+
+      <h3><span class="num">1</span>368 buildings</h3>
+      <p>The real Warsaw footprints BadBuilding already had, 240 made-up ones the way Baltic Drive asks (houses, blocks,
+        courtyard tenements, schools, churches, garages, slopes, neighbours, streets), and every one of the 15 styles
+        forced onto four footprints so none is left out. They come from their own little dice, not the generator's, so
+        the set itself never moves. 90 of them have interiors: 5,495 rooms.</p>
+
+      <h3><span class="num">2</span>Fingerprints</h3>
+      <p>For each building, everything a game reads (every wall, window, roof, colour, room, doorway, chair) boiled down
+        to one number, measured to the millimetre. They're kept one line per building, so when a change comes in, its diff
+        says exactly which buildings it touched.</p>
+
+      <h3><span class="num">3</span>The other promises</h3>
+      <p>The game builds on several threads at once, so a test builds all 368 on every core and checks they come out the
+        same as one at a time. The game saves a flat safehouse's building as a file and rebuilds it after loading, so a
+        test does that too. And the generator had one shared switch, "furnish or not", which Tecton flipped while working.
+        A game furnishing on another thread at that moment would have got bare rooms. Now it's said per building, and a
+        test runs furnished and bare ones side by side.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">368</div><div class="l">buildings in the net, all 15 styles</div></div>
+        <div class="stat"><div class="n">1.15 ms</div><div class="l">to make a building's outside, on average</div></div>
+        <div class="stat"><div class="n">436 ms</div><div class="l">the slowest inside: a huge courtyard tenement</div></div>
+        <div class="stat"><div class="n">400</div><div class="l">tests, all green (161 + 239)</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🕳️</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Testing the net by throwing in the wrong thing</h4>
+          <p>To prove the net works I made the shared WC 5 cm wider, expecting the tests to shout. They didn't. Cue a
+            sinking feeling: a hole in the net? No. Every WC in the set has a window right where its wall wants to go, so
+            the wall steps aside to the same clear spot, 2.2 m, wide or not. The buildings really were unchanged, and the
+            net was right to stay quiet.</p>
+          <p class="verdict">Made the WC 5 cm deeper instead: exactly the two courtyard tenements with WCs lit up. Lesson:
+            when the alarm doesn't ring, check whether there was anything to ring about before blaming the alarm.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>The same fingerprints on Tom's Windows PC</b>: they're this machine's for now; another processor might
+          disagree in the last decimal, and we'll want to know.</li>
+        <li><b>Interiors for more styles</b>, now safely: socialist realism and brutalist blocks first.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. A building that changes between two visits is a ghost story. We make games, not
+          ghost stories. Mostly.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 022 ============================== -->
     <article class="entry" id="entry-022">
       <div class="meta">

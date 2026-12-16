@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\BadBuilding.Core\BadBuilding.Core.csproj" />
+    <!-- the safety net's buildings (Corpus) and the real Warsaw samples live with the CLI (D56) -->
+    <ProjectReference Include="..\..\src\BadBuilding.Cli\BadBuilding.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

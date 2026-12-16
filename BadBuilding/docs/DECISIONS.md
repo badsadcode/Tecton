@@ -1022,3 +1022,36 @@ staircase served the floor. Now a wing's flats (D53) share a WC off the landing 
   left; where neither side has a place for it, that landing has none and its two flats keep their bathrooms.
 * **Small is fine.** A shared WC can be under 2.5 m²: `Validate` doesn't call it a tiny room.
 * The pokój berliński (D54) still works with the L-shaped rooms; the WC stays on the landing, nobody's.
+
+## D56 — The safety net: golden fingerprints, thread safety, a benchmark (Tecton, 16 Dec 2026)
+Games store no buildings: Baltic Drive generates all of Poland's from the same requests every time it streams them in
+(Tecton's docs/BALTIC_DRIVE.md). So every change to this generator is a change in the game, on every building it
+touches, and nothing showed which. Now something does.
+* **A fixed set of buildings** (`src/BadBuilding.Cli/Corpus.cs`, version 1, 368 buildings): the real Warsaw samples
+  and the synthetic shapes; 240 game-like requests the way Baltic Drive's adapter makes them (footprints of every kind
+  including courtyards, OSM types and facts, party-wall neighbours, a street, sloping ground, district seeds, presets,
+  decay), each choosing its own style; and every style forced on four footprints. Made with its own SplitMix64 and
+  rounded to the millimetre, so the set never moves when the generator does. All 15 styles and all four interior
+  archetypes are in it (90 interiors, 5,495 rooms).
+* **Golden fingerprints** (`tests/BadBuilding.Tests/Golden/buildings.json`, one line a building): a hash of everything
+  a game reads, exterior (style, plan, report, every module's mesh by role, materials, markers) and interior (rooms,
+  doorways, furniture and its shapes, colliders, markers, apertures, the mesh). Floats to the millimetre (or the
+  thousandth), to read past the last bit two machines may disagree on. A change shows as "n of 368 buildings changed",
+  by style, with what changed; a change that is meant is accepted with
+  `BADBUILDING_GOLDEN=accept dotnet test --filter Every_building_is_the_same` and the golden file committed with it,
+  so the diff says which buildings a change touched.
+* **Promises tested:** many threads give the same buildings as one; a shell saved as JSON (System.Text.Json with
+  fields, Baltic Drive's D88) plans the same interior; `Rng.Fnv1a` keeps its values (games pick models and loot with
+  it); every style and every interior archetype is in the net.
+* **Furnishing said per call.** `InteriorGenerator.Furnish` was a static switch, and Tecton changed it for its own
+  generations, under a lock of its own: a game furnishing on other threads could have caught it switched off.
+  `Generate(shell, out why, furnish)` and `Generate(shell, plan, out why, furnish)` take it per call; the static stays
+  as the default for the old overloads (set it once, before generating, never while others generate). Tested: bare
+  and furnished interiors on many threads at once don't mix.
+* **The benchmark:** `badbuilding bench [--rounds 3]` (in Release) times the set as a game generates it: exteriors by
+  style, interiors, and all cores at once. First numbers (16 Dec, a 4-core cloud machine, Release): exteriors 1.15 ms
+  mean, 0.46 median, 4.4 p95; 1,878 a second on 4 cores; interiors 8 ms median, 127 ms p95, 436 ms at worst (the
+  biggest courtyard tenements with their wings and furniture).
+* Checked that the net catches a real change: a shared WC 5 cm deeper (D55) showed as exactly the two courtyard
+  tenements with WCs, interiors changed. (5 cm wider changed nothing, rightly: their WC walls dodge windows to the same
+  place.)

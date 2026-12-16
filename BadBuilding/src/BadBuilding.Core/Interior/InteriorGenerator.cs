@@ -42,16 +42,22 @@ public static partial class InteriorGenerator
     /// <summary>The interior of a building, or null when its footprint doesn't suit a staircase block.</summary>
     public static InteriorModel? Generate(Shell shell) => Generate(shell, out _);
 
-    /// <summary>Whether interiors are furnished (NoorFengShui, D38).</summary>
+    /// <summary>Whether interiors are furnished (NoorFengShui, D38), for the overloads that don't say. Set it once,
+    /// before generating; never while other threads generate (D56): say <c>furnish</c> to the overloads that take it
+    /// instead.</summary>
     public static bool Furnish = true;
 
     /// <summary>As <see cref="Generate(Shell)"/>, saying why not when there's no interior. The generator plans first
     /// (<see cref="Plan"/>) and then builds that plan, exactly as it builds an authored one (D48).</summary>
-    public static InteriorModel? Generate(Shell shell, out string why)
+    public static InteriorModel? Generate(Shell shell, out string why) => Generate(shell, out why, Furnish);
+
+    /// <summary>As <see cref="Generate(Shell, out string)"/>, furnished or not (D56: safe on many threads at once,
+    /// unlike changing <see cref="Furnish"/>).</summary>
+    public static InteriorModel? Generate(Shell shell, out string why, bool furnish)
     {
         var plan = Plan(shell, out why);
         if (plan == null) return null;
-        return new Work(shell).Build(plan);
+        return new Work(shell).Build(plan, furnish);
     }
 
     /// <summary>The plan the generator would build for a shell (D48), without building it, or null (and why) when the
@@ -69,7 +75,10 @@ public static partial class InteriorGenerator
     /// with the facade's windows, floors, ceilings, stairs, physics, markers, decay and furniture for the rooms' kinds.
     /// The plan is checked first (<see cref="Check"/>); a plan with errors gives null and the reasons in
     /// <paramref name="why"/>, never broken geometry.</summary>
-    public static InteriorModel? Generate(Shell shell, AuthoredPlan plan, out string why)
+    public static InteriorModel? Generate(Shell shell, AuthoredPlan plan, out string why) => Generate(shell, plan, out why, Furnish);
+
+    /// <summary>As <see cref="Generate(Shell, AuthoredPlan, out string)"/>, furnished or not (D56).</summary>
+    public static InteriorModel? Generate(Shell shell, AuthoredPlan plan, out string why, bool furnish)
     {
         var report = Check(shell, plan);
         if (report.HasErrors)
@@ -78,7 +87,7 @@ public static partial class InteriorGenerator
             return null;
         }
         why = "";
-        var m = new Work(shell).Build(plan);
+        var m = new Work(shell).Build(plan, furnish);
         foreach (var i in report.Issues) m.Report.Issues.Add(i);
         return m;
     }

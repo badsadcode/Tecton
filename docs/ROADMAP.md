@@ -117,8 +117,13 @@ them for Poland. Started 16 December 2026 (T42).
 - [ ] Baltic Drive's reference moved to Tecton's copy (in a Baltic Drive session, by docs/TECTON_BALTIC_HANDOFF.md); the old
       badsadcode/BadBuilding repository archived, pointing here.
 - [ ] Tecton's generator as a library a game references (BadBuilding.Core today), with a documented API.
-- [ ] Same inputs, same building, everywhere: determinism tests across machines.
-- [ ] Speed and memory at country scale: a benchmark of a whole city, interiors generated on demand.
+- [x] The safety net (BadBuilding D56, T43, 16 December 2026): 368 game-like buildings fingerprinted, exterior and
+      interior, in a golden file, so any change to any building shows; many threads give the same buildings as one;
+      saved shells plan the same interiors; furnishing said per call (no shared switch); `badbuilding bench`.
+- [ ] The same fingerprints on another machine and OS (Tom's Windows PC, an ARM one): the golden file is this
+      machine's; quantised to the millimetre to survive the last bit, not yet proven.
+- [ ] Speed and memory at country scale: a whole city's real requests, memory as well as time; interiors (436 ms at
+      worst today) kept from growing as they spread to more styles.
 - [ ] Styles and buildings authored in the studio used by the game's generation.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
