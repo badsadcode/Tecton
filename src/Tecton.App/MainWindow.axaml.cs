@@ -299,7 +299,7 @@ public partial class MainWindow : Window
                 : m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message;
             var project = _doc.Project;
             FloorPlan.Show(m.Plan, _storey, why, b.Interior != null ? b : null, project.TotalRotation(b),
-                v => Interiors.ToBuilding(project, b, v), Tecton.Catalogue.Catalogue.For(_doc.Folder));
+                v => Interiors.ToBuilding(project, b, v), Tecton.Catalogue.Catalogue.For(_doc.Folder), project);
         }
         else FloorPlan.Show(null, 0, _doc.Selected is BuildingNode ? "Generating…" : null, null, 0);
     }

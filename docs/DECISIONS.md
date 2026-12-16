@@ -304,3 +304,17 @@ swapped, as BadBuilding swings a leaf into the doorway's second room): drawn-pla
 `tecton plan … door leaf|swing`.
 Not yet: exports still carry the leaves baked open (a game animating doors needs them as their own nodes, a
 BadBuilding question); hinges at the other end; double doors open as one leaf.
+
+## T31 — Furniture against the wall
+Catalogue pieces that stand against a wall (`against_wall`, T27) go there by themselves: added, they start against the
+nearest wall of the room instead of in its middle; dragged and dropped with their nearest corner within 40 cm of a
+wall, they snap to it (the plan shows where they will land while dragging; Alt drops them as they are); "Against the
+wall" (and `tecton plan … furniture added/<id> --against-wall`) puts one at the nearest wall it fits. Snapped: back
+flush with the wall's face (half a partition in from the wall's line between rooms, the room's edge at an outer
+wall), front into the room, slid along the wall as little as it takes to stay inside the room, clear of doorways (10
+cm each side) and of the furniture already standing in that strip (rugs don't count). No wall it fits against: it
+stays where it was put, and the CLI says why.
+`WallSnap` works on the floor plan alone, in the interior's frame (rooms are rectangles there, so walls run along its
+axes; `InteriorPlan` carries the frame and each room's rectangles now), fast enough to run on every pointer move.
+Free-standing pieces (tables, the Christmas tree) never snap; generated furniture isn't snapped (its edits are moves
+and quarter turns, T26). Windows aren't avoided: a meblościanka in front of the window is a Polish tradition.

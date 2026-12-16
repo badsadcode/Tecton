@@ -46,7 +46,7 @@ and in the app's picker) and skipped; the others still load.
 | `name`, `name_pl` | what the picker shows; the Polish name is optional and searchable |
 | `category` | groups the picker (`bedroom`, `living`, `kitchen`, `bathroom`, `office`, `decor`…; any word) |
 | `size` | `[width, depth, height]` in metres: the piece's footprint and height |
-| `against_wall` | `true` for things with a back (a wardrobe), `false` for free-standing ones (a table) |
+| `against_wall` | `true` for things with a back (a wardrobe): they start against the nearest wall and snap to walls (DECISIONS T31); `false` for free-standing ones (a table), placed where you put them |
 | `parts` | boxes, each `[a0, a1, d0, d1, y0, y1]`: across the width from the left, through the depth from the **back** (0) to the **front** (depth), and up from the floor. Handles and knobs may stick out of `size` by a few centimetres |
 | `role` | the material. BadBuilding's furniture roles take the building's own look: `f_wood`, `f_wood_dark`, `f_fabric`, `f_fabric2`, `f_white`, `f_metal`, `f_black`, `f_kitchen`, `f_top`. Any other role uses `color` |
 | `color` | `#rrggbb`, for your own roles (and as the fallback where a building has no furniture look) |

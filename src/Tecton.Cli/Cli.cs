@@ -66,7 +66,8 @@ public static class Cli
             "Generate a building's interior (set interior=generated first) and list its rooms, storey by storey", InteriorCmd),
         new("plan", "tecton plan <file.tct> <building> room <room-id> [--kind <kind>] [--name <text>]\n" +
                     "       tecton plan <file.tct> <building> furniture <piece-id> [--move dx,dz] [--turn <quarter turns>] [--remove | --restore]\n" +
-                    "       tecton plan <file.tct> <building> add <library/item> --at x,z [--storey n] [--angle deg]\n" +
+                    "       tecton plan <file.tct> <building> add <library/item> --at x,z [--storey n] [--angle deg] [--free]\n" +
+                    "       tecton plan <file.tct> <building> furniture added/<id> --against-wall\n" +
                     "       tecton plan <file.tct> <building> reset [room <id> | furniture <id>]\n" +
                     "       tecton plan <file.tct> <building> wall <room> <room> --by <metres into the second>\n" +
                     "       tecton plan <file.tct> <building> split <room> [--at 0..1] [--other-way]\n" +
@@ -701,7 +702,10 @@ public static class Cli
             {
                 var id = PlanId(plan.Furniture.Select(f => f.Id).Concat(settings.Furniture.Where(f => f.Removed).Select(f => f.Id)), a.At(3, "the piece id"), "piece of furniture");
                 var move = a.Option("move"); var turn = a.Option("turn"); var remove = a.Flag("remove"); var restore = a.Flag("restore");
+                var againstWall = a.Flag("against-wall");
                 a.RejectUnknown();
+                if (againstWall && !id.StartsWith(Interiors.AddedPrefix, StringComparison.Ordinal))
+                    throw new UsageException("--against-wall is for pieces added from the catalogue");
                 if (id.StartsWith(Interiors.AddedPrefix, StringComparison.Ordinal))
                 {
                     // a piece the author added: edits change the piece itself, and removing it deletes it
@@ -713,6 +717,12 @@ public static class Cli
                         piece.Position += Geometry.Plan.Inverse(new Model.Transform { Rotation = p.TotalRotation(b) }, new Vector2(d.X, d.Z));
                     }
                     if (turn != null) piece.Angle = Turned(piece.Angle, int.TryParse(turn, NumberStyles.Integer, CultureInfo.InvariantCulture, out var qt) ? qt : throw new UsageException("--turn must be a whole number of quarter turns"));
+                    if (againstWall)
+                    {
+                        if (catalogue.Find(piece.Item) is not { } pit) throw new OperationException($"{piece.Item} isn't in the catalogue");
+                        if (!pit.AgainstWall) throw new OperationException($"a {pit.Name.ToLowerInvariant()} stands free, not against a wall");
+                        if (!Interiors.SnapToWall(p, b, plan, piece, pit, null)) throw new OperationException("no wall in its room it fits against (doorways or other furniture are in the way)");
+                    }
                     if (remove) settings.Added.Remove(piece);
                     done = remove ? $"{id} removed" : $"{id}: at {piece.Position.X:0.##},{piece.Position.Y:0.##}, facing {piece.Angle:0.#}°";
                     break;
@@ -737,6 +747,7 @@ public static class Cli
             {
                 var itemId = a.At(3, "the catalogue item (tecton catalogue lists them)");
                 var storeyText = a.Option("storey"); var at = a.Option("at"); var angleText = a.Option("angle");
+                var free = a.Flag("free");
                 a.RejectUnknown();
                 var item = catalogue.Find(itemId) ?? catalogue.Find("tecton/" + itemId) ?? throw new NodeNotFound($"no catalogue item '{itemId}' (see tecton catalogue)");
                 var fullId = catalogue.Items.First(x => x.Item == item).Id;
@@ -745,8 +756,10 @@ public static class Cli
                 var pos = Properties.ParsePosition(at, Vector3.Zero);
                 float? angle = angleText == null ? null : float.TryParse(angleText, NumberStyles.Float, CultureInfo.InvariantCulture, out var av) ? av : throw new UsageException("--angle must be degrees");
                 var piece = Interiors.NewPiece(settings, fullId, storey, Interiors.ToBuilding(p, b, new Vector2(pos.X, pos.Z)), angle, scene.Plan);
+                // things that belong against a wall go to the nearest one, unless placed exactly (--angle) or --free
+                var snapped = !free && angle == null && Interiors.SnapToWall(p, b, plan, piece, item, null);
                 settings.Added.Add(piece);
-                done = $"added {item.Name} as {Interiors.AddedPrefix}{piece.Id} on storey {storey}";
+                done = $"added {item.Name} as {Interiors.AddedPrefix}{piece.Id} on storey {storey}{(snapped ? $", against the wall at {piece.Position.X:0.##},{piece.Position.Y:0.##}" : "")}";
                 break;
             }
             case "wall" or "split" or "merge" or "door":

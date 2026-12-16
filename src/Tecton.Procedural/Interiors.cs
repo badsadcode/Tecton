@@ -11,6 +11,8 @@ public sealed record PlanRoom(string Id, string Kind, int Storey, string? Flat, 
     public string? Name { get; init; }
     /// <summary>The kind the generator chose, when the author changed it.</summary>
     public string? GeneratedKind { get; init; }
+    /// <summary>Its rectangles in the interior's frame (u, v; min and max), on its walls' centre lines.</summary>
+    public IReadOnlyList<(Vector2 Min, Vector2 Max)> FrameRects { get; init; } = [];
 }
 /// <summary>A doorway: the middle of its sill (project plan), the way it is passed, its width.</summary>
 public sealed record PlanDoor(int Storey, Vector2 Position, Vector2 Normal, float Width, string From, string To);
@@ -43,6 +45,14 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
     public IReadOnlyList<PlanWall> Walls { get; init; } = [];
     /// <summary>The rooms follow a plan the author drew (else the generator's).</summary>
     public bool Drawn { get; init; }
+    /// <summary>The interior's frame in project space (x, z): rooms are rectangles in it (u along <see cref="FrameU"/>,
+    /// v along <see cref="FrameIn"/>), so walls run along its axes.</summary>
+    public Vector2 FrameOrigin { get; init; }
+    public Vector2 FrameU { get; init; } = Vector2.UnitX;
+    public Vector2 FrameIn { get; init; } = Vector2.UnitY;
+    public Vector2 ToFrame(Vector2 project) { var d = project - FrameOrigin; return new Vector2(Vector2.Dot(d, FrameU), Vector2.Dot(d, FrameIn)); }
+    public Vector2 FromFrame(Vector2 uv) => FrameOrigin + FrameU * uv.X + FrameIn * uv.Y;
+
     /// <summary>The door leaves (T30), drawn the architect's way: the hinge, where the leaf shuts and where it stands
     /// open, its length; by storey.</summary>
     public IReadOnlyList<PlanSwing> Swings { get; init; } = [];
@@ -155,6 +165,31 @@ public static class Interiors
     {
         var origin = p.ToProjectSpace(b)(Vector2.Zero);
         return Geometry.Plan.Inverse(new Transform { Rotation = p.TotalRotation(b) }, project - origin);
+    }
+
+    /// <summary>
+    /// Puts an added piece against a wall (T31): back to the wall, front into the room, clear of doorways. With
+    /// <paramref name="within"/> only when its back is that close to a wall already (dragging), else the nearest wall.
+    /// Pieces that don't stand against walls (a table, the tree) aren't moved. True when it was.
+    /// </summary>
+    public static bool SnapToWall(Project p, BuildingNode b, InteriorPlan plan, AddedPiece piece, Catalogue.Item item, float? within)
+    {
+        if (!item.AgainstWall) return false;
+        var toProject = p.ToProjectSpace(b);
+        var centre = toProject(piece.Position);
+        // its footprint as it stands (front towards +z at 0°), for how near a wall it is already
+        var th = piece.Angle * MathF.PI / 180;
+        Vector2 front = new(MathF.Sin(th), MathF.Cos(th)), side = new(front.Y, -front.X);
+        var footprint = new[] { (1, 1), (-1, 1), (-1, -1), (1, -1) }
+            .Select(k => toProject(piece.Position + side * (k.Item1 * item.Width / 2) + front * (k.Item2 * item.Depth / 2))).ToList();
+        if (WallSnap.Snap(plan, piece.Storey, centre, item.Width, item.Depth, within, AddedPrefix + piece.Id, within != null ? footprint : null) is not { } s) return false;
+        piece.Position = ToBuilding(p, b, s.Centre);
+        // the facing, turned back into the building's own plan; 0° faces +z there
+        var f = ToBuilding(p, b, s.Centre + s.Facing) - piece.Position;
+        piece.Angle = ((MathF.Atan2(f.X, f.Y) * 180 / MathF.PI) % 360 + 360) % 360;
+        piece.Angle = MathF.Round(piece.Angle * 1000) / 1000;
+        piece.Position = new Vector2(MathF.Round(piece.Position.X * 1000) / 1000, MathF.Round(piece.Position.Y * 1000) / 1000);
+        return true;
     }
 
     /// <summary>A new piece from the catalogue, numbered after the building's others, squared up with its rooms
@@ -333,7 +368,8 @@ public static class Interiors
             var big = r.Rects.OrderByDescending(q => (q.Max.X - q.Min.X) * (q.Max.Y - q.Min.Y)).First();
             c = P(m.Frame.Plan((big.Min.X + big.Max.X) / 2, (big.Min.Y + big.Max.Y) / 2));
             var edit = edits?.Rooms.FirstOrDefault(e => e.Id == r.Id);
-            return new PlanRoom(r.Id, r.Kind, r.Storey, r.Flat, quads, r.Area, c) { Name = edit?.Name, GeneratedKind = edit?.Kind != null ? generatedKinds?.GetValueOrDefault(r.Id) : null };
+            return new PlanRoom(r.Id, r.Kind, r.Storey, r.Flat, quads, r.Area, c)
+                { Name = edit?.Name, GeneratedKind = edit?.Kind != null ? generatedKinds?.GetValueOrDefault(r.Id) : null, FrameRects = r.Rects.ToList() };
         }).ToList();
         var doors = m.Doors.Select(d => new PlanDoor(m.StoreyAt(d.Position.Y + 0.1f), P(new Vector2(d.Position.X, d.Position.Z)), D(new Vector2(d.Normal.X, d.Normal.Z)), d.Width, d.From, d.To)).ToList();
         var items = m.Furniture.Select(f => new PlanItem(m.StoreyAt(f.Floor + 0.1f), f.Kind, f.Room, Quad(f.Min, f.Max),
@@ -350,7 +386,10 @@ public static class Interiors
                             walls.Add(new PlanWall(st.Storey, st.Rooms[i].Id, st.Rooms[j].Id, F(w.From), F(w.To), towards));
                         }
         return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items)
-            { SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI, Walls = walls, Drawn = edits?.Mode == InteriorMode.Authored && edits.Plan != null };
+            {
+                SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI, Walls = walls, Drawn = edits?.Mode == InteriorMode.Authored && edits.Plan != null,
+                FrameOrigin = P(m.Frame.Plan(0, 0)), FrameU = D(m.Frame.U), FrameIn = D(m.Frame.In),
+            };
     }
 
     /// <summary>A building made of nothing but the interior, for writing it as its own GLB with the exterior's pivot.</summary>

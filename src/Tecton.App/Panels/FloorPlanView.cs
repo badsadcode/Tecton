@@ -35,6 +35,12 @@ public sealed class FloorPlanView : Control
     /// <summary>Delete on a picked doorway.</summary>
     public event Action<PlanDoor>? DoorRemoved;
 
+    /// <summary>Set by the panel: where a dragged piece would land (it may snap to a wall, T31), or null: just moved.</summary>
+    public Func<PlanItem, Vector2, bool, Vector2[]?>? Landing { get; set; }
+    /// <summary>The last drag was made with Alt held: no snapping.</summary>
+    public bool FreeDrag { get; private set; }
+    private bool _alt;
+
     private PlanWall? _wallHover, _wallDrag;
     private float _wallDelta;
     private PlanDoor? _door;
@@ -117,7 +123,7 @@ public sealed class FloorPlanView : Control
         foreach (var f in _plan.Furniture.Where(f => f.Storey == _storey))
         {
             var picked = f.Id == _itemId;
-            var quad = picked && _dragFrom != null ? f.Quad.Select(q => q + _drag).ToArray() : f.Quad;
+            var quad = picked && _dragFrom != null ? Landing?.Invoke(f, _drag, _alt) ?? f.Quad.Select(q => q + _drag).ToArray() : f.Quad;
             // generated pieces grey, edited green, added from the catalogue blue, the picked one yellow
             dc.DrawGeometry(B(picked ? "#66dbbc7f" : f.Added ? "#557fbbb3" : f.Edited ? "#55a7c080" : "#33d3c6aa"),
                 new Pen(B(picked ? "#dbbc7f" : f.Added ? "#7fbbb3" : f.Edited ? "#a7c080" : "#9da9a0"), picked ? 2 : 1), Poly(quad));
@@ -243,6 +249,7 @@ public sealed class FloorPlanView : Control
             InvalidateVisual();
             return;
         }
+        _alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         var d = _fromScreen(e.GetPosition(this)) - from;
         _drag = new Vector2(MathF.Round(d.X / 0.05f) * 0.05f, MathF.Round(d.Y / 0.05f) * 0.05f);   // 5 cm steps
         InvalidateVisual();
@@ -260,6 +267,7 @@ public sealed class FloorPlanView : Control
             InvalidateVisual();
             return;
         }
+        FreeDrag = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         if (_dragFrom != null && _itemId != null && _drag.Length() >= 0.05f) Moved?.Invoke(_itemId, _drag);
         _dragFrom = null;
         _drag = Vector2.Zero;
@@ -318,6 +326,29 @@ public sealed class FloorPlanPanel : DockPanel
     private InteriorPlan? _plan;
     private Func<Vector2, Vector2>? _toBuilding;
     private Tecton.Catalogue.Catalogue? _catalogue;
+    private Tecton.Model.Project? _project;
+    /// <summary>How near a wall a dropped piece's back must be to snap to it (metres).</summary>
+    private const float SnapWithin = 0.4f;
+
+    private Tecton.Catalogue.Item? ItemOf(Tecton.Model.AddedPiece a) => (_catalogue ?? Tecton.Catalogue.Catalogue.For(null)).Find(a.Item);
+
+    /// <summary>Where a dragged added piece would land: moved by the drag, then against a wall if it snaps; its footprint
+    /// in project space (null: not an added piece, the view just moves the outline).</summary>
+    private Vector2[]? Landing(PlanItem it, Vector2 drag, bool free)
+    {
+        if (_building is not { } b || _project == null || _plan == null || Added(it.Id) is not { } a || ItemOf(a) is not { } item) return null;
+        var copy = new Tecton.Model.AddedPiece { Id = a.Id, Item = a.Item, Storey = a.Storey, Angle = a.Angle,
+            Position = a.Position + Tecton.Geometry.Plan.Inverse(new Tecton.Model.Transform { Rotation = _rotation }, drag) };
+        if (free || !Interiors.SnapToWall(_project, b, _plan, copy, item, SnapWithin)) return null;
+        // the footprint: its centre, front and side in project space
+        var toProject = _project.ToProjectSpace(b);
+        var c = toProject(copy.Position);
+        var th = copy.Angle * MathF.PI / 180;
+        var front = toProject(copy.Position + new Vector2(MathF.Sin(th), MathF.Cos(th))) - c;
+        var side = new Vector2(-front.Y, front.X);
+        float w = item.Width / 2, d = item.Depth / 2;
+        return [c + side * w + front * d, c - side * w + front * d, c - side * w - front * d, c + side * w - front * d];
+    }
 
     /// <summary>Set by the window: edits the building's drawn plan (T29) as one undo step; returns why not, or null.</summary>
     public Func<Tecton.Model.BuildingNode, Func<BadBuilding.Interior.AuthoredPlan, Interiors.PlanContext, string?>, string, string?>? EditPlan { get; set; }
@@ -340,7 +371,17 @@ public sealed class FloorPlanPanel : DockPanel
             if (_building == null) return;
             // project-space move → the building's own plan (edits stay right when the building turns)
             var local = Tecton.Geometry.Plan.Inverse(new Tecton.Model.Transform { Rotation = _rotation }, d);
-            if (Added(id) != null) Edit?.Invoke(_building, s => { if (Added(s, id) is { } a) a.Position += local; }, "move furniture");
+            if (Added(id) != null)
+            {
+                var free = _view.FreeDrag;
+                Edit?.Invoke(_building, s =>
+                {
+                    if (Added(s, id) is not { } a) return;
+                    a.Position += local;
+                    // a piece that stands against walls goes back to one when it's dropped near it (T31); Alt: as dropped
+                    if (!free && _project != null && _plan != null && ItemOf(a) is { } item) Interiors.SnapToWall(_project, _building, _plan, a, item, SnapWithin);
+                }, "move furniture");
+            }
             else Edit?.Invoke(_building, s => Piece(s, id).Offset += local, "move furniture");
         };
         _view.TurnOrRemove += (id, remove) =>
@@ -349,6 +390,7 @@ public sealed class FloorPlanPanel : DockPanel
             if (Added(id) != null) { if (remove) RemoveAdded(_building, id); else TurnAdded(_building, id, 90); return; }
             Edit?.Invoke(_building, s => { var p = Piece(s, id); if (remove) p.Removed = true; else p.Turns = (p.Turns + 1) % 4; }, remove ? "remove furniture" : "turn furniture");
         };
+        _view.Landing = Landing;
         _view.WallMoved += (w, by) => Plan(pl => PlanEdits.MoveWall(pl, w.A, w.B, by), "move a wall");
         _view.DoorRemoved += d => Plan(pl => PlanEdits.RemoveDoor(pl, d.From, d.To, null), "remove a doorway", (pl, ctx) =>
         {
@@ -396,6 +438,8 @@ public sealed class FloorPlanPanel : DockPanel
         Edit?.Invoke(b, s =>
         {
             var piece = Interiors.NewPiece(s, item, storey, _toBuilding(at), null, plan);
+            // things that belong against a wall start against the room's nearest one (T31)
+            if (_project != null && ItemOf(piece) is { } it) Interiors.SnapToWall(_project, b, plan, piece, it, null);
             s.Added.Add(piece);
             id = Interiors.AddedPrefix + piece.Id;
         }, "add furniture");
@@ -417,8 +461,9 @@ public sealed class FloorPlanPanel : DockPanel
     }
 
     public void Show(InteriorPlan? plan, int storey, string? why, Tecton.Model.BuildingNode? building, float rotation,
-        Func<Vector2, Vector2>? toBuilding = null, Tecton.Catalogue.Catalogue? catalogue = null)
+        Func<Vector2, Vector2>? toBuilding = null, Tecton.Catalogue.Catalogue? catalogue = null, Tecton.Model.Project? project = null)
     {
+        _project = project;
         _building = building;
         _rotation = rotation;
         if (!ReferenceEquals(plan, _plan)) _refused = null;   // a new plan: the last refusal is old news
@@ -444,12 +489,17 @@ public sealed class FloorPlanPanel : DockPanel
         {
             var cat = (_catalogue ?? Tecton.Catalogue.Catalogue.For(null)).Find(piece.Item);
             _editor.Children.Add(Head(cat?.Name ?? piece.Item));
-            _editor.Children.Add(Note($"Added from the catalogue ({piece.Item}{(cat?.NamePl != null ? $", {cat.NamePl}" : "")}). Drag it in the plan; R turns it, Delete removes it."));
+            _editor.Children.Add(Note($"Added from the catalogue ({piece.Item}{(cat?.NamePl != null ? $", {cat.NamePl}" : "")}). Drag it in the plan{(cat is { AgainstWall: true } ? " (near a wall it snaps to it; hold Alt not to)" : "")}; R turns it, Delete removes it."));
             var turns = new Avalonia.Controls.Primitives.UniformGrid { Columns = 3 };
             turns.Children.Add(Btn("↺ 15°", () => TurnAdded(b, added.Id, 15)));
             turns.Children.Add(Btn("⟲ 90°", () => TurnAdded(b, added.Id, 90)));
             turns.Children.Add(Btn("↻ 15°", () => TurnAdded(b, added.Id, -15)));
             _editor.Children.Add(turns);
+            if (cat is { AgainstWall: true })
+                _editor.Children.Add(Btn("⇥ Against the wall", () => Edit?.Invoke(b, s =>
+                {
+                    if (Added(s, added.Id) is { } a && _project != null && _plan != null) Interiors.SnapToWall(_project, b, _plan, a, cat, null);
+                }, "put furniture against the wall")));
             _editor.Children.Add(Btn("✕ Remove", () => RemoveAdded(b, added.Id)));
         }
         else if (_view.PickedItem is { } item)
