@@ -132,6 +132,30 @@ public sealed class SetProperty(string id, string key, string? value) : IOperati
     }
 }
 
+/// <summary>Sets (or clears) the project's geographic placement: done by OSM imports, undoable like any edit.</summary>
+public sealed class SetGeo(GeoReference? geo) : IOperation
+{
+    private GeoReference? _old;
+    public string Description => "set the geographic placement";
+    public void Apply(Project p) { _old = p.Geo; p.Geo = geo; }
+    public void Revert(Project p) => p.Geo = _old;
+}
+
+/// <summary>Replaces what a node knows about its OSM feature (a refresh brought new tags or geometry).</summary>
+public sealed class SetOsmRef(string id, OsmRef? osm) : IOperation
+{
+    private OsmRef? _old;
+    public string Description => $"update the OpenStreetMap data of '{id}'";
+    public void Apply(Project p)
+    {
+        var n = p.Find(id) ?? throw new OperationException($"no node '{id}'");
+        if (n.Locked) throw new OperationException($"'{n.Name}' is locked");
+        _old = n.Source.Osm;
+        n.Source.Osm = osm;
+    }
+    public void Revert(Project p) => p.Find(id)!.Source.Osm = _old;
+}
+
 /// <summary>Several operations as one step: all apply or none do, and one undo reverts them all.</summary>
 public sealed class Batch(string description, IReadOnlyList<IOperation> ops) : IOperation
 {

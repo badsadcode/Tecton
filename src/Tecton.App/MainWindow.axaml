@@ -21,6 +21,9 @@
             <MenuItem x:Name="MenuSave" Header="_Save" InputGesture="Ctrl+S" />
             <MenuItem x:Name="MenuSaveAs" Header="Save _As…" InputGesture="Ctrl+Shift+S" />
             <Separator />
+            <MenuItem x:Name="MenuOsm" Header="_Import from OpenStreetMap…" InputGesture="Ctrl+I" />
+            <MenuItem x:Name="MenuOsmRefresh" Header="_Refresh from OpenStreetMap…" />
+            <Separator />
             <MenuItem x:Name="MenuExport" Header="_Export for games…" InputGesture="Ctrl+E" />
             <Separator />
             <MenuItem x:Name="MenuQuit" Header="_Quit" InputGesture="Ctrl+Q" />

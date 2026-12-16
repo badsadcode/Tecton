@@ -92,6 +92,8 @@ public partial class MainWindow : Window
         MenuSave.Click += async (_, _) => await Save();
         MenuSaveAs.Click += async (_, _) => await SaveAs();
         MenuExport.Click += async (_, _) => await Export();
+        MenuOsm.Click += async (_, _) => await ImportOsm();
+        MenuOsmRefresh.Click += async (_, _) => await RefreshOsm();
         MenuQuit.Click += (_, _) => Close();
         MenuUndo.Click += (_, _) => _doc.Undo();
         MenuRedo.Click += (_, _) => _doc.Redo();
@@ -142,6 +144,7 @@ public partial class MainWindow : Window
             (true, false, Key.S) => async () => await Save(),
             (true, true, Key.S) => async () => await SaveAs(),
             (true, false, Key.E) => async () => await Export(),
+            (true, false, Key.I) => async () => await ImportOsm(),
             (true, false, Key.Q) => Close,
             (true, false, Key.R) => Reroll,
             (true, false, Key.D) => () => Duplicate(variants: false),
@@ -215,9 +218,13 @@ public partial class MainWindow : Window
             {
                 BuildingNode b => $"{b.Generator.Style ?? "auto"}{(b.Facts.Levels is { } l ? $" · {l} fl" : "")}",
                 ReferenceNode r => $"{r.Width:0.#} m",
+                StreetNode st => $"{st.HalfWidth * 2:0.#} m",
+                GroupNode g when g.Children.Count > 0 && g.Children.All(c => c is StreetNode) => $"{g.Children.Count}",
                 _ => $"{n.Children.Count}",
             };
-            return new TreeItem(n.Id, n.Kind, n.Name.Length > 0 ? n.Name : n.Id, detail, !n.Visible, n.Children.Select(Item).ToList());
+            // a group of streets is one row: a hundred street names would bury the buildings
+            var streetsOnly = n is GroupNode && n.Children.Count > 0 && n.Children.All(c => c is StreetNode);
+            return new TreeItem(n.Id, streetsOnly ? "streets" : n.Kind, n.Name.Length > 0 ? n.Name : n.Id, detail, !n.Visible, streetsOnly ? [] : n.Children.Select(Item).ToList());
         }
         _syncingTree = true;
         Tree.ItemsSource = _doc.Project.Nodes.Select(Item).ToList();
@@ -240,7 +247,7 @@ public partial class MainWindow : Window
 
     private static Control TreeRow(TreeItem item)
     {
-        var icon = item.Kind switch { "site" => "◫", "group" => "▤", "reference" => "▨", _ => "⌂" };
+        var icon = item.Kind switch { "site" => "◫", "group" => "▤", "reference" => "▨", "streets" or "street" => "═", _ => "⌂" };
         var row = new DockPanel { LastChildFill = true };
         var detail = new TextBlock { Text = item.Detail, FontSize = 11.5, Foreground = PropertiesPanel.Res("GreyBrush"), Margin = new Thickness(8, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(detail, Dock.Right);
@@ -249,7 +256,7 @@ public partial class MainWindow : Window
         {
             Text = $"{icon}  {item.Label}", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             Opacity = item.Hidden ? 0.45 : 1,
-            Foreground = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") },
+            Foreground = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" or "streets" or "street" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") },
         });
         return row;
     }
@@ -399,6 +406,59 @@ public partial class MainWindow : Window
             _doc.SelectMany(copies.Select(c => c.Id));
     }
 
+    private async Task ImportOsm()
+    {
+        var p = _doc.Project;
+        (double, double)? lookingAt = null;
+        if (p.Geo?.Projection != null && p.Geo.Latitude != null)
+        {
+            var t = View.Camera.Target;
+            lookingAt = Geo.OsmImport.ToGeo(p.Geo)(new Vector2(t.X, t.Z));
+        }
+        var dlg = new OsmDialog(p, lookingAt);
+        await dlg.ShowDialog(this);
+        if (dlg.Result is not { } result) return;
+        var r = result.Report;
+        if (Run(result.Op, $"Imported {r.Buildings} building(s), {r.Parts} part(s) and {r.Streets} street(s) from OpenStreetMap. {Geo.OsmImport.Attribution}."))
+        {
+            _doc.Select(null);
+            View.FrameAll();
+        }
+    }
+
+    private async Task RefreshOsm()
+    {
+        var p = _doc.Project;
+        var site = p.Walk().Select(e => e.Node).OfType<SiteNode>().FirstOrDefault(s => s.Tags.ContainsKey("osm:bbox"));
+        Geo.OsmData data;
+        try
+        {
+            if (site != null)
+            {
+                Say("Downloading the latest OpenStreetMap data…");
+                data = await Geo.OsmDownload.FetchAsync(Geo.GeoBox.ParseBbox(site.Tags["osm:bbox"]));
+            }
+            else
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Newer OpenStreetMap data", AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("OpenStreetMap XML") { Patterns = ["*.osm", "*.xml"] }],
+                });
+                if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+                data = Geo.OsmData.Read(path);
+            }
+            var (op, report) = Geo.OsmRefresh.Refresh(p, data, addNew: true);
+            if (await OsmRefreshDialog.Confirm(this, report))
+                Run(op, $"Refreshed from OpenStreetMap: {report.Changes.Count} change(s), {report.NewInOsm.Count} new, {report.Conflicts.Count} conflict(s) kept as you had them.");
+            else Say("Refresh not applied.");
+        }
+        catch (Exception e) when (e is FormatException or HttpRequestException or TaskCanceledException or IOException or OperationException)
+        {
+            Say($"Couldn't refresh: {e.Message}");
+        }
+    }
+
     private async Task AddReference()
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -542,7 +602,8 @@ public partial class MainWindow : Window
         if (await ConfirmDiscard()) { _closeConfirmed = true; Close(); }
     }
 
-    /// <summary>--select &lt;node&gt;, --view top|perspective, --tool draw: for scripted screenshots and quick starts.</summary>
+    /// <summary>--select &lt;node&gt;, --frame &lt;node&gt;, --view top|perspective, --tool draw, --orbit &lt;deg&gt;, --pitch &lt;deg&gt;:
+    /// for scripted screenshots and quick starts.</summary>
     private void ApplyStartupOptions()
     {
         var args = Environment.GetCommandLineArgs();
@@ -551,5 +612,7 @@ public partial class MainWindow : Window
         if (Opt("--view") == "top") SetView(top: true);
         if (Opt("--tool") == "draw") View.SetTool(Tool.DrawFootprint);
         if (Opt("--orbit") is { } o && float.TryParse(o, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw)) { View.Camera.Yaw = yaw; View.FrameAll(); }
+        if (Opt("--pitch") is { } pt && float.TryParse(pt, NumberStyles.Float, CultureInfo.InvariantCulture, out var pitch)) View.Camera.Pitch = pitch;
+        if (Opt("--frame") is { } fr && _doc.Project.Resolve(fr, out _) is { } fn) { _doc.Select(fn.Id); View.FrameSelection(); _doc.Select(null); }
     }
 }

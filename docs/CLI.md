@@ -41,9 +41,21 @@ dotnet run --project src/Tecton.Cli -- help
 | `validate <file> [--generate]` | check the model; `--generate` also runs BadBuilding's own checks |
 | `generate <file> [<node>]` | generate and report style, storeys, height, roof, triangles, issues; writes nothing |
 | `export <file> --out <dir> [--node <node>]` | write GLB + LODs + Noor manifests per building and the placement manifest |
+| `osm import <file> (--osm <data.osm> \| --around <lat,lon> [--radius 150] \| --bbox <minlon,minlat,maxlon,maxlat>) [--name] [--projection "<PROJ>" \| --baltic-drive] [--no-streets] [--server osm\|overpass\|<url>]` | import real buildings (and streets) from OpenStreetMap into a new site |
+| `osm refresh <file> (--osm <data.osm> \| --download) [--add-new]` | update OSM buildings from newer data; edits are kept, conflicts reported |
+| `geo <file> (--latlon <lat,lon> \| --xz <x,z>)` | convert between latitude/longitude and project coordinates |
 | `render <file> --out <png> [--width] [--height] [--top] [--yaw] [--pitch] [--node]` | a picture of the project (or one node), no GPU needed; `--top` is a plan facing north |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |
+
+## Example: a real street
+```bash
+tecton new prozna.tct
+tecton osm import prozna.tct --around 52.2368,21.0040 --radius 150 --baltic-drive --name "Ulica Próżna"
+tecton render prozna.tct --out prozna.png
+tecton export prozna.tct --out out/prozna
+```
+Map data © OpenStreetMap contributors, ODbL 1.0: keep the attribution with anything you publish.
 
 ## Example: a street in five commands
 ```bash

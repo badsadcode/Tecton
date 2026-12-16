@@ -8,7 +8,8 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 - **The devlog:** [docs/devlog/index.html](docs/devlog/index.html), in plain words (served by GitHub Pages from `/docs`)
 - **Why things are the way they are:** [docs/DECISIONS.md](docs/DECISIONS.md)
 
-**Status: milestone 1½, hands on.** A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
+**Status: milestone 2, real places.** Import real buildings and streets from OpenStreetMap (File › Import, or
+`tecton osm import`), refresh them later without losing edits, in Baltic Drive's projection or a local one. A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
 direct manipulation (corners, moving, turning), multi-selection, duplicate/copy/paste, reference pictures to trace,
 a properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
 [BadBuilding](https://github.com/badsadcode/BadBuilding) (all 15 of its styles), game export and the `tecton`
@@ -51,7 +52,8 @@ dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
 | Ctrl+D / Ctrl+Shift+D | duplicate / duplicate as variants (new seeds) |
 | Ctrl+C, X, V · Ctrl+Z, Y | clipboard · undo, redo |
 
-Add › Reference image… lays a site plan or map screenshot on the ground to trace over. On a machine without a GPU,
+Add › Reference image… lays a site plan or map screenshot on the ground to trace over. **Ctrl+I** imports a real
+area from OpenStreetMap. On a machine without a GPU,
 set `TECTON_SOFTWARE_GL=1` first.
 
 The command line:

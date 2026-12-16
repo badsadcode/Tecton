@@ -30,7 +30,7 @@ public sealed class PropertiesPanel : UserControl
     private bool _refreshing;
     private StackPanel? _issues;
 
-    private static readonly string[] Groups = ["General", "Picture", "Generation", "Facts"];
+    private static readonly string[] Groups = ["General", "Picture", "Street", "Generation", "Facts"];
     private static readonly HashSet<string> GenerationKeys = ["style", "preset", "seed", "footprint", "holes"];
     private static readonly HashSet<string> GeneralKeys = ["name", "visible", "locked", "position", "rotation", "origin"];
     private static readonly string[] RoofShapes = ["flat", "gabled", "hipped", "pyramidal", "skillion", "gambrel", "mansard", "half-hipped"];
@@ -145,7 +145,7 @@ public sealed class PropertiesPanel : UserControl
     }
 
     private static string GroupOf(PropertyDef d) =>
-        GeneralKeys.Contains(d.Key) ? "General" : GenerationKeys.Contains(d.Key) ? "Generation" : d.Kinds.Contains("reference") ? "Picture" : "Facts";
+        GeneralKeys.Contains(d.Key) ? "General" : GenerationKeys.Contains(d.Key) ? "Generation" : d.Kinds.Contains("reference") ? "Picture" : d.Kinds.Contains("street") ? "Street" : "Facts";
 
     private static string Label(string key) => key switch
     {

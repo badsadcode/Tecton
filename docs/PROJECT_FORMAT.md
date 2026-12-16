@@ -31,13 +31,13 @@ Every node has:
 
 | key | type | meaning |
 |---|---|---|
-| `kind` | `site` \| `group` \| `building` \| `reference` | must come first in the object |
+| `kind` | `site` \| `group` \| `building` \| `reference` \| `street` | must come first in the object |
 | `id` | text | permanent and unique in the project. Tecton makes `b_` / `s_` / `g_` + 8 hex digits; any unique text works |
 | `name` | text | for people; not unique |
 | `transform` | `{ "position": [x, y, z], "rotation": degrees }` | relative to the parent; rotation about +Y, counter-clockwise from above |
 | `visible` | bool | hidden nodes are not exported and are no one's neighbours |
 | `locked` | bool | refuses every change except unlocking |
-| `source` | `{ "origin", "osm"?, "note"? }` | `origin`: `handcrafted`, `procedural`, `osm`, `imported`. `osm`: `{ "type": "way"\|"relation", "id", "tags": {…} }` |
+| `source` | `{ "origin", "osm"?, "note"? }` | `origin`: `handcrafted`, `procedural`, `osm`, `imported`. `osm`: `{ "type": "way"\|"relation", "id", "version"?, "geometry"?, "tags": {…} }`; `geometry` fingerprints the outline as imported (DECISIONS T20) |
 | `tags` | map text → text | the author's own metadata; Tecton never reads it |
 | `children` | list of nodes | `site` and `group` only |
 
@@ -62,6 +62,20 @@ A picture lying on the ground to trace over; never exported.
 | `opacity` | 0–1 (default 0.6) |
 
 The picture's centre is the node's origin and its top edge faces north (−Z) before the node's rotation.
+
+### `street`
+A street's centre line, as context for the buildings beside it (they face it); never exported.
+
+| key | meaning |
+|---|---|
+| `points` | `[[x, z], …]` in the node's own space, at least 2 |
+| `half_width` | metres |
+
+### Tags Tecton itself uses
+| tag | on | meaning |
+|---|---|---|
+| `osm:part_of` | building | the OSM outline (`way/123`) this building:part belongs to; parts of one building stack |
+| `osm:bbox` | site | the area it was imported from (`minlon,minlat,maxlon,maxlat`), for refreshes |
 
 ## Clipboard
 Copying in the app puts `{"format": "tecton.clipboard", "nodes": [...]}` on the clipboard: the same node JSON as
@@ -107,6 +121,12 @@ above. Pasting gives every node a new id; copies of OSM buildings lose their OSM
 ## The export manifest (`<project>.tecton-export.json`)
 Written by `tecton export` beside one folder per building (Noor Interchange files, see BadBuilding's README).
 `format: "tecton.export"`, `format_version: 1`, `project`, `units`, `axes`, `geo`, `attribution`, and `assets`:
-`node_id`, `name`, `kind`, `asset_id` (UUID v5, stable), `origin`, `replaces` (`"osm:way/123"` or absent), `status`
+`node_id`, `name`, `kind`, `asset_id` (UUID v5, stable), `origin`, `replaces` (`"osm:way/123"` or absent), `part_of`
+(`"osm:way/123"` for a building:part: the OSM building it belongs to), `status`
 (`pass`/`warn`/`error`), `model` and `manifest` (relative paths), `position` (where the model's origin goes, project
 space), `rotation` (degrees about +Y), `triangles`.
+
+### Placing exports in a game's world
+`geo.projection` and `geo.origin` say where project space is: a point `(x, z)` is projection coordinates
+`(x + origin.x, z + origin.z)` with z pointing south. With Baltic Drive's projection that sum **is** a Baltic
+Drive world position (its X east, Z = −north), so `position + origin` places a model directly in that world.

@@ -25,6 +25,8 @@ public static class Validator
             else if (!seen.Add(n.Id)) issues.Add(new(Severity.Error, "node.duplicate_id", n.Id, $"id '{n.Id}' is used more than once"));
             if (parent != null && !parent.IsContainer) issues.Add(new(Severity.Error, "node.bad_parent", n.Id, $"a {parent.Kind} cannot hold other nodes"));
             if (n is BuildingNode b) CheckBuilding(b, issues);
+            if (n is StreetNode st && st.Points.Count < 2)
+                issues.Add(new(Severity.Error, "street.too_few_points", st.Id, $"{st.Name}: a street needs at least 2 points"));
             if (n is ReferenceNode r)
             {
                 if (string.IsNullOrWhiteSpace(r.Image)) issues.Add(new(Severity.Error, "reference.no_image", r.Id, $"{r.Name}: no image file"));
@@ -56,10 +58,15 @@ public static class Validator
         {
             var (a, b) = (shapes[i], shapes[j]);
             if (a.Min.X > b.Max.X || b.Min.X > a.Max.X || a.Min.Y > b.Max.Y || b.Min.Y > a.Max.Y) continue;
+            // parts of one OSM building stack and nest by design (a tower over its podium)
+            if (a.B.Tags.GetValueOrDefault("osm:part_of") is { } owner && b.B.Tags.GetValueOrDefault("osm:part_of") == owner) continue;
+            if (IsOsmPart(a.B) && IsOsmPart(b.B)) continue;
             if (Plan.Overlap(a.Pts, b.Pts, tolerance))
                 issues.Add(new(Severity.Warning, "buildings.overlap", a.B.Id, $"{a.B.Name} overlaps {b.B.Name}"));
         }
     }
+
+    private static bool IsOsmPart(BuildingNode b) => b.Source.Osm?.Tags.ContainsKey("building:part") == true;
 
     private static bool Shown(Project p, Node n)
     {

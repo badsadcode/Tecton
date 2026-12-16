@@ -42,11 +42,17 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Undoing back to the saved state clears "unsaved" (T16).
 - [x] 68 tests, and every feature above driven by a robot mouse on a virtual screen.
 
-## Milestone 2 — real places (next)
-- OSM import: a local `.osm`/`.pbf` file or an area downloaded online; select buildings on a map.
-- Facts remember their source per field (mapped, author, inferred) so a refresh can tell an edit from old data.
-- Refresh from OSM keeps edits and reports conflicts instead of overwriting.
-- Neighbour context from outside the selection (streets, buildings not imported) and ground heights.
+## Milestone 2 — real places (first cut done, 16 December 2026)
+- [x] OSM import from a local `.osm` file or downloaded (OSM API or Overpass) around a point (T17).
+- [x] Buildings, multipolygons with courtyards, building parts grouped under their outline, entrances, facts from
+      tags, OSM identity, attribution; streets as context that facades face (T18).
+- [x] Projections: Lambert conformal conic (Baltic Drive) and transverse Mercator, checked against PROJ; project
+      origin near the site (T19). `tecton geo` converts between latitude/longitude and project coordinates.
+- [x] Refresh that keeps edits and reports conflicts, gone and new buildings (T20).
+- [x] Exports say which OSM feature each model replaces, and which building a part belongs to.
+- [x] App: File › Import from OpenStreetMap (Ctrl+I) and Refresh, with a report before applying. 97 tests.
+- [ ] Next: pick the area on an actual map in the app; `.osm.pbf` files; ground heights (terrain sampling from a
+      DEM or the game); shop nodes for shop fronts (BadBuilding D10); neighbours outside the imported area.
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

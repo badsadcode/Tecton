@@ -17,6 +17,11 @@ public sealed class OsmRef
     public required long Id { get; set; }
     /// <summary>The tags as imported, untouched: the evidence behind the building's facts.</summary>
     public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>The feature's OSM version when imported, if the data said.</summary>
+    public int? Version { get; set; }
+    /// <summary>A fingerprint of the outline as imported (project space, to the centimetre). When the node's outline
+    /// still has it, nobody has edited the shape, and a refresh may replace it (see OsmRefresh).</summary>
+    public string? Geometry { get; set; }
     public override string ToString() => $"{Type}/{Id}";
 }
 
@@ -45,6 +50,7 @@ public sealed class Transform
 [JsonDerivedType(typeof(GroupNode), "group")]
 [JsonDerivedType(typeof(BuildingNode), "building")]
 [JsonDerivedType(typeof(ReferenceNode), "reference")]
+[JsonDerivedType(typeof(StreetNode), "street")]
 public abstract class Node
 {
     [JsonPropertyOrder(-10)] public required string Id { get; set; }
@@ -58,7 +64,7 @@ public abstract class Node
     [JsonPropertyOrder(-4)] public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyOrder(100)] public List<Node> Children { get; set; } = [];
 
-    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", _ => "node" };
+    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", StreetNode => "street", _ => "node" };
     /// <summary>Whether this kind may hold children (a building's parts are not nodes yet).</summary>
     [JsonIgnore] public bool IsContainer => this is SiteNode or GroupNode;
 }
@@ -146,4 +152,17 @@ public sealed class ReferenceNode : Node
     public float Width { get; set; } = 50;
     /// <summary>0 invisible .. 1 opaque.</summary>
     public float Opacity { get; set; } = 0.6f;
+}
+
+/// <summary>
+/// A street's centre line, as context: buildings turn their best face towards it (BadBuilding's facade exposure: a
+/// kamienica's dressed front, shop fronts, the main door). Streets aren't exported (roads are the game's business,
+/// concept §16); they only inform the buildings beside them.
+/// </summary>
+public sealed class StreetNode : Node
+{
+    /// <summary>The centre line, plan points in the node's own space.</summary>
+    public List<System.Numerics.Vector2> Points { get; set; } = [];
+    /// <summary>Half the width of the carriageway, metres.</summary>
+    public float HalfWidth { get; set; } = 4;
 }

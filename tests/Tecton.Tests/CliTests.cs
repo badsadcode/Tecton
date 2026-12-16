@@ -121,6 +121,42 @@ public class CliTests
     }
 
     [Fact]
+    public void OsmImportRefreshAndGeo()
+    {
+        Run("new", P);
+        var osm = Path.Combine(_dir, "street.osm");
+        var data = OsmFixture.Street();
+        // write the fixture as a file the CLI can read
+        File.WriteAllText(osm, Xml(data));
+        var r = Json("osm", "import", P, "--osm", osm, "--name", "Próżna", "--baltic-drive");
+        Assert.True(r.GetProperty("ok").GetBoolean(), r.ToString());
+        Assert.Equal(3, r.GetProperty("buildings").GetInt32());
+        Assert.StartsWith("+proj=lcc", r.GetProperty("projection").GetString());
+        var g = Json("geo", P, "--latlon", "52.23,21.0");
+        var back = Json("geo", P, "--xz", $"{g.GetProperty("x").GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture)},{g.GetProperty("z").GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        Assert.Equal(52.23, back.GetProperty("lat").GetDouble(), 1e-6);
+        var refresh = Json("osm", "refresh", P, "--osm", osm);
+        Assert.Equal(0, refresh.GetProperty("updated").GetInt32());
+        File.WriteAllText(osm, "<html>not osm</html>");
+        Assert.Equal(Exit.BadFile, Run("osm", "refresh", P, "--osm", osm).Code);
+        Assert.Equal(Exit.Usage, Run("osm", "import", P, "--around", "152,21").Code);
+    }
+
+    private static string Xml(OsmFixture f)
+    {
+        // OsmFixture builds OsmData; for the CLI test we need its XML, so rebuild it the same way
+        var d = f.Data();
+        var sb = new System.Text.StringBuilder("<?xml version=\"1.0\"?><osm version=\"0.6\">");
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (d.Bounds is { } b) sb.Append(string.Format(inv, "<bounds minlat=\"{0}\" minlon=\"{1}\" maxlat=\"{2}\" maxlon=\"{3}\"/>", b.MinLat, b.MinLon, b.MaxLat, b.MaxLon));
+        static string T(IReadOnlyDictionary<string, string> t) => string.Concat(t.Select(kv => $"<tag k=\"{System.Security.SecurityElement.Escape(kv.Key)}\" v=\"{System.Security.SecurityElement.Escape(kv.Value)}\"/>"));
+        foreach (var n in d.Nodes.Values) sb.Append(string.Format(inv, "<node id=\"{0}\" lat=\"{1:R}\" lon=\"{2:R}\">{3}</node>", n.Id, n.Lat, n.Lon, T(n.Tags)));
+        foreach (var w in d.Ways.Values) sb.Append($"<way id=\"{w.Id}\">{string.Concat(w.Nodes.Select(x => $"<nd ref=\"{x}\"/>"))}{T(w.Tags)}</way>");
+        foreach (var r in d.Relations.Values) sb.Append($"<relation id=\"{r.Id}\">{string.Concat(r.Members.Select(m => $"<member type=\"{m.Type}\" ref=\"{m.Ref}\" role=\"{m.Role}\"/>"))}{T(r.Tags)}</relation>");
+        return sb.Append("</osm>").ToString();
+    }
+
+    [Fact]
     public void RenderWritesAPicture()
     {
         Run("new", P);

@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-003" class="current"><span class="date">16 Dec 2026</span>003 · Hands on</a></li>
+      <li><a href="#entry-004" class="current"><span class="date">16 Dec 2026</span>004 · Real places</a></li>
+      <li><a href="#entry-003"><span class="date">16 Dec 2026</span>003 · Hands on</a></li>
       <li><a href="#entry-002"><span class="date">15 Dec 2026</span>002 · The window</a></li>
       <li><a href="#entry-001"><span class="date">15 Dec 2026</span>001 · Tecton gets a skeleton</a></li>
     </ol>
@@ -161,6 +162,121 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 004 ============================== -->
+    <article class="entry" id="entry-004">
+      <div class="meta">
+        <span class="pill green">Entry 004</span>
+        <span>16 December 2026, later</span>
+        <span>·</span>
+        <span>Milestone 2: real places</span>
+      </div>
+      <h2>Real places</h2>
+      <p class="dek">Until today, every street in Tecton was made up. This one isn't: it's ulica Próżna in Warsaw, give or take a window.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Tecton can now pull real buildings from OpenStreetMap: type in a spot, pick a radius, and a few seconds later
+        the real block is there, with real heights, roofs, addresses and names. Change whatever you like. When the map
+        gets updated later, Tecton brings in the new information <i>without</i> undoing your changes.
+      </div>
+
+      <figure>
+        <img src="img/m2-prozna12.jpg" alt="A tall ochre pre-war tenement on a street corner with shop windows on its ground floor, next to a block of flats with orange balconies, surrounded by other city buildings and grey streets." loading="lazy">
+        <figcaption><b>Próżna 12 and its neighbours, imported from OpenStreetMap.</b> The footprint, storeys and
+          "historic" tag come from the map; the style, windows and details come from BadBuilding. Note the shop windows
+          on the ground floor: they face the <i>real</i> street, because Tecton now imports streets too.
+          <i>Map data © OpenStreetMap contributors, ODbL 1.0.</i></figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Where do the buildings come from?</h3>
+      <p><b>OpenStreetMap</b> is a free map of the world, drawn by millions of volunteers. Besides roads it has the
+        outline of almost every building, and often a few facts about it: how many storeys, how tall, what kind of
+        roof, when it was built, its address, sometimes its name. It doesn't know what the windows look like or what's
+        inside. That's where BadBuilding steps in and makes a believable guess.</p>
+      <p>In Tecton: <b>File › Import from OpenStreetMap</b>, type the spot's coordinates (right-click anywhere on
+        openstreetmap.org to copy them), choose how far around it to grab, press Import. Tecton downloads that patch of
+        map and builds every building in it. A whole block takes a couple of seconds.</p>
+      <figure>
+        <img src="img/m2-dialog.jpg" alt="Tecton's Import from OpenStreetMap dialog: a centre given as latitude and longitude, a radius of 150 metres, an option to open a file instead, a site name, a projection choice and a Streets checkbox." loading="lazy">
+        <figcaption><b>The import dialog.</b> Download around a point or open a map file you already have.</figcaption>
+      </figure>
+
+      <h3><span class="num">2</span>It brings the details, too</h3>
+      <div class="cards">
+        <div class="card"><h4>Names and addresses</h4><p>Synagoga Nożyków, Kamienica Brenkina, Saski Crescent,
+          Próżna 7… Buildings arrive with the names people know them by.</p></div>
+        <div class="card"><h4>Courtyards</h4><p>Tenements built around a yard come in with the yard as a hole in the
+          middle, and BadBuilding cuts a gate passage so you can actually get in.</p></div>
+        <div class="card"><h4>Tall buildings in pieces</h4><p>Towers are often mapped as stacked parts (a wide podium,
+          a slim tower on top). Tecton keeps them together, so the tower doesn't grow a firewall where it sits on its podium.</p></div>
+        <div class="card"><h4>Front doors and streets</h4><p>Mapped entrances become doors. Streets come in too, so every
+          building knows which way is "the front".</p></div>
+      </div>
+      <figure>
+        <img src="img/m2-map.jpg" alt="A top-down plan of the imported neighbourhood: grey streets including a wide diagonal avenue, and the outlines of dozens of buildings." loading="lazy">
+        <figcaption><b>The neighbourhood from above</b>, drawn by Tecton from the imported data: 65 buildings and
+          117 streets around plac Grzybowski. <i>Map data © OpenStreetMap contributors, ODbL 1.0.</i></figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>The map changes. Your work doesn't.</h3>
+      <p>Maps get updated: someone adds the right number of storeys, fixes a wall, maps a new house. <b>File ›
+        Refresh</b> downloads the area again and compares three things for every building: what it looked like when you
+        imported it, what it looks like in Tecton now, and what the map says today. Then it follows one simple rule:</p>
+      <ul class="next">
+        <li><b>You didn't touch it?</b> It follows the map. (I tested this with Próżna 12 gaining a storey on the map: Tecton said "levels 6 → 7" and updated it.)</li>
+        <li><b>You changed it?</b> Your version stays. If the map changed the same thing, Tecton tells you
+          ("OpenStreetMap now says 8, Tecton has 9: kept Tecton's"), so you can decide.</li>
+        <li><b>Gone from the map?</b> Reported, never deleted. <b>New on the map?</b> Listed, and added if you say so.</li>
+      </ul>
+      <p>You see the whole report before anything changes, and the entire refresh is one Ctrl+Z.</p>
+
+      <h3><span class="num">4</span>Ready for Baltic Drive</h3>
+      <p>This is where Tecton and Baltic Drive start speaking the same language. Choose <b>Baltic Drive</b> as the
+        projection when importing, and every building lands at the same spot it occupies in the game's world,
+        to the millimetre. (Literally: I checked the maths against the professional mapping library the game's own
+        tools use, and they agree to within 2 mm across Poland and the Baltics.) Every exported building also says which
+        real building it replaces, so the game can one day swap its generated version for your hand-improved one.</p>
+
+      <figure>
+        <img src="img/m2-app.jpg" alt="Tecton with a real neighbourhood loaded: the project tree lists real addresses like Próżna 6, Zielna 41/43, Saski Crescent and Synagoga Nożyków; the 3D view shows the imported area with a tall tower." loading="lazy">
+        <figcaption><b>A real neighbourhood in Tecton.</b> The tree on the left reads like a street directory.
+          <i>Map data © OpenStreetMap contributors, ODbL 1.0.</i></figcaption>
+      </figure>
+
+      <div class="stats">
+        <div class="stat"><div class="n">65</div><div class="l">real buildings around plac Grzybowski, imported in a quarter of a second</div></div>
+        <div class="stat"><div class="n">2 mm</div><div class="l">worst disagreement with the professional mapping library</div></div>
+        <div class="stat"><div class="n">97</div><div class="l">automatic tests, all green</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">edits lost to a map refresh</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">⌨️</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>My robot doesn't speak Polish</h4>
+          <p>I test the app with a robot that types and clicks for me. I asked it to name the imported site
+            <b>"Ulica Próżna"</b>. It typed <b>"Ulica Pr"</b>, met the letter <b>ó</b>, said
+            <i>"Invalid multi-byte sequence encountered"</i>, and gave up on the rest of the street.</p>
+          <p class="verdict">Tecton itself is fine with ó, ż, ł and friends: the names from the map came through perfectly.
+            It's only my robot that needs Polish lessons. Until then, it gets to work on ulica Pr.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Pick the area on a real map</b> inside Tecton, instead of typing coordinates.</li>
+        <li><b>Hills.</b> Right now everything stands on flat ground. Real streets slope, and buildings should too.</li>
+        <li><b>Shops where the map says shops are</b>, instead of BadBuilding's educated guesses.</li>
+        <li>And, once Tom has tried it on Windows, whatever the first real user finds.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Now with a home address. The obelisk is still not on the map, and that's how we like it.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 003 ============================== -->
     <article class="entry" id="entry-003">
       <div class="meta">
@@ -518,6 +634,6 @@
   </main>
 </div>
 
-<footer>Tecton devlog · Bad Ideas Works · <i>Where bad ideas receive suspiciously serious engineering.</i></footer>
+<footer>Tecton devlog · Bad Ideas Works · <i>Where bad ideas receive suspiciously serious engineering.</i><br>Map pictures: Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL 1.0.</footer>
 </body>
 </html>

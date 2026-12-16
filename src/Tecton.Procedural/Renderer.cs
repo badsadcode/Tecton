@@ -26,7 +26,7 @@ public sealed record RenderOptions
 /// </summary>
 public static class Renderer
 {
-    private static readonly Vector3 Sky = Hex(0x2d353b), Ground = Hex(0x3b4642), GridMinor = Hex(0x435049), GridMajor = Hex(0x56635c);
+    private static readonly Vector3 Sky = Hex(0x2d353b), Ground = Hex(0x3b4642), GridMinor = Hex(0x435049), GridMajor = Hex(0x56635c), Road = Hex(0x5a5f5c);
 
     public static (byte[] Png, List<SceneMesh> Meshes) Render(Project p, RenderOptions o)
     {
@@ -75,6 +75,23 @@ public static class Renderer
             color[i] = Vector3.Lerp(c, Sky, fade);
             var clip = Vector4.Transform(new Vector4(g, 1), vp);
             depth[i] = clip.Z / clip.W + 1e-4f;
+        }
+
+        // Streets: flat ribbons on the ground, under the buildings.
+        foreach (var (n, _) in p.Walk())
+        {
+            if (n is not StreetNode st || st.Points.Count < 2 || !Bridge.Shown(p, st)) continue;
+            var pts = st.Points.Select(p.ToProjectSpace(st)).ToList();
+            var y = p.BaseHeight(st) + 0.02f;
+            for (var i = 0; i + 1 < pts.Count; i++)
+            {
+                var d = pts[i + 1] - pts[i];
+                if (d.LengthSquared() < 1e-6f) continue;
+                var nrm = Vector2.Normalize(new Vector2(-d.Y, d.X)) * st.HalfWidth;
+                Vector3 V(Vector2 q) => new(q.X, y, q.Y);
+                Triangle(V(pts[i] + nrm), V(pts[i] - nrm), V(pts[i + 1] - nrm), Road, vp, w, h, color, depth);
+                Triangle(V(pts[i] + nrm), V(pts[i + 1] - nrm), V(pts[i + 1] + nrm), Road, vp, w, h, color, depth);
+            }
         }
 
         var sun = Vector3.Normalize(new Vector3(0.45f, 0.82f, 0.36f));

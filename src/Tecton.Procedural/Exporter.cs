@@ -10,7 +10,7 @@ namespace Tecton.Procedural;
 
 /// <summary>One exported asset and where it goes in the project.</summary>
 public sealed record ExportedAsset(
-    string NodeId, string Name, string Kind, Guid AssetId, string Origin, string? Replaces,
+    string NodeId, string Name, string Kind, Guid AssetId, string Origin, string? Replaces, string? PartOf,
     string Folder, string Model, string Manifest, Vector3 Position, float Rotation, string Status, int Triangles);
 
 /// <summary>
@@ -43,9 +43,11 @@ public static class Exporter
             var id = Ids.AssetId(p, b);
             var origin = b.Source.Origin.ToString().ToLowerInvariant();
             var replaces = b.Source.Osm is { } o ? $"osm:{o.Type}/{o.Id}" : null;
+            // a building:part also names the OSM building it is part of (games often know only the outline)
+            var partOf = b.Tags.GetValueOrDefault("osm:part_of") is { } po ? $"osm:{po}" : null;
             if (!g.Ok)
             {
-                assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, slug, "", "", Vector3.Zero, 0, "error", 0));
+                assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, "", "", Vector3.Zero, 0, "error", 0));
                 continue;
             }
             var folder = Path.Combine(outDir, slug);
@@ -54,12 +56,12 @@ public static class Exporter
             var pivot = BB.Export.Noor.Pivot(g.Building);
             var xz = p.ToProjectSpace(b)(new Vector2(pivot.X, pivot.Z));
             var pos = new Vector3(xz.X, p.BaseHeight(b) + pivot.Y, xz.Y);
-            assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
+            assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
                 pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles));
         }
 
         var attribution = new List<string>(p.Geo?.Attribution ?? []);
-        if (assets.Any(a => a.Replaces != null) && !attribution.Any(a => a.Contains("OpenStreetMap")))
+        if (assets.Any(a => a.Replaces != null || a.PartOf != null) && !attribution.Any(a => a.Contains("OpenStreetMap")))
             attribution.Add("Map data © OpenStreetMap contributors, ODbL 1.0");
 
         var manifest = new
@@ -75,7 +77,7 @@ public static class Exporter
             Attribution = attribution,
             Assets = assets.Select(a => new
             {
-                a.NodeId, a.Name, a.Kind, AssetId = a.AssetId.ToString("D"), a.Origin, a.Replaces, a.Status,
+                a.NodeId, a.Name, a.Kind, AssetId = a.AssetId.ToString("D"), a.Origin, a.Replaces, a.PartOf, a.Status,
                 Model = a.Model == "" ? null : a.Model, Manifest = a.Manifest == "" ? null : a.Manifest,
                 a.Position, a.Rotation, a.Triangles,
             }),

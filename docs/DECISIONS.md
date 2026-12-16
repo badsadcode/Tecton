@@ -121,3 +121,38 @@ Avalonia), capped at 4096 px.
 `History.Position` identifies the state of the project (the last applied edit), and the document remembers it
 when saving: undoing back to the saved state clears the unsaved mark, redoing sets it again. Work recovered from an
 autosave stays unsaved until it is saved.
+
+## T17 — OpenStreetMap import: features keep their identity, parts are the building
+`Tecton.Core/Geo`: an OSM XML reader, the importer, the refresher, the downloader (no dependencies). Buildings come
+from closed ways and multipolygon relations (outer ways joined end to end, courtyards as holes); every one keeps
+its OSM type, id, version and tags, and its facts are read from the tags (`OsmFacts`, in the property table's
+keys and formats). An outline with `building:part` features inside becomes a group of those parts (each tagged
+`osm:part_of`), as OSM 3D renderers do: the parts carry the real heights, and BadBuilding is told which parts
+belong together (D20). `entrance=*` nodes become doors. Features count when their centroid is inside the area.
+Seeds come from the OSM id, so the same building looks the same in every project. Attribution is added to the
+project. Exports name the feature a model `replaces` and, for parts, the building it is `part_of`.
+Downloads use the main OSM API's `map` call by default (fine for a site; Overpass is optional) and identify
+themselves only as Tecton.
+
+## T18 — Streets are context, not content
+Highways (not footways, paths or areas) are imported as `street` nodes with a half width from `width=*` or the
+road class, grouped under "Streets", drawn in the viewport and in renders, and passed to BadBuilding as street
+lines: that is what makes a kamienica's dressed front, shop windows and main door face the real street. They are
+never exported (roads are the game's, concept §16).
+
+## T19 — Projections in Tecton, checked against PROJ
+Tecton implements the two projections it needs, ellipsoidal WGS84, without PROJ: Lambert conformal conic (Baltic
+Drive's `+proj=lcc +lat_1=53 +lat_2=67 +lat_0=58 +lon_0=20`) and transverse Mercator (Krüger series). Both match
+pyproj to 2 mm in the tests; anything else is refused rather than approximated. A project without a projection gets
+a local transverse Mercator centred on its first import. The project's (0, 0) is put on a round number (10 m) near
+the site, because single-precision positions hundreds of kilometres from the origin lose centimetres. With Baltic
+Drive's projection, a project point plus `geo.origin` is exactly a Baltic Drive world position (x east, z = −north).
+
+## T20 — Refresh keeps the author's work
+`tecton osm refresh` and File › Refresh compare three versions of each OSM building: what was imported (the tags
+and an outline fingerprint stored on the node), what it is now, and what the new data says. A fact or outline the
+author never touched follows OSM; one the author changed stays, and if OSM changed it as well that is reported as a
+conflict. Buildings gone from OSM are reported, never deleted; new ones are reported and can be added. Per-field
+sources are therefore implicit (a fact equal to what the tags said is "from OSM") rather than stored, which keeps
+the file simple. The fingerprint covers exactly what is stored (position and outline, bit for bit), so it never
+flickers on rounding. A refresh is one undo step, and the app shows the report before applying anything.

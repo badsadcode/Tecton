@@ -64,6 +64,11 @@ public static class Cli
         new("export", "tecton export <file.tct> --out <dir> [--node <node>] [--json]", "Write game-ready files: GLB + LODs + Noor manifests + placement manifest", ExportCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--json]",
             "Draw a picture of the project (no GPU or window needed)", RenderCmd),
+        new("osm", "tecton osm import <file.tct> (--osm <data.osm> | --around <lat,lon> [--radius 150] | --bbox <minlon,minlat,maxlon,maxlat>)\n" +
+                   "             [--name <site>] [--projection \"<PROJ>\" | --baltic-drive] [--no-streets] [--server osm|overpass|<url>] [--json]\n" +
+                   "       tecton osm refresh <file.tct> (--osm <data.osm> | --download) [--add-new] [--server ...] [--json]",
+            "Import real buildings and streets from OpenStreetMap, or bring imported ones up to date without losing edits", Osm),
+        new("geo", "tecton geo <file.tct> (--latlon <lat,lon> | --xz <x,z>) [--json]", "Convert between latitude/longitude and project coordinates", GeoCmd),
         new("styles", "tecton styles [--json]", "List the building styles", Styles),
         new("properties", "tecton properties [--kind <site|group|building>] [--json]", "List the properties 'set' understands", PropertiesCmd),
     ];
@@ -96,6 +101,7 @@ public static class Cli
         catch (ArgumentException e) { return Fail(ctx, Exit.Refused, "refused", e.Message); }
         catch (NotSupportedException e) { return Fail(ctx, Exit.Refused, "refused", e.Message); }
         catch (IOException e) { return Fail(ctx, Exit.BadFile, "io", e.Message); }
+        catch (FormatException e) { return Fail(ctx, Exit.BadFile, "bad_data", e.Message); }
         catch (UnauthorizedAccessException e) { return Fail(ctx, Exit.BadFile, "io", e.Message); }
         catch (Exception e) { return Fail(ctx, Exit.Internal, "internal", $"internal error, please report: {e}"); }
     }
@@ -448,6 +454,108 @@ public static class Cli
         File.WriteAllBytes(outPath, png);
         c.Emit(new { Ok = true, Path = outPath, o.Width, o.Height, Buildings = meshes.Count, Triangles = meshes.Sum(m => m.TriangleCount) });
         c.Line($"Rendered {meshes.Count} building(s) to {outPath} ({o.Width}×{o.Height}).");
+        return Exit.Ok;
+    }
+
+    private static (double, double) LatLon(string s)
+    {
+        var a = s.Split(',');
+        if (a.Length != 2 || !double.TryParse(a[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+            !double.TryParse(a[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
+            throw new UsageException($"'{s}' is not lat,lon (e.g. 52.2369,21.0040)");
+        return (lat, lon);
+    }
+
+    private static Geo.OsmData FetchOrRead(Args a, Geo.GeoBox? box, Ctx c)
+    {
+        var file = a.Option("osm");
+        var server = a.Option("server") ?? "osm";
+        if (file != null) return Geo.OsmData.Read(file);
+        if (box == null) throw new UsageException("give --osm <file>, or an area to download");
+        c.Line($"Downloading {box.Value.ToBbox()} from {(server == "osm" ? "the OpenStreetMap API" : server)}…");
+        try { return Geo.OsmDownload.FetchAsync(box.Value, server).GetAwaiter().GetResult(); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new IOException($"download failed: {e.Message}", e); }
+    }
+
+    private static int Osm(Args a, Ctx c)
+    {
+        var sub = a.At(0, "import or refresh");
+        var path = a.At(1, "the project file");
+        var p = Load(path);
+        if (sub == "import")
+        {
+            var around = a.Option("around"); var bbox = a.Option("bbox"); var radiusText = a.Option("radius");
+            var name = a.Option("name"); var projection = a.Option("projection"); var bd = a.Flag("baltic-drive"); var noStreets = a.Flag("no-streets");
+            Geo.GeoBox? box = null;
+            if (around != null)
+            {
+                var (lat, lon) = LatLon(around);
+                var radius = radiusText == null ? 150 : double.Parse(radiusText, CultureInfo.InvariantCulture);
+                if (radius <= 0 || radius > Geo.OsmDownload.MaxRadius) throw new UsageException($"--radius must be above 0 and at most {Geo.OsmDownload.MaxRadius} m");
+                box = Geo.GeoBox.Around(lat, lon, radius);
+            }
+            else if (bbox != null) box = Geo.GeoBox.ParseBbox(bbox);
+            if (bd) projection = Geo.Projection.BalticDrive;
+            if (projection != null) Geo.Projection.Parse(projection);   // refuse a bad one before downloading
+            var data = FetchOrRead(a, box, c);
+            a.RejectUnknown();
+            var (op, r) = Geo.OsmImport.Import(p, data, new Geo.OsmImportOptions { Name = name, Area = box, Projection = projection, Streets = !noStreets });
+            Change(p, path, op);
+            c.Emit(new { Ok = true, Site = r.SiteId, r.Buildings, r.Parts, r.Streets, r.Skipped, r.Projection, Geo = p.Geo });
+            c.Line($"Imported {r.Buildings} building(s) ({r.Parts} part(s)) and {r.Streets} street(s) into site {r.SiteId}.");
+            c.Line($"Projection: {r.Projection}");
+            foreach (var sk in r.Skipped.Take(10)) c.Line($"  skipped {sk}");
+            if (r.Skipped.Count > 10) c.Line($"  … and {r.Skipped.Count - 10} more skipped");
+            c.Line(Geo.OsmImport.Attribution);
+            return Exit.Ok;
+        }
+        if (sub == "refresh")
+        {
+            var download = a.Flag("download"); var addNew = a.Flag("add-new");
+            Geo.GeoBox? box = null;
+            if (download)
+            {
+                var site = p.Walk().Select(e => e.Node).OfType<SiteNode>().FirstOrDefault(s => s.Tags.ContainsKey("osm:bbox"))
+                    ?? throw new OperationException("no site imported from OpenStreetMap remembers its area; use --osm <file>");
+                box = Geo.GeoBox.ParseBbox(site.Tags["osm:bbox"]);
+            }
+            var data = FetchOrRead(a, box, c);
+            a.RejectUnknown();
+            var (op, r) = Geo.OsmRefresh.Refresh(p, data, addNew);
+            Change(p, path, op);
+            c.Emit(new { Ok = true, r.Checked, r.Updated, r.Changes, r.Conflicts, r.Missing, r.NewInOsm });
+            c.Line($"Checked {r.Checked} building(s): {r.Updated} updated, {r.Conflicts.Count} conflict(s), {r.Missing.Count} gone from OSM, {r.NewInOsm.Count} new in OSM{(addNew && r.NewInOsm.Count > 0 ? " (imported)" : "")}.");
+            foreach (var x in r.Changes) c.Line($"  updated   {x}");
+            foreach (var x in r.Conflicts) c.Line($"  conflict  {x}");
+            foreach (var x in r.Missing) c.Line($"  gone      {x}");
+            foreach (var x in r.NewInOsm.Take(20)) c.Line($"  new       {x}");
+            return Exit.Ok;
+        }
+        throw new UsageException($"'{sub}' is not import or refresh");
+    }
+
+    private static int GeoCmd(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var ll = a.Option("latlon"); var xz = a.Option("xz");
+        a.RejectUnknown();
+        if (p.Geo?.Projection == null) throw new OperationException("the project has no geographic placement (import from OpenStreetMap, or set projection= with tecton project)");
+        var geo = p.Geo;
+        if (ll != null)
+        {
+            var (lat, lon) = LatLon(ll);
+            var v = Geo.OsmImport.ToPlan(geo)(lat, lon);
+            c.Emit(new { Ok = true, Lat = lat, Lon = lon, X = Math.Round(v.X, 3), Z = Math.Round(v.Y, 3) });
+            c.Line(string.Create(CultureInfo.InvariantCulture, $"{lat}, {lon} → x {v.X:0.###}, z {v.Y:0.###}"));
+        }
+        else if (xz != null)
+        {
+            var q = Properties.ParsePosition(xz, Vector3.Zero);
+            var (lat, lon) = Geo.OsmImport.ToGeo(geo)(new Vector2(q.X, q.Z));
+            c.Emit(new { Ok = true, X = q.X, Z = q.Z, Lat = Math.Round(lat, 8), Lon = Math.Round(lon, 8) });
+            c.Line(string.Create(CultureInfo.InvariantCulture, $"x {q.X}, z {q.Z} → {lat:0.########}, {lon:0.########}"));
+        }
+        else throw new UsageException("give --latlon <lat,lon> or --xz <x,z>");
         return Exit.Ok;
     }
 

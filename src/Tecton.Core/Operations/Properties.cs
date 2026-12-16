@@ -76,6 +76,8 @@ public static class Properties
         new("decay", "0..1", "0 kept, 1 a ruin", Building,
             n => F(B(n).Facts.Decay), (n, v) => B(n).Facts.Decay = ParseFloat(v, min: 0, max: 1)),
 
+        new("half_width", "metres", "Half the street's width: buildings within reach of it face the street", ["street"],
+            n => F(((StreetNode)n).HalfWidth), (n, v) => ((StreetNode)n).HalfWidth = ParseFloat(v, min: 0.5f) ?? 4),
         new("image", "path", "The picture: relative to the project file's folder, or absolute", Reference,
             n => R(n).Image, (n, v) => R(n).Image = Text(v) ?? throw new FormatException("a reference needs an image")),
         new("width", "metres", "How wide the picture is on the ground", Reference,

@@ -45,7 +45,27 @@ public static class Bridge
             var world = other.Footprint.Outer.Select(p.ToProjectSpace(other)).ToList();
             var (omin, omax) = Bounds(world);
             if (omin.X > max.X + NeighbourRange || omax.X < min.X - NeighbourRange || omin.Y > max.Y + NeighbourRange || omax.Y < min.Y - NeighbourRange) continue;
-            neighbours.Add(new BB.Model.Ring(world.Select(toLocal).ToList()) { Top = other.Facts.Height });
+            // Parts of the same OSM building say which heights they cover (BadBuilding D20): a podium doesn't blind the
+            // tower above it. Separate buildings only say how tall they are.
+            var samePart = b.Tags.GetValueOrDefault("osm:part_of") is { } owner && other.Tags.GetValueOrDefault("osm:part_of") == owner;
+            var top = other.Facts.Height ?? (other.Facts.Levels is { } l ? (other.Facts.MinHeight ?? 0) + l * 3f : null);
+            neighbours.Add(new BB.Model.Ring(world.Select(toLocal).ToList())
+            {
+                Top = samePart ? null : other.Facts.Height,
+                PartMin = samePart && top != null ? other.Facts.MinHeight ?? 0 : null,
+                PartTop = samePart ? top : null,
+            });
+        }
+
+        // Streets nearby, in the building's own space: they decide which walls are street fronts (BadBuilding D4).
+        var streets = new List<BB.Model.StreetLine>();
+        foreach (var (n, _) in p.Walk())
+        {
+            if (n is not StreetNode st || st.Points.Count < 2 || !Shown(p, st)) continue;
+            var pts = st.Points.Select(p.ToProjectSpace(st)).ToList();
+            var (smin, smax) = Bounds(pts);
+            if (smin.X > max.X + NeighbourRange || smax.X < min.X - NeighbourRange || smin.Y > max.Y + NeighbourRange || smax.Y < min.Y - NeighbourRange) continue;
+            streets.Add(new BB.Model.StreetLine(pts.Select(toLocal).ToList(), st.HalfWidth));
         }
 
         return new BB.Model.BuildingRequest
@@ -69,6 +89,7 @@ public static class Bridge
             Decay = f.Decay ?? 0f,
             Entrances = b.Entrances.Select(e => new BB.Model.Entrance(e.Position, e.Kind)).ToList(),
             Neighbours = neighbours,
+            Streets = streets,
             // Facts on an OSM building are mapped data unless the author changed them; until facts carry their own
             // source (roadmap), an OSM building's facts count as mapped, everything else as the author's request.
             FromOsm = b.Source.Origin == Origin.Osm,

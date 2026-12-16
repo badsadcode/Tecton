@@ -156,6 +156,7 @@ public sealed class ViewportControl : Panel
                 if (gen != _generation) return;
                 foreach (var m in built) _cache[m.NodeId] = m;
                 Busy = false;
+                if (_frameWhenDone) { _frameWhenDone = false; FrameAll(); }
                 Publish();
                 StatusChanged?.Invoke();
             });
@@ -216,22 +217,45 @@ public sealed class ViewportControl : Panel
 
     // ===================================================================== camera
 
+    /// <summary>Frames everything: by the generated meshes, or by the outlines while they're still being generated
+    /// (and again once they're done, so a fresh import or an opened project ends up well framed).</summary>
     public void FrameAll()
     {
-        var ms = _cache.Values.Where(m => m.Vertices.Length > 0).ToList();
-        if (ms.Count == 0) { Camera.Target = new(0, 4, 0); Camera.Distance = 90; }
-        else Camera.Frame(ms.Select(m => m.Min).Aggregate(Vector3.Min), ms.Select(m => m.Max).Aggregate(Vector3.Max));
+        var pts = _cache.Values.Where(m => m.Vertices.Length > 0).SelectMany(m => new[] { m.Min, m.Max }).ToList();
+        if (_project != null && (Busy || pts.Count == 0))
+        {
+            _frameWhenDone = Busy;
+            foreach (var b in Bridge.Buildings(_project))
+            {
+                var y = _project.BaseHeight(b);
+                var top = y + (b.Facts.Height ?? (b.Facts.Levels ?? 3) * 3f);
+                foreach (var q in b.Footprint.Outer.Select(_project.ToProjectSpace(b))) { pts.Add(new(q.X, y, q.Y)); pts.Add(new(q.X, top, q.Y)); }
+            }
+        }
+        if (pts.Count == 0) { Camera.Target = new(0, 4, 0); Camera.Distance = 90; }
+        else Camera.Frame(pts.Aggregate(Vector3.Min), pts.Aggregate(Vector3.Max));
         RebuildLines();
         _gl.Redraw();
     }
 
+    private bool _frameWhenDone;
+
     public void FrameSelection()
     {
+        _frameWhenDone = false;   // the user chose what to look at
         var ids = Highlighted();
         var pts = _cache.Values.Where(m => ids.Contains(m.NodeId) && m.Vertices.Length > 0).SelectMany(m => new[] { m.Min, m.Max }).ToList();
         if (_project != null)
             foreach (var id in ids)
                 if (_project.Find(id) is ReferenceNode r) pts.AddRange(ReferenceCorners(r, _refInfo.GetValueOrDefault(r.Id).Aspect is > 0 and var a ? a : 1));
+        if (pts.Count == 0 && _project != null)   // not generated yet: the outlines will do
+            foreach (var id in ids)
+                if (_project.Find(id) is BuildingNode b && Bridge.Shown(_project, b))
+                {
+                    var y = _project.BaseHeight(b);
+                    var top = y + (b.Facts.Height ?? (b.Facts.Levels ?? 3) * 3f);
+                    foreach (var q in b.Footprint.Outer.Select(_project.ToProjectSpace(b))) { pts.Add(new(q.X, y, q.Y)); pts.Add(new(q.X, top, q.Y)); }
+                }
         if (pts.Count == 0) { FrameAll(); return; }
         Camera.Frame(pts.Aggregate(Vector3.Min), pts.Aggregate(Vector3.Max));
         RebuildLines();
@@ -508,6 +532,7 @@ public sealed class ViewportControl : Panel
             switch (_drag)
             {
                 case Drag.Camera:
+                    _frameWhenDone = false;
                     var leftDrag = _button == PointerUpdateKind.LeftButtonPressed;
                     if (leftDrag && !shift && !Camera.Orthographic) Camera.Orbit(-(float)delta.X * 0.4f, (float)delta.Y * 0.3f);
                     else Camera.Pan((float)delta.X / w, (float)delta.Y / h, w / h);
@@ -617,6 +642,7 @@ public sealed class ViewportControl : Panel
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        _frameWhenDone = false;
         Camera.Zoom(MathF.Pow(0.88f, (float)e.Delta.Y));
         RebuildLines();
         _gl.Redraw();
@@ -714,7 +740,7 @@ public sealed class ViewportControl : Panel
     // ===================================================================== lines, handles, labels
 
     private static readonly Vector3 Minor = Rgb("#3a4449"), Major = Rgb("#4f5b5d"), AxisX = Rgb("#8f5a5c"), AxisZ = Rgb("#557b79"),
-        Outline = Rgb("#859289"), Selected = Rgb("#a7c080"), Draft = Rgb("#dbbc7f"), Closing = Rgb("#a7c080"), RefLine = Rgb("#7fbbb3");
+        Outline = Rgb("#859289"), Selected = Rgb("#a7c080"), Draft = Rgb("#dbbc7f"), Closing = Rgb("#a7c080"), RefLine = Rgb("#7fbbb3"), StreetCol = Rgb("#6d7c74");
 
     private static Vector3 Rgb(string hex)
     {
@@ -777,6 +803,22 @@ public sealed class ViewportControl : Panel
             }
             foreach (var (node, _) in _project.Walk())
             {
+                if (node is StreetNode st && st.Points.Count >= 2 && Bridge.Shown(_project, st))
+                {
+                    // the street's two edges, so its width reads at a glance
+                    var pts = st.Points.Select(_project.ToProjectSpace(st)).ToList();
+                    var sy = _project.BaseHeight(st) + 0.02f;
+                    var col = hl.Contains(st.Id) ? Selected : StreetCol;
+                    for (var i = 0; i + 1 < pts.Count; i++)
+                    {
+                        var dd = pts[i + 1] - pts[i];
+                        if (dd.LengthSquared() < 1e-6f) continue;
+                        var off = Vector2.Normalize(new Vector2(-dd.Y, dd.X)) * st.HalfWidth;
+                        foreach (var sgn in new[] { 1f, -1f })
+                            lines.Add(new(new(pts[i].X + off.X * sgn, sy, pts[i].Y + off.Y * sgn), new(pts[i + 1].X + off.X * sgn, sy, pts[i + 1].Y + off.Y * sgn), col));
+                    }
+                    continue;
+                }
                 if (node is not ReferenceNode r || !Bridge.Shown(_project, r)) continue;
                 var info = _refInfo.GetValueOrDefault(r.Id);
                 var corners = ReferenceCorners(r, info.Aspect == 0 ? 1 : info.Aspect).Select(c => new Vector2(c.X, c.Z)).ToList();
