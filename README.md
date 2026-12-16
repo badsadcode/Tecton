@@ -34,9 +34,6 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
-Drawn floor plans need BadBuilding's authored plans (its D48). Until that work is merged into BadBuilding's `main`,
-check out its branch `claude/authored-plans-kamienica-interiors`.
-
 ## Try it
 
 The desktop app:
