@@ -108,4 +108,30 @@ public class StairTests
         var (p2, b2) = Building("prl_block", 40, 12, 5);
         Assert.Contains("street door", Edit(p2, b2, (pl, _) => PlanEdits.TurnStairs(pl, 0)));
     }
+
+    [Fact]
+    public void AQuarterTurnWantsABigRoomAndThenClimbsAcross()
+    {
+        var (p, b) = Building("house", 10, 8, 2);
+        // in the 2.4 m hall a 4 m flight doesn't fit across: refused, with what to do
+        Assert.Contains("merge", Edit(p, b, (pl, _) => PlanEdits.QuarterTurn(pl, 0)));
+        // the hall merged with the rooms on the flight's side, on both storeys: now it fits
+        const string s0 = "tecton:b_1/interior/s0/", s1 = "tecton:b_1/interior/s1/";
+        foreach (var (hall, room) in new[] { (s0 + "hall0", s0 + "living0"), (s0 + "hall0", s0 + "kitchen0"), (s1 + "hall0", s1 + "bathroom0"), (s1 + "hall0", s1 + "bedroom0") })
+            Assert.Null(Edit(p, b, (pl, _) => PlanEdits.Merge(pl, hall, room)));
+        var before = Assert.Single(Scene.Build(p, b, "").Plan!.Stairs);
+        Assert.Null(Edit(p, b, (pl, _) => PlanEdits.QuarterTurn(pl, 0)));
+        var m = Scene.Build(p, b, "");
+        Assert.DoesNotContain(m.Issues, i => i.Code == "interior.unavailable");
+        var turned = Assert.Single(m.Plan!.Stairs);
+        Assert.True(MathF.Abs(Vector2.Dot(turned.Up, before.Up)) < 0.01f, "not a quarter turn");
+        // and it climbs
+        var world = WalkWorld.From(p, [m]);
+        var w = new Walker();
+        w.Place(world, Mid(turned.Quad) - turned.Up * 2.6f, m.Plan.FloorOf(0) + 0.5f);
+        var ground = w.Feet.Y;
+        w.Face(turned.Up);
+        for (var t = 0; t < 480; t++) w.Step(world, new Vector2(0, 1), 1 / 60f, false);
+        Assert.True(w.Feet.Y > ground + 2.5f, $"climbed only to {w.Feet.Y} from {ground}");
+    }
 }

@@ -131,16 +131,7 @@ public static class PlanEdits
         if (stair.Kind == "straight" && stair.Flight is { } fl)
         {
             fl.U0 += by.X; fl.U1 += by.X; fl.V0 += by.Y; fl.V1 += by.Y;
-            // the room it stands in on the ground floor, and its nearer side wall
-            var mid = new Vector2((fl.U0 + fl.U1) / 2, (fl.V0 + fl.V1) / 2);
-            var room = section.Storeys.OrderBy(s => s.Storey).First().Rooms.SelectMany(r => r.Rects).FirstOrDefault(q => mid.X > q.U0 && mid.X < q.U1 && mid.Y > q.V0 && mid.Y < q.V1);
-            if (room == null) return "the flight has to stand in a room";
-            float toU0 = fl.U0 - room.U0, toU1 = room.U1 - fl.U1;
-            if (MathF.Min(MathF.Abs(toU0), MathF.Abs(toU1)) > 0.5f) return "a house's flight stands against a wall: move it nearer one side of the room";
-            var shift = MathF.Abs(toU0) <= MathF.Abs(toU1) ? -toU0 : toU1;
-            fl.U0 += shift; fl.U1 += shift;
-            stair.WallAtU0 = MathF.Abs(toU0) <= MathF.Abs(toU1);
-            return null;
+            return FitFlight(section, stair, 0.5f, slide: false);
         }
         if (stair.Kind != "dogleg") return "that staircase can't be moved";
         var du = by.X;
@@ -153,6 +144,65 @@ public static class PlanEdits
                 MoveLine(st, false, line, v0, v1, du);
         stair.U += du;
         return null;
+    }
+
+    /// <summary>
+    /// Fits a house's flight into the room it stands in (on the ground floor): its closed side against the nearer wall
+    /// across the climb (within <paramref name="within"/>; BadBuilding builds flights against a wall, D45), and with
+    /// <paramref name="slide"/> along the climb too, to stay inside the room.
+    /// </summary>
+    private static string? FitFlight(AuthoredSection section, AuthoredStair stair, float within, bool slide)
+    {
+        var fl = stair.Flight!;
+        var mid = new Vector2((fl.U0 + fl.U1) / 2, (fl.V0 + fl.V1) / 2);
+        var room = section.Storeys.OrderBy(s => s.Storey).First().Rooms.FirstOrDefault(r => r.Rects.Any(q => mid.X > q.U0 && mid.X < q.U1 && mid.Y > q.V0 && mid.Y < q.V1));
+        if (room == null) return "the flight has to stand in a room";
+        // the room's extent around the flight: its rectangles that the flight's middle line crosses
+        var q0 = room.Rects.First(q => mid.X > q.U0 && mid.X < q.U1 && mid.Y > q.V0 && mid.Y < q.V1);
+        bool au = stair.AlongU;
+        if (slide)
+        {
+            float lo = au ? fl.U0 : fl.V0, hi = au ? fl.U1 : fl.V1;
+            // the room along the climb: the union of its rectangles on the flight's line
+            float rlo = room.Rects.Where(q => au ? mid.Y > q.V0 && mid.Y < q.V1 : mid.X > q.U0 && mid.X < q.U1).Min(q => au ? q.U0 : q.V0);
+            float rhi = room.Rects.Where(q => au ? mid.Y > q.V0 && mid.Y < q.V1 : mid.X > q.U0 && mid.X < q.U1).Max(q => au ? q.U1 : q.V1);
+            if (hi - lo > rhi - rlo) return $"the flight is {hi - lo:0.0} m long and the room only {rhi - rlo:0.0} m that way: merge it with the room beside it first";
+            var push = lo < rlo ? rlo - lo : hi > rhi ? rhi - hi : 0;
+            if (au) { fl.U0 += push; fl.U1 += push; } else { fl.V0 += push; fl.V1 += push; }
+        }
+        // across the climb: the nearer wall of the room's rectangle it stands in
+        float toLow = au ? fl.V0 - q0.V0 : fl.U0 - q0.U0, toHigh = au ? q0.V1 - fl.V1 : q0.U1 - fl.U1;
+        if (MathF.Min(MathF.Abs(toLow), MathF.Abs(toHigh)) > within) return "a house's flight stands against a wall: move it nearer one side of the room";
+        var shift = MathF.Abs(toLow) <= MathF.Abs(toHigh) ? -toLow : toHigh;
+        if (au) { fl.V0 += shift; fl.V1 += shift; } else { fl.U0 += shift; fl.U1 += shift; }
+        stair.WallAtU0 = MathF.Abs(toLow) <= MathF.Abs(toHigh);
+        return null;
+    }
+
+    /// <summary>
+    /// Turns a house's flight a quarter (T36, BadBuilding's D51) about its middle: up v, along u, down v, along -u, and
+    /// round again. It then slides to stay in its room and goes against the nearer wall across its new climb. A flight
+    /// is about four metres long, so a quarter turn wants a big room (merge the hall with a room first).
+    /// </summary>
+    public static string? QuarterTurn(AuthoredPlan p, int index)
+    {
+        var all = p.Sections.SelectMany(sec => sec.Stairs.Select(st => (sec, st))).ToList();
+        if (index < 0 || index >= all.Count) return "no such staircase";
+        var (section, stair) = all[index];
+        if (stair.Kind != "straight" || stair.Flight is not { } fl) return "a block's staircase starts at the street door: it can't be turned";
+        float len = stair.AlongU ? fl.U1 - fl.U0 : fl.V1 - fl.V0, wide = stair.AlongU ? fl.V1 - fl.V0 : fl.U1 - fl.U0;
+        var mid = new Vector2((fl.U0 + fl.U1) / 2, (fl.V0 + fl.V1) / 2);
+        // +v -> +u -> -v -> -u -> +v
+        (stair.AlongU, stair.Reverse) = (stair.AlongU, stair.Reverse) switch
+        {
+            (false, false) => (true, false),
+            (true, false) => (false, true),
+            (false, true) => (true, true),
+            _ => (false, false),
+        };
+        float hu = (stair.AlongU ? len : wide) / 2, hv = (stair.AlongU ? wide : len) / 2;
+        (fl.U0, fl.U1, fl.V0, fl.V1) = (mid.X - hu, mid.X + hu, mid.Y - hv, mid.Y + hv);
+        return FitFlight(section, stair, float.MaxValue, slide: true);
     }
 
     /// <summary>Turns a house's flight round (T35, BadBuilding's D50): it climbs the other way, from the same place.
@@ -220,6 +270,7 @@ public static class PlanEdits
         if (fa.Room.Kind == "stair" || fb.Room.Kind == "stair") return "a staircase can't be merged";
         if (SharedWall(fa.Room, fb.Room) is null) return "the two rooms aren't next to each other";
         fa.Room.Rects.AddRange(fb.Room.Rects);
+        Coalesce(fa.Room);
         fa.Storey.Rooms.Remove(fb.Room);
         fa.Storey.Doors.RemoveAll(d => d.From == a && d.To == b || d.From == b && d.To == a);
         foreach (var d in fa.Storey.Doors)
@@ -229,6 +280,28 @@ public static class PlanEdits
         }
         foreach (var e in fa.Section.Entrances.Where(e => e.Room == b)) e.Room = a;
         return null;
+    }
+
+    /// <summary>A room's rectangles that together make one rectangle become it (two sharing a whole side, again and
+    /// again): a merged room reads as the one room it is (BadBuilding wants a flight inside one rectangle, D45).</summary>
+    private static void Coalesce(AuthoredRoom room)
+    {
+        for (var joined = true; joined;)
+        {
+            joined = false;
+            for (var i = 0; i < room.Rects.Count && !joined; i++)
+                for (var j = 0; j < room.Rects.Count && !joined; j++)
+                {
+                    if (i == j) continue;
+                    PlanRect a = room.Rects[i], b = room.Rects[j];
+                    bool sideBySide = MathF.Abs(a.U1 - b.U0) < Eps && MathF.Abs(a.V0 - b.V0) < Eps && MathF.Abs(a.V1 - b.V1) < Eps;
+                    bool oneAbove = MathF.Abs(a.V1 - b.V0) < Eps && MathF.Abs(a.U0 - b.U0) < Eps && MathF.Abs(a.U1 - b.U1) < Eps;
+                    if (!sideBySide && !oneAbove) continue;
+                    room.Rects[i] = new PlanRect(a.U0, a.V0, sideBySide ? b.U1 : a.U1, oneAbove ? b.V1 : a.V1);
+                    room.Rects.RemoveAt(j);
+                    joined = true;
+                }
+        }
     }
 
     /// <summary>A doorway between two rooms on the wall they share, nearest <paramref name="near"/> along it (else in

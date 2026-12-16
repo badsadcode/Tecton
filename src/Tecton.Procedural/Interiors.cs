@@ -401,7 +401,7 @@ public static class Interiors
                 foreach (var st in sec.Stairs)
                 {
                     if (st.Kind == "straight" && st.Flight is { } fl)
-                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(fl.U0, fl.V0), new Vector2(fl.U1, fl.V1)), D(m.Frame.In * (st.Reverse ? -1 : 1)), st.Steps,
+                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(fl.U0, fl.V0), new Vector2(fl.U1, fl.V1)), D((st.AlongU ? m.Frame.U : m.Frame.In) * (st.Reverse ? -1 : 1)), st.Steps,
                             Enumerable.Range(0, Math.Max(1, sp.Levels - 1)).ToList()));
                     else if (st.Kind == "dogleg")
                     {

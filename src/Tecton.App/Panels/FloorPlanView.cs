@@ -635,7 +635,12 @@ public sealed class FloorPlanPanel : DockPanel
                 ? "Drag it along the front wall: its walls move with it on every storey. It stays behind the street door."
                 : "Drag the flight anywhere in its room: it moves on every storey and keeps its back to the nearer wall."));
             if (stairs.Kind == "straight")
-                _editor.Children.Add(Btn("⇅ Turn it round", () => Plan(pl => PlanEdits.TurnStairs(pl, stairs.Index), "turn the stairs round")));
+            {
+                var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
+                row.Children.Add(Btn("⇅ Turn round", () => Plan(pl => PlanEdits.TurnStairs(pl, stairs.Index), "turn the stairs round")));
+                row.Children.Add(Btn("↻ Quarter turn", () => Plan(pl => PlanEdits.QuarterTurn(pl, stairs.Index), "turn the stairs a quarter")));
+                _editor.Children.Add(row);
+            }
         }
         else if (_view.PickedDoor is { } door)
         {

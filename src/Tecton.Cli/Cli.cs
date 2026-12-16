@@ -74,7 +74,7 @@ public static class Cli
                     "       tecton plan <file.tct> <building> merge <room> <room>\n" +
                     "       tecton plan <file.tct> <building> door add|remove|swing <room> <room>\n" +
                     "       tecton plan <file.tct> <building> door leaf <room> <room> on|off\n" +
-                    "       tecton plan <file.tct> <building> stairs [<n>] [--move dx,dz] [--turn-round]\n" +
+                    "       tecton plan <file.tct> <building> stairs [<n>] [--move dx,dz] [--turn-round] [--quarter-turn]\n" +
                     "       tecton plan <file.tct> <building> generated",
             "Edit a floor plan: room kinds and names, furniture moved, turned, removed or added; walls moved, rooms split and merged, doorways added and removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
@@ -771,18 +771,19 @@ public static class Cli
                 var which = a.Positional.Count > 3 ? a.Positional[3] : "0";
                 var move = a.Option("move");
                 var turnRound = a.Flag("turn-round");
+                var quarter = a.Flag("quarter-turn");
                 a.RejectUnknown();
-                if (move == null && !turnRound) throw new UsageException("give --move dx,dz and/or --turn-round");
+                if (move == null && !turnRound && !quarter) throw new UsageException("give --move dx,dz, --turn-round and/or --quarter-turn");
                 var index = int.TryParse(which, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ix) && ix >= 0 && ix < plan.Stairs.Count ? ix
                     : throw new UsageException(plan.Stairs.Count == 0 ? "this interior has no staircase" : $"stairs are numbered 0 to {plan.Stairs.Count - 1}");
                 var d = move == null ? Vector3.Zero : Properties.ParsePosition(move, Vector3.Zero);
                 var by = new Vector2(Vector2.Dot(new Vector2(d.X, d.Z), plan.FrameU), Vector2.Dot(new Vector2(d.X, d.Z), plan.FrameIn));
-                if (Interiors.EditPlan(p, b, (pl, _) => (move == null ? null : PlanEdits.MoveStairs(pl, index, by)) ?? (turnRound ? PlanEdits.TurnStairs(pl, index) : null), out var json) is { } refused)
+                if (Interiors.EditPlan(p, b, (pl, _) => (move == null ? null : PlanEdits.MoveStairs(pl, index, by)) ?? (turnRound ? PlanEdits.TurnStairs(pl, index) : null) ?? (quarter ? PlanEdits.QuarterTurn(pl, index) : null), out var json) is { } refused)
                     throw new OperationException($"can't: {refused}");
                 settings.Mode = InteriorMode.Authored;
                 settings.Plan = json;
                 var noun = plan.Stairs[index].Kind == "dogleg" ? "staircase" : "stairs";
-                done = string.Join(" and ", new[] { move != null ? $"moved the {noun} {d.X:0.##},{d.Z:0.##} m" : null, turnRound ? $"turned the {noun} round" : null }.OfType<string>());
+                done = string.Join(" and ", new[] { move != null ? $"moved the {noun} {d.X:0.##},{d.Z:0.##} m" : null, turnRound ? $"turned the {noun} round" : null, quarter ? $"turned the {noun} a quarter" : null }.OfType<string>());
                 break;
             }
             case "wall" or "split" or "merge" or "door":

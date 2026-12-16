@@ -87,8 +87,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
       walker and follows its storey up the stairs (T34). 153 tests.
 - [x] Turning a flight round (16 December 2026): a house's flight climbs the other way, with BadBuilding's D50
       (T35). 154 tests.
-- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); a door part in Noor Interchange (Noor's call); a flight
-      turned a quarter.
+- [x] A quarter turn for a house's flight (16 December 2026), with BadBuilding's D51 (T36). Merged rooms join
+      their rectangles. 155 tests.
+- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); a door part in Noor Interchange (Noor's call); icons for
+      the app's buttons (docs/ICONS.md: Tom is finding them).
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.
