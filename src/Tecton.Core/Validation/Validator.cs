@@ -14,7 +14,8 @@ public sealed record Issue(Severity Severity, string Code, string? NodeId, strin
 /// </summary>
 public static class Validator
 {
-    public static List<Issue> Check(Project p)
+    /// <param name="projectFolder">Where the project file lives, to check that referenced files exist; null skips that.</param>
+    public static List<Issue> Check(Project p, string? projectFolder = null)
     {
         var issues = new List<Issue>();
         var seen = new HashSet<string>();
@@ -24,6 +25,13 @@ public static class Validator
             else if (!seen.Add(n.Id)) issues.Add(new(Severity.Error, "node.duplicate_id", n.Id, $"id '{n.Id}' is used more than once"));
             if (parent != null && !parent.IsContainer) issues.Add(new(Severity.Error, "node.bad_parent", n.Id, $"a {parent.Kind} cannot hold other nodes"));
             if (n is BuildingNode b) CheckBuilding(b, issues);
+            if (n is ReferenceNode r)
+            {
+                if (string.IsNullOrWhiteSpace(r.Image)) issues.Add(new(Severity.Error, "reference.no_image", r.Id, $"{r.Name}: no image file"));
+                else if (projectFolder != null && !File.Exists(Path.Combine(projectFolder, r.Image)))
+                    issues.Add(new(Severity.Warning, "reference.missing_image", r.Id, $"{r.Name}: image '{r.Image}' not found"));
+                if (r.Width <= 0) issues.Add(new(Severity.Error, "reference.width", r.Id, $"{r.Name}: width must be above 0"));
+            }
         }
         CheckOverlaps(p, issues);
         return issues;

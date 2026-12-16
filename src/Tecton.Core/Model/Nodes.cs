@@ -44,6 +44,7 @@ public sealed class Transform
 [JsonDerivedType(typeof(SiteNode), "site")]
 [JsonDerivedType(typeof(GroupNode), "group")]
 [JsonDerivedType(typeof(BuildingNode), "building")]
+[JsonDerivedType(typeof(ReferenceNode), "reference")]
 public abstract class Node
 {
     [JsonPropertyOrder(-10)] public required string Id { get; set; }
@@ -57,9 +58,9 @@ public abstract class Node
     [JsonPropertyOrder(-4)] public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyOrder(100)] public List<Node> Children { get; set; } = [];
 
-    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", _ => "node" };
+    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", _ => "node" };
     /// <summary>Whether this kind may hold children (a building's parts are not nodes yet).</summary>
-    [JsonIgnore] public bool IsContainer => this is not BuildingNode;
+    [JsonIgnore] public bool IsContainer => this is SiteNode or GroupNode;
 }
 
 /// <summary>A place: a property, a compound, a street. Holds buildings, structures and groups.</summary>
@@ -130,4 +131,19 @@ public sealed class BuildingNode : Node
     public BuildingFacts Facts { get; set; } = new();
     public GeneratorSettings Generator { get; set; } = new();
     public List<EntranceDef> Entrances { get; set; } = [];
+}
+
+/// <summary>
+/// A picture laid flat on the ground at real scale, to trace over: a map screenshot, a site plan, a scanned floor
+/// plan (concept §10, §11). Seen only while authoring: never exported, never anyone's neighbour. The picture's centre
+/// sits on the node's origin; its top edge faces north (−Z) before the node's rotation.
+/// </summary>
+public sealed class ReferenceNode : Node
+{
+    /// <summary>The image file: relative to the project file's folder, or absolute.</summary>
+    public string Image { get; set; } = "";
+    /// <summary>How wide the picture is on the ground, metres; the height follows the picture's proportions.</summary>
+    public float Width { get; set; } = 50;
+    /// <summary>0 invisible .. 1 opaque.</summary>
+    public float Opacity { get; set; } = 0.6f;
 }

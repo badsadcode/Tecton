@@ -12,6 +12,10 @@ namespace Tecton.App.Viewport;
 /// <summary>A line to draw over the scene (grid, outlines, the footprint being drawn), in project space.</summary>
 public readonly record struct Line(Vector3 A, Vector3 B, Vector3 Color);
 
+/// <summary>A reference picture on the ground: its pixels (RGBA, top row first) and its four corners in project space
+/// (top left, top right, bottom right, bottom left).</summary>
+public sealed record RefImage(string Key, int Width, int Height, byte[] Rgba, Vector3[] Corners, float Opacity);
+
 /// <summary>
 /// The OpenGL renderer: building meshes with simple sun-and-sky lighting, the grid, and overlay lines. It knows
 /// nothing about projects; <see cref="ViewportControl"/> feeds it meshes and lines. Runs on desktop GL 3.3 and on
@@ -20,7 +24,9 @@ public readonly record struct Line(Vector3 A, Vector3 B, Vector3 Color);
 public sealed class GlViewport : OpenGlControlBase
 {
     private GL? _gl;
-    private uint _litProgram, _lineProgram, _lineVao, _lineVbo;
+    private uint _litProgram, _lineProgram, _lineVao, _lineVbo, _texProgram, _texVao, _texVbo;
+    private readonly Dictionary<string, uint> _textures = [];
+    private RefImage[] _refs = [];
     private readonly Dictionary<string, (uint Vao, uint Vbo, int Count, string Key)> _gpu = [];
     private readonly object _sync = new();
     private Dictionary<string, SceneMesh> _meshes = [];
@@ -35,6 +41,7 @@ public sealed class GlViewport : OpenGlControlBase
         RequestNextFrameRendering();
     }
 
+    public void SetReferences(IEnumerable<RefImage> refs) { lock (_sync) _refs = refs.ToArray(); RequestNextFrameRendering(); }
     public void SetLines(Line[] lines) { lock (_sync) _lines = lines; RequestNextFrameRendering(); }
     public void SetHighlight(IEnumerable<string> ids) { lock (_sync) _highlight = [.. ids]; RequestNextFrameRendering(); }
     public void Redraw() => RequestNextFrameRendering();
@@ -101,6 +108,22 @@ public sealed class GlViewport : OpenGlControlBase
             """);
         _lineVao = _gl.GenVertexArray();
         _lineVbo = _gl.GenBuffer();
+        _texProgram = Program(
+            """
+            layout(location = 0) in vec3 aPos;
+            layout(location = 1) in vec2 aUv;
+            uniform mat4 uViewProj;
+            out vec2 vUv;
+            void main() { vUv = aUv; gl_Position = uViewProj * vec4(aPos, 1.0); }
+            """,
+            """
+            in vec2 vUv;
+            uniform sampler2D uTex; uniform float uOpacity;
+            out vec4 oColor;
+            void main() { vec4 c = texture(uTex, vUv); oColor = vec4(c.rgb, c.a * uOpacity); }
+            """);
+        _texVao = _gl.GenVertexArray();
+        _texVbo = _gl.GenBuffer();
     }
 
     private uint Program(string vs, string fs)
@@ -132,6 +155,9 @@ public sealed class GlViewport : OpenGlControlBase
         _gpu.Clear();
         _gl.DeleteProgram(_litProgram); _gl.DeleteProgram(_lineProgram);
         _gl.DeleteVertexArray(_lineVao); _gl.DeleteBuffer(_lineVbo);
+        _gl.DeleteProgram(_texProgram); _gl.DeleteVertexArray(_texVao); _gl.DeleteBuffer(_texVbo);
+        foreach (var t in _textures.Values) _gl.DeleteTexture(t);
+        _textures.Clear();
         _gl = null;
     }
 
@@ -151,8 +177,8 @@ public sealed class GlViewport : OpenGlControlBase
         gl.CullFace(TriangleFace.Back);
         gl.FrontFace(FrontFaceDirection.Ccw);
 
-        Dictionary<string, SceneMesh> meshes; Line[] lines; HashSet<string> highlight;
-        lock (_sync) { meshes = _meshes; lines = _lines; highlight = _highlight; }
+        Dictionary<string, SceneMesh> meshes; Line[] lines; HashSet<string> highlight; RefImage[] refs;
+        lock (_sync) { meshes = _meshes; lines = _lines; highlight = _highlight; refs = _refs; }
 
         // Upload new or changed meshes, drop removed ones.
         foreach (var id in _gpu.Keys.Where(k => !meshes.ContainsKey(k)).ToList()) { Free(id); }
@@ -173,6 +199,7 @@ public sealed class GlViewport : OpenGlControlBase
         }
 
         var vp = Camera.View * Camera.Projection((float)w / h);
+        DrawReferences(gl, refs, vp);
         gl.UseProgram(_litProgram);
         Uniform(_litProgram, "uViewProj", vp);
         var eye = Camera.Eye;
@@ -207,6 +234,57 @@ public sealed class GlViewport : OpenGlControlBase
             gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(lines.Length * 2));
         }
         gl.BindVertexArray(0);
+    }
+
+    /// <summary>Reference pictures lie on the ground under everything: blended, and not writing depth, so buildings and
+    /// lines always draw over them.</summary>
+    private unsafe void DrawReferences(GL gl, RefImage[] refs, Matrix4x4 vp)
+    {
+        foreach (var key in _textures.Keys.Where(k => refs.All(r => r.Key != k)).ToList()) { gl.DeleteTexture(_textures[key]); _textures.Remove(key); }
+        if (refs.Length == 0) return;
+        gl.UseProgram(_texProgram);
+        Uniform(_texProgram, "uViewProj", vp);
+        gl.Enable(EnableCap.Blend);
+        gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        gl.DepthMask(false);
+        gl.Disable(EnableCap.CullFace);
+        gl.BindVertexArray(_texVao);
+        gl.BindBuffer(BufferTargetARB.ArrayBuffer, _texVbo);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.Uniform1(gl.GetUniformLocation(_texProgram, "uTex"), 0);
+        foreach (var r in refs)
+        {
+            if (!_textures.TryGetValue(r.Key, out var tex))
+            {
+                tex = gl.GenTexture();
+                gl.BindTexture(TextureTarget.Texture2D, tex);
+                fixed (byte* px = r.Rgba)
+                    gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba, (uint)r.Width, (uint)r.Height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, px);
+                gl.GenerateMipmap(TextureTarget.Texture2D);
+                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+                _textures[r.Key] = tex;
+            }
+            gl.BindTexture(TextureTarget.Texture2D, tex);
+            var c = r.Corners;
+            float[] quad =
+            [
+                c[0].X, c[0].Y, c[0].Z, 0, 0,  c[1].X, c[1].Y, c[1].Z, 1, 0,  c[2].X, c[2].Y, c[2].Z, 1, 1,
+                c[0].X, c[0].Y, c[0].Z, 0, 0,  c[2].X, c[2].Y, c[2].Z, 1, 1,  c[3].X, c[3].Y, c[3].Z, 0, 1,
+            ];
+            fixed (float* d = quad) gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(quad.Length * 4), d, BufferUsageARB.StreamDraw);
+            gl.EnableVertexAttribArray(0);
+            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 20, (void*)0);
+            gl.EnableVertexAttribArray(1);
+            gl.VertexAttribPointer(1, 2, VertexAttribPointerType.Float, false, 20, (void*)12);
+            gl.Uniform1(gl.GetUniformLocation(_texProgram, "uOpacity"), r.Opacity);
+            gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
+        }
+        gl.DepthMask(true);
+        gl.Disable(EnableCap.Blend);
+        gl.Enable(EnableCap.CullFace);
     }
 
     private void Free(string id)

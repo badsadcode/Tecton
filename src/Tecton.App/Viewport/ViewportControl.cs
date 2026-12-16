@@ -2,11 +2,14 @@ using System.Globalization;
 using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Tecton.Geometry;
 using Tecton.Model;
+using Tecton.Operations;
 using Tecton.Procedural;
 using Tecton.Serialization;
 
@@ -15,10 +18,18 @@ namespace Tecton.App.Viewport;
 public enum Tool { Select, DrawFootprint }
 
 /// <summary>
-/// The 3D view: generates the project's buildings in the background, draws them, and turns the mouse into camera
-/// moves, picks and footprint drawing. Left drag orbits, right or middle drag pans, the wheel zooms; F frames the
-/// selection. In the footprint tool, clicks place corners (snapped to the grid, to existing corners, and with Shift
-/// to 15° steps), and clicking the first corner, double-clicking or Enter closes the outline.
+/// The 3D view: generates the project's buildings in the background, draws them with any reference pictures, and
+/// turns the mouse into camera moves, picks and edits.
+/// <list type="bullet">
+/// <item>Empty space: left drag orbits, right or middle drag pans, the wheel zooms; a click selects, Ctrl+click adds.</item>
+/// <item>A selected thing: drag it to move it; the round handle turns it (5° steps, 15° with Shift).</item>
+/// <item>A selected building: drag a corner (square) to reshape it, drag an edge's middle (dot) to add a corner,
+/// Alt+click a corner to remove it. Edge lengths show in the top view and while reshaping.</item>
+/// <item>The footprint tool: clicks place corners (grid, existing corners, Shift for 15° steps); click the first corner,
+/// double-click or Enter to finish.</item>
+/// </list>
+/// Nothing changes the project while the mouse moves: a drag shows a preview and becomes one operation (one undo
+/// step) when the button is released (T6).
 /// </summary>
 public sealed class ViewportControl : Panel
 {
@@ -27,17 +38,45 @@ public sealed class ViewportControl : Panel
     private readonly Border _label = new() { Background = new SolidColorBrush(Color.Parse("#e6232a2e")), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3), IsVisible = false };
     private readonly TextBlock _labelText = new() { Foreground = new SolidColorBrush(Color.Parse("#d3c6aa")), FontSize = 12 };
     private readonly TextBlock _hint = new() { Foreground = new SolidColorBrush(Color.Parse("#9da9a0")), FontSize = 12, Margin = new Thickness(12, 0, 0, 10), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false };
+    private readonly TextBlock _noGl = new()
+    {
+        IsVisible = false, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(40),
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        Foreground = new SolidColorBrush(Color.Parse("#e69875")),
+    };
+    private readonly List<Control> _handleViews = [];
+    private readonly List<Border> _dimViews = [];
 
     private Project? _project;
-    private string? _selected;
+    private string? _folder;
+    private List<string> _selection = [];
     private readonly Dictionary<string, SceneMesh> _cache = [];
+    private readonly Dictionary<string, (float Aspect, bool Missing)> _refInfo = [];
     private int _generation;
+
+    // pointer state
     private Point _press, _last;
     private bool _dragging;
     private PointerUpdateKind _button;
+    private KeyModifiers _pressMods;
+    private string? _pressHit;
+
+    // drawing
     private readonly List<Vector2> _draft = [];
     private Vector2? _cursor;
     private bool _cursorClosing;
+
+    // editing
+    private enum Drag { None, Camera, Move, Corner, Rotate }
+    private enum HandleKind { Corner, Mid, Rotate }
+    private readonly record struct Handle(HandleKind Kind, int Index, Vector3 At);
+    private Drag _drag;
+    private Vector2 _moveFrom, _moveDelta;
+    private int _corner;
+    private List<Vector2>? _ring;          // the edited building's footprint, project space, during a corner drag
+    private bool _cornerInserted, _cornerMoved;
+    private float _rotFrom, _rotDelta;
+    private Vector2 _rotCentre;
 
     public Tool Tool { get; private set; }
     public float GridStep { get; set; } = 0.5f;
@@ -47,10 +86,12 @@ public sealed class ViewportControl : Panel
     public IReadOnlyDictionary<string, SceneMesh> Meshes => _cache;
     public bool Busy { get; private set; }
 
-    /// <summary>A building (or nothing) was clicked.</summary>
-    public event Action<string?>? Picked;
+    /// <summary>Something (or nothing) was clicked; true when Ctrl was held (add to or take from the selection).</summary>
+    public event Action<string?, bool>? Picked;
     /// <summary>A footprint was drawn: its corners in project space.</summary>
     public event Action<List<Vector2>>? FootprintDrawn;
+    /// <summary>A drag finished: the operation to run, and a sentence for the status bar.</summary>
+    public event Action<IOperation, string>? Edit;
     /// <summary>Generation started or finished, or the tool changed: the status bar refreshes.</summary>
     public event Action? StatusChanged;
 
@@ -60,9 +101,9 @@ public sealed class ViewportControl : Panel
         Background = Brushes.Transparent;   // so the panel gets the pointer everywhere
         ClipToBounds = true;
         _label.Child = _labelText;
-        _overlay.Children.Add(_label);
         Children.Add(_gl);
         Children.Add(_overlay);
+        _overlay.Children.Add(_label);
         Children.Add(_hint);
         Children.Add(_noGl);
         UpdateHint();
@@ -77,22 +118,17 @@ public sealed class ViewportControl : Panel
         }, TimeSpan.FromSeconds(3));
     }
 
-    private readonly TextBlock _noGl = new()
-    {
-        IsVisible = false, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(40),
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        Foreground = new SolidColorBrush(Color.Parse("#e69875")),
-    };
-
-    // ----- scene -----
+    // ===================================================================== scene
 
     /// <summary>Brings the view up to date with the project: regenerates only buildings whose inputs changed.</summary>
-    public void Refresh(Project project, string? selected)
+    public void Refresh(Project project, IReadOnlyList<string> selection, string? folder)
     {
         _project = project;
-        _selected = selected;
+        _folder = folder;
+        _selection = [.. selection];
+        RefreshReferences();
         var wanted = new Dictionary<string, string>();
-        foreach (var b in Procedural.Bridge.Buildings(project))
+        foreach (var b in Bridge.Buildings(project))
             if (b.Footprint.Outer.Count >= 3) wanted[b.Id] = Scene.Key(project, b);
         foreach (var id in _cache.Keys.Where(k => !wanted.ContainsKey(k)).ToList()) _cache.Remove(id);
         var stale = wanted.Where(kv => !_cache.TryGetValue(kv.Key, out var m) || m.Key != kv.Value).ToList();
@@ -126,9 +162,9 @@ public sealed class ViewportControl : Panel
         });
     }
 
-    public void SetSelection(string? id)
+    public void SetSelection(IReadOnlyList<string> ids)
     {
-        _selected = id;
+        _selection = [.. ids];
         Publish();
     }
 
@@ -139,29 +175,65 @@ public sealed class ViewportControl : Panel
         RebuildLines();
     }
 
-    private IEnumerable<string> Highlighted()
+    /// <summary>The selected nodes and everything under them.</summary>
+    private HashSet<string> Highlighted()
     {
-        if (_project == null || _selected == null || _project.Find(_selected) is not { } n) return [];
-        return new Project { Nodes = [n] }.Walk().Select(e => e.Node.Id);
+        if (_project == null) return [];
+        var nodes = _selection.Select(_project.Find).OfType<Node>().ToList();
+        return new Project { Nodes = nodes }.Walk().Select(e => e.Node.Id).ToHashSet();
     }
 
-    // ----- camera -----
+    private string? FullPath(ReferenceNode r) =>
+        string.IsNullOrWhiteSpace(r.Image) ? null : System.IO.Path.IsPathRooted(r.Image) ? r.Image : _folder != null ? System.IO.Path.Combine(_folder, r.Image) : null;
+
+    private void RefreshReferences()
+    {
+        var refs = new List<RefImage>();
+        _refInfo.Clear();
+        if (_project != null)
+            foreach (var (n, _) in _project.Walk())
+            {
+                if (n is not ReferenceNode r || !Bridge.Shown(_project, r)) continue;
+                var img = FullPath(r) is { } path ? ReferenceImages.Load(path) : null;
+                var aspect = img == null ? 1f : (float)img.Height / img.Width;
+                _refInfo[r.Id] = (aspect, img == null);
+                if (img != null) refs.Add(new RefImage(img.Key, img.Width, img.Height, img.Rgba, ReferenceCorners(r, aspect).ToArray(), r.Opacity));
+            }
+        _gl.SetReferences(refs);
+    }
+
+    /// <summary>A reference picture's corners in project space: top left, top right, bottom right, bottom left.</summary>
+    private IEnumerable<Vector3> ReferenceCorners(ReferenceNode r, float aspect, Vector2 offset = default, float turn = 0, Vector2 pivot = default)
+    {
+        var p = _project!;
+        float hw = r.Width / 2, hh = r.Width * aspect / 2, y = p.BaseHeight(r) + 0.02f;
+        foreach (var c in new Vector2[] { new(-hw, -hh), new(hw, -hh), new(hw, hh), new(-hw, hh) })
+        {
+            var q = Turn(p.ToProjectSpace(r)(c), pivot, turn) + offset;
+            yield return new Vector3(q.X, y, q.Y);
+        }
+    }
+
+    // ===================================================================== camera
 
     public void FrameAll()
     {
-        if (_cache.Count == 0) { Camera.Target = new(0, 4, 0); Camera.Distance = 90; }
-        else Camera.Frame(_cache.Values.Where(m => m.Vertices.Length > 0).Select(m => m.Min).DefaultIfEmpty().Aggregate(Vector3.Min),
-                          _cache.Values.Where(m => m.Vertices.Length > 0).Select(m => m.Max).DefaultIfEmpty().Aggregate(Vector3.Max));
+        var ms = _cache.Values.Where(m => m.Vertices.Length > 0).ToList();
+        if (ms.Count == 0) { Camera.Target = new(0, 4, 0); Camera.Distance = 90; }
+        else Camera.Frame(ms.Select(m => m.Min).Aggregate(Vector3.Min), ms.Select(m => m.Max).Aggregate(Vector3.Max));
         RebuildLines();
         _gl.Redraw();
     }
 
     public void FrameSelection()
     {
-        var ids = Highlighted().ToHashSet();
-        var ms = _cache.Values.Where(m => ids.Contains(m.NodeId) && m.Vertices.Length > 0).ToList();
-        if (ms.Count == 0) { FrameAll(); return; }
-        Camera.Frame(ms.Select(m => m.Min).Aggregate(Vector3.Min), ms.Select(m => m.Max).Aggregate(Vector3.Max));
+        var ids = Highlighted();
+        var pts = _cache.Values.Where(m => ids.Contains(m.NodeId) && m.Vertices.Length > 0).SelectMany(m => new[] { m.Min, m.Max }).ToList();
+        if (_project != null)
+            foreach (var id in ids)
+                if (_project.Find(id) is ReferenceNode r) pts.AddRange(ReferenceCorners(r, _refInfo.GetValueOrDefault(r.Id).Aspect is > 0 and var a ? a : 1));
+        if (pts.Count == 0) { FrameAll(); return; }
+        Camera.Frame(pts.Aggregate(Vector3.Min), pts.Aggregate(Vector3.Max));
         RebuildLines();
         _gl.Redraw();
     }
@@ -175,9 +247,7 @@ public sealed class ViewportControl : Panel
         _gl.Redraw();
     }
 
-    public void SetOrthographic(bool on) { Camera.Orthographic = on; _gl.Redraw(); }
-
-    // ----- tools -----
+    // ===================================================================== tools
 
     public void SetTool(Tool t)
     {
@@ -196,20 +266,19 @@ public sealed class ViewportControl : Panel
         Tool.DrawFootprint => _draft.Count == 0
             ? "Footprint: click to place the first corner · Shift: 15° steps · Esc: cancel"
             : "Click to add corners · click the first corner, double-click or Enter to finish · Backspace: undo corner · Esc: cancel",
-        _ => "Left drag: orbit · right drag: pan · wheel: zoom · click: select · F: frame selection",
+        _ when _selection.Count > 0 => "Drag the selection to move it · ○ turns it · corners: drag to reshape, Alt+click to remove · dots add corners · Ctrl+click: add to selection",
+        _ => "Left drag: orbit · right drag: pan · wheel: zoom · click: select (Ctrl: add) · F: frame selection",
     };
 
     private void Finish()
     {
-        if (_draft.Count >= 3)
-        {
-            var pts = _draft.ToList();
-            SetTool(Tool.Select);
-            FootprintDrawn?.Invoke(pts);
-        }
+        if (_draft.Count < 3) return;
+        var pts = _draft.ToList();
+        SetTool(Tool.Select);
+        FootprintDrawn?.Invoke(pts);
     }
 
-    // ----- input -----
+    // ===================================================================== geometry helpers
 
     private (Vector3 O, Vector3 D) RayAt(Point p)
     {
@@ -226,33 +295,115 @@ public sealed class ViewportControl : Panel
         return new Vector2(p.X, p.Z);
     }
 
-    /// <summary>The snapped plan point under the mouse, and whether it closes the outline.</summary>
-    private (Vector2 P, bool Closing)? SnapAt(Point screen, bool angle)
+    /// <summary>Project space to the control's pixels, or null behind the camera.</summary>
+    private Point? ToScreen(Vector3 p)
+    {
+        var w = Math.Max(1, Bounds.Width); var h = Math.Max(1, Bounds.Height);
+        var q = Vector4.Transform(new Vector4(p, 1), Camera.View * Camera.Projection((float)(w / h)));
+        if (q.W <= 1e-5f) return null;
+        return new Point((q.X / q.W * 0.5 + 0.5) * w, (0.5 - q.Y / q.W * 0.5) * h);
+    }
+
+    private static Vector2 Turn(Vector2 p, Vector2 pivot, float degrees)
+    {
+        if (degrees == 0) return p;
+        return Plan.Apply(new Model.Transform { Rotation = degrees }, p - pivot) + pivot;
+    }
+
+    private float SnapRadius => MathF.Max(0.3f, Camera.Distance * 0.012f);
+
+    /// <summary>The snapped plan point under the mouse, and whether it closes the outline being drawn.</summary>
+    private (Vector2 P, bool Closing)? SnapAt(Point screen, bool angle, Vector2? from, string? skipBuilding = null, int skipCorner = -1)
     {
         if (Ground(RayAt(screen)) is not { } p) return null;
-        var radius = MathF.Max(0.3f, Camera.Distance * 0.012f);
-        if (_draft.Count >= 3 && Vector2.Distance(p, _draft[0]) < radius) return (_draft[0], true);
-        if (angle && _draft.Count > 0)
+        if (Tool == Tool.DrawFootprint && _draft.Count >= 3 && Vector2.Distance(p, _draft[0]) < SnapRadius) return (_draft[0], true);
+        if (angle && from is { } f)
         {
-            var from = _draft[^1];
-            var d = p - from;
+            var d = p - f;
             var a = MathF.Round(MathF.Atan2(d.Y, d.X) / (MathF.PI / 12)) * (MathF.PI / 12);
             var len = d.Length();
             if (Snap) len = MathF.Max(GridStep, MathF.Round(len / GridStep) * GridStep);
-            return (from + new Vector2(MathF.Cos(a), MathF.Sin(a)) * len, false);
+            return (f + new Vector2(MathF.Cos(a), MathF.Sin(a)) * len, false);
         }
         if (_project != null)
         {
-            Vector2? best = null; var bestD = radius;
+            Vector2? best = null; var bestD = SnapRadius;
             foreach (var (n, _) in _project.Walk())
                 if (n is BuildingNode b)
-                    foreach (var q in b.Footprint.Outer.Select(_project.ToProjectSpace(b)))
-                        if (Vector2.Distance(q, p) < bestD) { best = q; bestD = Vector2.Distance(q, p); }
+                {
+                    var pts = b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList();
+                    for (var i = 0; i < pts.Count; i++)
+                    {
+                        if (b.Id == skipBuilding && i == skipCorner) continue;
+                        var dd = Vector2.Distance(pts[i], p);
+                        if (dd < bestD) { best = pts[i]; bestD = dd; }
+                    }
+                }
             if (best is { } v) return (v, false);
         }
         if (Snap) p = new Vector2(MathF.Round(p.X / GridStep) * GridStep, MathF.Round(p.Y / GridStep) * GridStep);
         return (p, false);
     }
+
+    private Vector2 SnapDelta(Vector2 d) => Snap ? new Vector2(MathF.Round(d.X / GridStep) * GridStep, MathF.Round(d.Y / GridStep) * GridStep) : d;
+
+    // ===================================================================== handles
+
+    /// <summary>The node the handles belong to: the primary selection, when it can be edited.</summary>
+    private Node? HandleNode => _project != null && Tool == Tool.Select && _selection.Count > 0 && _project.Find(_selection[^1]) is { Locked: false } n && Bridge.Shown(_project, n) ? n : null;
+
+    private List<Handle> Handles()
+    {
+        var hs = new List<Handle>();
+        if (HandleNode is not { } n || _project == null) return hs;
+        var y = _project.BaseHeight(n) + 0.05f;
+        float extent = 10;
+        if (n is BuildingNode b && b.Footprint.Outer.Count >= 3)
+        {
+            var ring = _ring ?? b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList();
+            for (var i = 0; i < ring.Count; i++)
+            {
+                hs.Add(new(HandleKind.Corner, i, new(ring[i].X, y, ring[i].Y)));
+                var m = (ring[i] + ring[(i + 1) % ring.Count]) / 2;
+                if (_drag != Drag.Corner) hs.Add(new(HandleKind.Mid, i, new(m.X, y, m.Y)));
+            }
+            extent = b.Footprint.Outer.Max(q => q.Length());
+        }
+        else if (n is ReferenceNode r) extent = r.Width * MathF.Max(1, _refInfo.GetValueOrDefault(r.Id).Aspect) / 2;
+        else
+        {
+            var under = new Project { Nodes = [n] }.Walk().Select(e => e.Node.Id).ToHashSet();
+            var ms = _cache.Values.Where(m => under.Contains(m.NodeId) && m.Vertices.Length > 0).ToList();
+            if (ms.Count > 0)
+            {
+                var o = _project.ToProjectSpace(n)(Vector2.Zero);
+                extent = ms.SelectMany(m => new[] { new Vector2(m.Min.X, m.Min.Z), new Vector2(m.Max.X, m.Max.Z), new Vector2(m.Min.X, m.Max.Z), new Vector2(m.Max.X, m.Min.Z) }).Max(q => Vector2.Distance(q, o));
+            }
+        }
+        if (_drag != Drag.Corner)
+        {
+            var at = _project.ToProjectSpace(n)(new Vector2(0, -(extent + 3)));
+            if (_drag == Drag.Rotate) at = Turn(at, _rotCentre, _rotDelta);
+            if (_drag == Drag.Move) at += _moveDelta;
+            hs.Add(new(HandleKind.Rotate, 0, new(at.X, y, at.Y)));
+        }
+        return hs;
+    }
+
+    private Handle? HandleAt(Point p)
+    {
+        Handle? best = null; var bestD = 9.0;
+        foreach (var h in Handles())
+        {
+            if (ToScreen(h.At) is not { } s) continue;
+            var d = Math.Sqrt((s.X - p.X) * (s.X - p.X) + (s.Y - p.Y) * (s.Y - p.Y));
+            var priority = h.Kind == HandleKind.Mid ? d + 2 : d;   // corners win over the dots next to them
+            if (priority < bestD) { best = h; bestD = priority; }
+        }
+        return best;
+    }
+
+    // ===================================================================== input
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -261,12 +412,17 @@ public sealed class ViewportControl : Panel
         var pt = e.GetCurrentPoint(this);
         _press = _last = pt.Position;
         _button = pt.Properties.PointerUpdateKind;
+        _pressMods = e.KeyModifiers;
         _dragging = false;
+        _drag = Drag.None;
+        _pressHit = null;
         e.Pointer.Capture(this);
-        if (Tool == Tool.DrawFootprint && _button == PointerUpdateKind.LeftButtonPressed)
+        if (_button != PointerUpdateKind.LeftButtonPressed) { _drag = Drag.Camera; return; }
+
+        if (Tool == Tool.DrawFootprint)
         {
             if (e.ClickCount == 2) { Finish(); e.Handled = true; return; }
-            if (SnapAt(pt.Position, e.KeyModifiers.HasFlag(KeyModifiers.Shift)) is { } s)
+            if (SnapAt(pt.Position, e.KeyModifiers.HasFlag(KeyModifiers.Shift), _draft.Count > 0 ? _draft[^1] : null) is { } s)
             {
                 if (s.Closing) { Finish(); e.Handled = true; return; }
                 if (_draft.Count == 0 || Vector2.Distance(_draft[^1], s.P) > 0.01f) _draft.Add(s.P);
@@ -274,8 +430,67 @@ public sealed class ViewportControl : Panel
                 RebuildLines();
             }
             e.Handled = true;
+            return;
         }
+
+        if (HandleAt(pt.Position) is { } h && HandleNode is { } node)
+        {
+            if (h.Kind == HandleKind.Rotate)
+            {
+                _drag = Drag.Rotate;
+                _rotCentre = _project!.ToProjectSpace(node)(Vector2.Zero);
+                _rotFrom = AngleAt(pt.Position, _rotCentre);
+                _rotDelta = 0;
+            }
+            else if (node is BuildingNode b)
+            {
+                _ring = b.Footprint.Outer.Select(_project!.ToProjectSpace(b)).ToList();
+                if (h.Kind == HandleKind.Corner && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                {
+                    if (_ring.Count > 3)
+                    {
+                        _ring.RemoveAt(h.Index);
+                        CommitRing(b, $"Removed a corner of {b.Name}.");
+                    }
+                    _ring = null;
+                    RebuildLines();
+                    e.Handled = true;
+                    return;
+                }
+                _drag = Drag.Corner;
+                _cornerInserted = h.Kind == HandleKind.Mid;
+                _cornerMoved = false;
+                _corner = h.Kind == HandleKind.Mid ? h.Index + 1 : h.Index;
+                if (_cornerInserted) _ring.Insert(_corner, new Vector2(h.At.X, h.At.Z));
+            }
+            RebuildLines();
+            e.Handled = true;
+            return;
+        }
+
+        _pressHit = Pick(pt.Position);
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) && _pressHit != null && SelectedTarget(_pressHit) is { Locked: false } &&
+            Ground(RayAt(pt.Position)) is { } g)
+        {
+            _drag = Drag.Move;
+            _moveFrom = g;
+            _moveDelta = Vector2.Zero;
+        }
+        else _drag = Drag.Camera;
     }
+
+    /// <summary>The selected node a hit belongs to: the hit itself, or a selected site or group around it.</summary>
+    private Node? SelectedTarget(string hit)
+    {
+        if (_project == null) return null;
+        for (Node? n = _project.Find(hit); n != null; n = _project.ParentOf(n.Id))
+            if (_selection.Contains(n.Id)) return n;
+        return null;
+    }
+
+    /// <summary>Degrees counter-clockwise seen from above, from east.</summary>
+    private float AngleAt(Point screen, Vector2 centre) =>
+        Ground(RayAt(screen)) is { } g ? MathF.Atan2(-(g.Y - centre.Y), g.X - centre.X) * 180 / MathF.PI : _rotFrom;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -283,43 +498,120 @@ public sealed class ViewportControl : Panel
         var p = e.GetPosition(this);
         var delta = p - _last;
         _last = p;
-        if (e.Pointer.Captured == this && (Math.Abs(p.X - _press.X) + Math.Abs(p.Y - _press.Y) > 3)) _dragging = true;
+        var captured = e.Pointer.Captured == this;
+        if (captured && Math.Abs(p.X - _press.X) + Math.Abs(p.Y - _press.Y) > 3) _dragging = true;
         var w = (float)Math.Max(1, Bounds.Width); var h = (float)Math.Max(1, Bounds.Height);
-        if (_dragging && e.Pointer.Captured == this)
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        if (captured && _dragging)
         {
-            var leftDrag = _button == PointerUpdateKind.LeftButtonPressed && Tool == Tool.Select;
-            if (leftDrag && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && !Camera.Orthographic) Camera.Orbit(-(float)delta.X * 0.4f, (float)delta.Y * 0.3f);
-            else if (_button is PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed || leftDrag)
-                Camera.Pan((float)delta.X / w, (float)delta.Y / h, w / h);
+            switch (_drag)
+            {
+                case Drag.Camera:
+                    var leftDrag = _button == PointerUpdateKind.LeftButtonPressed;
+                    if (leftDrag && !shift && !Camera.Orthographic) Camera.Orbit(-(float)delta.X * 0.4f, (float)delta.Y * 0.3f);
+                    else Camera.Pan((float)delta.X / w, (float)delta.Y / h, w / h);
+                    _gl.Redraw();
+                    break;
+                case Drag.Move when Ground(RayAt(p)) is { } g:
+                    _moveDelta = SnapDelta(g - _moveFrom);
+                    ShowLabel(p, Fmt($"move {_moveDelta.X:0.##}, {_moveDelta.Y:0.##} m"));
+                    break;
+                case Drag.Rotate:
+                    var raw = AngleAt(p, _rotCentre) - _rotFrom;
+                    raw = (raw + 540) % 360 - 180;
+                    var step = shift ? 15f : Snap ? 5f : 0f;
+                    _rotDelta = step > 0 ? MathF.Round(raw / step) * step : raw;
+                    ShowLabel(p, Fmt($"turn {_rotDelta:0.#}°"));
+                    break;
+                case Drag.Corner when _ring != null && HandleNode is BuildingNode b:
+                    var prev = _ring[(_corner - 1 + _ring.Count) % _ring.Count];
+                    if (SnapAt(p, shift, prev, b.Id, _cornerInserted ? -1 : _corner) is { } s)
+                    {
+                        _ring[_corner] = s.P;
+                        _cornerMoved = true;
+                        var next = _ring[(_corner + 1) % _ring.Count];
+                        ShowLabel(p, Fmt($"{Vector2.Distance(prev, s.P):0.00} m · {Vector2.Distance(s.P, next):0.00} m"));
+                    }
+                    break;
+            }
             RebuildLines();
-            _gl.Redraw();
         }
-        if (Tool == Tool.DrawFootprint && SnapAt(p, e.KeyModifiers.HasFlag(KeyModifiers.Shift)) is { } s)
+
+        if (Tool == Tool.DrawFootprint && SnapAt(p, shift, _draft.Count > 0 ? _draft[^1] : null) is { } d)
         {
-            _cursor = s.P;
-            _cursorClosing = s.Closing;
+            _cursor = d.P;
+            _cursorClosing = d.Closing;
             if (_draft.Count > 0)
             {
-                var len = Vector2.Distance(_draft[^1], s.P);
-                var d = s.P - _draft[^1];
-                var ang = (MathF.Atan2(-d.Y, d.X) * 180 / MathF.PI + 360) % 360;   // compass-free: 0° east, counter-clockwise
-                _labelText.Text = s.Closing ? "close outline" : string.Create(CultureInfo.InvariantCulture, $"{len:0.00} m  ·  {ang:0}°");
+                var v = d.P - _draft[^1];
+                var ang = (MathF.Atan2(-v.Y, v.X) * 180 / MathF.PI + 360) % 360;   // 0° east, counter-clockwise
+                ShowLabel(p, d.Closing ? "close outline" : Fmt($"{v.Length():0.00} m  ·  {ang:0}°"));
             }
-            else _labelText.Text = string.Create(CultureInfo.InvariantCulture, $"{s.P.X:0.##}, {s.P.Y:0.##}");
-            _label.IsVisible = true;
-            Canvas.SetLeft(_label, p.X + 16);
-            Canvas.SetTop(_label, p.Y + 14);
+            else ShowLabel(p, Fmt($"{d.P.X:0.##}, {d.P.Y:0.##}"));
             RebuildLines();
         }
+    }
+
+    private static string Fmt(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+
+    private void ShowLabel(Point at, string text)
+    {
+        _labelText.Text = text;
+        _label.IsVisible = true;
+        Canvas.SetLeft(_label, at.X + 16);
+        Canvas.SetTop(_label, at.Y + 14);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
-        if (!_dragging && Tool == Tool.Select && _button == PointerUpdateKind.LeftButtonPressed)
-            Picked?.Invoke(Pick(e.GetPosition(this)));
+        var drag = _drag;
+        _drag = Drag.None;
+        if (Tool == Tool.Select) _label.IsVisible = false;
+
+        if (drag == Drag.Corner && _ring != null && HandleNode is BuildingNode b)
+        {
+            if (_cornerMoved) CommitRing(b, _cornerInserted ? $"Added a corner to {b.Name}." : $"Moved a corner of {b.Name}.");
+            _ring = null;
+        }
+        else if (drag == Drag.Rotate && HandleNode is { } n && _dragging && _rotDelta != 0)
+        {
+            var turned = (n.Transform.Rotation + _rotDelta + 540) % 360 - 180;
+            Edit?.Invoke(new SetProperty(n.Id, "rotation", Fmt($"{turned:0.###}")), Fmt($"Turned {n.Name} by {_rotDelta:0.#}°."));
+        }
+        else if (drag == Drag.Move && _dragging && _moveDelta != Vector2.Zero) CommitMove();
+        else if (!_dragging && Tool == Tool.Select && _button == PointerUpdateKind.LeftButtonPressed && drag is Drag.Camera or Drag.Move)
+            Picked?.Invoke(_pressHit ?? Pick(e.GetPosition(this)), _pressMods.HasFlag(KeyModifiers.Control));
+
+        _moveDelta = Vector2.Zero;
+        _rotDelta = 0;
         _dragging = false;
+        RebuildLines();
+    }
+
+    private void CommitRing(BuildingNode b, string message)
+    {
+        var local = _ring!.Select(_project!.ToNodeSpace(b)).Select(q => new Vector2(MathF.Round(q.X, 3), MathF.Round(q.Y, 3))).ToList();
+        Edit?.Invoke(new SetProperty(b.Id, "footprint", Properties.Ring(local)), message);
+    }
+
+    private void CommitMove()
+    {
+        var p = _project!;
+        var nodes = Copies.TopLevel(p, _selection.Select(p.Find).OfType<Node>());
+        var ops = new List<IOperation>();
+        foreach (var n in nodes.Where(n => !n.Locked))
+        {
+            var parent = p.ParentOf(n.Id);
+            var d = parent == null ? _moveDelta : Plan.Inverse(new Model.Transform { Rotation = p.TotalRotation(parent) }, _moveDelta);
+            var to = n.Transform.Position + new Vector3(d.X, 0, d.Y);
+            ops.Add(new SetProperty(n.Id, "position", Fmt($"{MathF.Round(to.X, 3)},{MathF.Round(to.Y, 3)},{MathF.Round(to.Z, 3)}")));
+        }
+        if (ops.Count == 0) return;
+        var what = nodes.Count == 1 ? nodes[0].Name : $"{nodes.Count} things";
+        Edit?.Invoke(new Batch("move", ops), Fmt($"Moved {what} by {_moveDelta.X:0.##}, {_moveDelta.Y:0.##} m."));
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -334,6 +626,7 @@ public sealed class ViewportControl : Panel
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        if (_drag != Drag.None) return;
         _label.IsVisible = false;
         _cursor = null;
         RebuildLines();
@@ -351,10 +644,18 @@ public sealed class ViewportControl : Panel
                 case Key.Back when _draft.Count > 0: _draft.RemoveAt(_draft.Count - 1); UpdateHint(); RebuildLines(); e.Handled = true; return;
             }
         }
-        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.None) { FrameSelection(); e.Handled = true; }
+        if (e.Key == Key.Escape && _drag is Drag.Move or Drag.Rotate or Drag.Corner)
+        {
+            // cancel the drag: nothing was committed yet
+            _drag = Drag.None; _ring = null; _moveDelta = Vector2.Zero; _rotDelta = 0; _dragging = false; _label.IsVisible = false;
+            RebuildLines();
+            e.Handled = true;
+        }
     }
 
-    /// <summary>The nearest building under a screen point (ray against its triangles).</summary>
+    // ===================================================================== picking
+
+    /// <summary>The nearest building under a screen point (ray against its triangles), else a reference picture.</summary>
     public string? Pick(Point p)
     {
         var (o, d) = RayAt(p);
@@ -369,7 +670,15 @@ public sealed class ViewportControl : Panel
                 if (t > 0 && t < bestT) { bestT = t; best = m.NodeId; }
             }
         }
-        return best;
+        if (best != null || _project == null) return best;
+        foreach (var (n, _) in _project.Walk().Reverse())
+            if (n is ReferenceNode r && Bridge.Shown(_project, r) && Ground((o, d), _project.BaseHeight(r)) is { } g)
+            {
+                var local = _project.ToNodeSpace(r)(g);
+                var aspect = _refInfo.GetValueOrDefault(r.Id).Aspect;
+                if (MathF.Abs(local.X) <= r.Width / 2 && MathF.Abs(local.Y) <= r.Width * (aspect == 0 ? 1 : aspect) / 2) return r.Id;
+            }
+        return null;
     }
 
     private static bool HitsBox(Vector3 o, Vector3 d, Vector3 min, Vector3 max)
@@ -402,15 +711,30 @@ public sealed class ViewportControl : Panel
         return Vector3.Dot(e2, qv) * inv;
     }
 
-    // ----- lines: grid, outlines, the draft -----
+    // ===================================================================== lines, handles, labels
 
     private static readonly Vector3 Minor = Rgb("#3a4449"), Major = Rgb("#4f5b5d"), AxisX = Rgb("#8f5a5c"), AxisZ = Rgb("#557b79"),
-        Outline = Rgb("#859289"), Selected = Rgb("#a7c080"), Draft = Rgb("#dbbc7f"), Closing = Rgb("#a7c080");
+        Outline = Rgb("#859289"), Selected = Rgb("#a7c080"), Draft = Rgb("#dbbc7f"), Closing = Rgb("#a7c080"), RefLine = Rgb("#7fbbb3");
 
     private static Vector3 Rgb(string hex)
     {
         var c = Color.Parse(hex);
         return new Vector3(c.R / 255f, c.G / 255f, c.B / 255f);
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        RebuildLines();
+    }
+
+    private void Ring(List<Line> lines, IReadOnlyList<Vector2> pts, float y, Vector3 col)
+    {
+        for (var i = 0; i < pts.Count; i++)
+        {
+            var a = pts[i]; var c = pts[(i + 1) % pts.Count];
+            lines.Add(new(new(a.X, y, a.Y), new(c.X, y, c.Y), col));
+        }
     }
 
     private void RebuildLines()
@@ -430,19 +754,49 @@ public sealed class ViewportControl : Panel
             lines.Add(new(new(cx - extent, 0, z), new(cx + extent, 0, z), czCol));
         }
 
+        var dims = new List<(Vector2 A, Vector2 B, float Y)>();
         if (_project != null)
         {
-            var hl = Highlighted().ToHashSet();
-            foreach (var b in Procedural.Bridge.Buildings(_project))
+            var hl = Highlighted();
+            var moving = _drag == Drag.Move && _moveDelta != Vector2.Zero;
+            var turning = _drag == Drag.Rotate && _rotDelta != 0;
+            foreach (var b in Bridge.Buildings(_project))
             {
                 var pts = b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList();
                 var y = _project.BaseHeight(b) + 0.03f;
-                var col = hl.Contains(b.Id) ? Selected : Outline;
-                for (var i = 0; i < pts.Count; i++)
+                Ring(lines, pts, y, hl.Contains(b.Id) ? Selected : Outline);
+                // previews: where the selection goes, drawn as a ghost outline
+                if (hl.Contains(b.Id) && (moving || turning))
                 {
-                    var a = pts[i]; var c = pts[(i + 1) % pts.Count];
-                    lines.Add(new(new(a.X, y, a.Y), new(c.X, y, c.Y), col));
+                    var ghost = pts.Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList();
+                    Ring(lines, ghost, y + 0.02f, Draft);
+                    var top = _cache.TryGetValue(b.Id, out var m) && m.Vertices.Length > 0 ? m.Max.Y : y + 3;
+                    Ring(lines, ghost, top, Draft);
+                    foreach (var q in ghost) lines.Add(new(new(q.X, y, q.Y), new(q.X, top, q.Y), Draft));
                 }
+            }
+            foreach (var (node, _) in _project.Walk())
+            {
+                if (node is not ReferenceNode r || !Bridge.Shown(_project, r)) continue;
+                var info = _refInfo.GetValueOrDefault(r.Id);
+                var corners = ReferenceCorners(r, info.Aspect == 0 ? 1 : info.Aspect).Select(c => new Vector2(c.X, c.Z)).ToList();
+                var y = _project.BaseHeight(r) + 0.03f;
+                Ring(lines, corners, y, hl.Contains(r.Id) ? Selected : RefLine);
+                if (info.Missing) { lines.Add(new(new(corners[0].X, y, corners[0].Y), new(corners[2].X, y, corners[2].Y), RefLine)); lines.Add(new(new(corners[1].X, y, corners[1].Y), new(corners[3].X, y, corners[3].Y), RefLine)); }
+                if (hl.Contains(r.Id) && (moving || turning))
+                    Ring(lines, corners.Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList(), y + 0.02f, Draft);
+            }
+            // the footprint being reshaped
+            if (_drag == Drag.Corner && _ring != null && HandleNode is BuildingNode eb)
+                Ring(lines, _ring, _project.BaseHeight(eb) + 0.08f, Draft);
+
+            // edge lengths: the reshaped outline, or the selected building in the top view
+            if (_drag == Drag.Corner && _ring != null && HandleNode is BuildingNode db)
+                for (var i = 0; i < _ring.Count; i++) dims.Add((_ring[i], _ring[(i + 1) % _ring.Count], _project.BaseHeight(db)));
+            else if (Camera.Orthographic && Tool == Tool.Select && HandleNode is BuildingNode sb && _drag == Drag.None)
+            {
+                var pts = sb.Footprint.Outer.Select(_project.ToProjectSpace(sb)).ToList();
+                for (var i = 0; i < pts.Count; i++) dims.Add((pts[i], pts[(i + 1) % pts.Count], _project.BaseHeight(sb)));
             }
         }
 
@@ -450,6 +804,7 @@ public sealed class ViewportControl : Panel
         {
             const float y = 0.06f;
             for (var i = 0; i + 1 < _draft.Count; i++) lines.Add(new(new(_draft[i].X, y, _draft[i].Y), new(_draft[i + 1].X, y, _draft[i + 1].Y), Draft));
+            for (var i = 0; i + 1 < _draft.Count; i++) dims.Add((_draft[i], _draft[i + 1], 0));
             if (_cursor is { } c)
             {
                 if (_draft.Count > 0) lines.Add(new(new(_draft[^1].X, y, _draft[^1].Y), new(c.X, y, c.Y), _cursorClosing ? Closing : Draft));
@@ -467,5 +822,68 @@ public sealed class ViewportControl : Panel
             }
         }
         _gl.SetLines(lines.ToArray());
+        PlaceHandles();
+        PlaceDimensions(dims);
+    }
+
+    /// <summary>Handles are small Avalonia shapes over the 3D view, so they stay crisp and the same size at any zoom.</summary>
+    private void PlaceHandles()
+    {
+        var hs = Handles();
+        while (_handleViews.Count < hs.Count)
+        {
+            var v = new Border { IsHitTestVisible = false };
+            _handleViews.Add(v);
+            _overlay.Children.Insert(0, v);
+        }
+        for (var i = 0; i < _handleViews.Count; i++)
+        {
+            var v = (Border)_handleViews[i];
+            if (i >= hs.Count || ToScreen(hs[i].At) is not { } s) { v.IsVisible = false; continue; }
+            var h = hs[i];
+            var size = h.Kind switch { HandleKind.Corner => 10.0, HandleKind.Mid => 7.0, _ => 14.0 };
+            v.IsVisible = true;
+            v.Width = v.Height = size;
+            v.CornerRadius = new CornerRadius(h.Kind == HandleKind.Corner ? 2 : size / 2);
+            v.Background = new SolidColorBrush(Color.Parse(h.Kind switch { HandleKind.Corner => "#dbbc7f", HandleKind.Mid => "#9da9a0", _ => "#2d353b" }));
+            v.BorderBrush = new SolidColorBrush(Color.Parse(h.Kind == HandleKind.Rotate ? "#a7c080" : "#232a2e"));
+            v.BorderThickness = new Thickness(h.Kind == HandleKind.Rotate ? 2.5 : 1.5);
+            Canvas.SetLeft(v, s.X - size / 2);
+            Canvas.SetTop(v, s.Y - size / 2);
+        }
+    }
+
+    private void PlaceDimensions(List<(Vector2 A, Vector2 B, float Y)> dims)
+    {
+        while (_dimViews.Count < dims.Count)
+        {
+            var v = new Border
+            {
+                IsHitTestVisible = false, Background = new SolidColorBrush(Color.Parse("#cc232a2e")), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1),
+                Child = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#dbbc7f")) },
+            };
+            _dimViews.Add(v);
+            _overlay.Children.Add(v);
+        }
+        for (var i = 0; i < _dimViews.Count; i++)
+        {
+            var v = _dimViews[i];
+            var len = i < dims.Count ? Vector2.Distance(dims[i].A, dims[i].B) : 0;
+            var mid = i < dims.Count ? (dims[i].A + dims[i].B) / 2 : default;
+            if (i >= dims.Count || len < 0.05f || ToScreen(new Vector3(mid.X, dims[i].Y, mid.Y)) is not { } s ||
+                ToScreen(new Vector3(dims[i].A.X, dims[i].Y, dims[i].A.Y)) is not { } sa || ToScreen(new Vector3(dims[i].B.X, dims[i].Y, dims[i].B.Y)) is not { } sb)
+            { v.IsVisible = false; continue; }
+            ((TextBlock)v.Child!).Text = Fmt($"{len:0.00} m");
+            v.IsVisible = true;
+            // Beside the edge, on the outside, so the dot in the middle of the edge stays free to grab.
+            var centre = dims.Aggregate(Vector2.Zero, (acc, d) => acc + d.A) / dims.Count;
+            var cs = ToScreen(new Vector3(centre.X, dims[i].Y, centre.Y)) ?? s;
+            double dx = sb.X - sa.X, dy = sb.Y - sa.Y, l = Math.Max(1e-6, Math.Sqrt(dx * dx + dy * dy));
+            double nx = -dy / l, ny = dx / l;
+            if (nx * (s.X - cs.X) + ny * (s.Y - cs.Y) < 0) { nx = -nx; ny = -ny; }
+            var off = 14 + 18 * Math.Abs(nx);   // labels are wider than tall
+            Canvas.SetLeft(v, s.X + nx * off - 24);
+            Canvas.SetTop(v, s.Y + ny * 14 - 9);
+        }
     }
 }

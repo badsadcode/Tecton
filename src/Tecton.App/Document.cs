@@ -13,9 +13,20 @@ public sealed class Document
     public Project Project { get; private set; }
     public History History { get; private set; }
     public string? Path { get; private set; }
-    public bool Dirty { get; private set; }
-    public string? SelectedId { get; private set; }
+    /// <summary>Unsaved changes: the history isn't where it was when saved (undoing back to it counts as clean), or the
+    /// work was recovered from an autosave.</summary>
+    public bool Dirty => History.Position != _savedAt || _recovered;
+    private long _savedAt;
+    private bool _recovered;
+    private List<string> _selection = [];
+
+    /// <summary>Everything selected, in the order it was picked.</summary>
+    public IReadOnlyList<string> SelectedIds => _selection;
+    /// <summary>The primary selection: the one picked last. Handles and single-node panels follow it.</summary>
+    public string? SelectedId => _selection.Count > 0 ? _selection[^1] : null;
     public Node? Selected => SelectedId == null ? null : Project.Find(SelectedId);
+    public List<Node> SelectedNodes => _selection.Select(Project.Find).OfType<Node>().ToList();
+    public string? Folder => Path == null ? null : System.IO.Path.GetDirectoryName(Path);
 
     /// <summary>The model changed (an edit, undo, redo, or a whole new project).</summary>
     public event Action? Changed;
@@ -35,8 +46,8 @@ public sealed class Document
 
     private void OnHistoryChanged()
     {
-        Dirty = true;
-        if (SelectedId != null && Project.Find(SelectedId) == null) Select(null);
+        var alive = _selection.Where(id => Project.Find(id) != null).ToList();
+        if (alive.Count != _selection.Count) { _selection = alive; SelectionChanged?.Invoke(); }
         Changed?.Invoke();
         StateChanged?.Invoke();
     }
@@ -51,12 +62,19 @@ public sealed class Document
     public void Undo() => History.Undo();
     public void Redo() => History.Redo();
 
-    public void Select(string? id)
+    /// <summary>Selects one node (or nothing).</summary>
+    public void Select(string? id) => SelectMany(id == null ? [] : [id]);
+
+    public void SelectMany(IEnumerable<string> ids)
     {
-        if (id == SelectedId) return;
-        SelectedId = id;
+        var next = ids.Distinct().Where(id => Project.Find(id) != null).ToList();
+        if (next.SequenceEqual(_selection)) return;
+        _selection = next;
         SelectionChanged?.Invoke();
     }
+
+    /// <summary>Adds a node to the selection, or takes it out if it's already in (Ctrl+click).</summary>
+    public void Toggle(string id) => SelectMany(_selection.Contains(id) ? _selection.Where(x => x != id) : [.. _selection, id]);
 
     /// <summary>Replaces the whole document (new or opened project).</summary>
     public void Replace(Project p, string? path)
@@ -66,22 +84,24 @@ public sealed class Document
         History = new History(p);
         History.Changed += OnHistoryChanged;
         Path = path;
-        Dirty = false;
-        SelectedId = null;
+        _savedAt = 0;
+        _recovered = false;
+        _selection = [];
         Changed?.Invoke();
         SelectionChanged?.Invoke();
         StateChanged?.Invoke();
     }
 
     /// <summary>Marks recovered work as unsaved.</summary>
-    public void MarkDirty() { Dirty = true; StateChanged?.Invoke(); }
+    public void MarkDirty() { _recovered = true; StateChanged?.Invoke(); }
 
     public void Save(string? path = null)
     {
         path ??= Path ?? throw new InvalidOperationException("no path yet: use Save As");
         ProjectFile.Save(Project, path);
         Path = path;
-        Dirty = false;
+        _savedAt = History.Position;
+        _recovered = false;
         Autosave.Discard(this);
         StateChanged?.Invoke();
     }

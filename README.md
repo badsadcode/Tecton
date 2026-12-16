@@ -8,8 +8,9 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 - **The devlog:** [docs/devlog/index.html](docs/devlog/index.html), in plain words (served by GitHub Pages from `/docs`)
 - **Why things are the way they are:** [docs/DECISIONS.md](docs/DECISIONS.md)
 
-**Status: milestone 1, the window.** A desktop app (Tecton Studio) with a 3D viewport, footprint drawing, a
-properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
+**Status: milestone 1½, hands on.** A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
+direct manipulation (corners, moving, turning), multi-selection, duplicate/copy/paste, reference pictures to trace,
+a properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
 [BadBuilding](https://github.com/badsadcode/BadBuilding) (all 15 of its styles), game export and the `tecton`
 command line.
 
@@ -39,9 +40,19 @@ The desktop app:
 dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
 ```
 
-Click a building, change its storeys or style on the right, press **B** to draw a new one (click the corners,
-click the first one again to finish), **T** for the top view, **Ctrl+Z** to undo. On a machine without a GPU, set
-`TECTON_SOFTWARE_GL=1` first.
+| | |
+|---|---|
+| click / Ctrl+click | select / add to the selection (also in the tree) |
+| drag empty space | orbit (right or middle button: pan; wheel: zoom) |
+| drag the selection | move it · the round handle turns it (Shift: 15° steps) |
+| drag a yellow corner | reshape · drag an edge's dot: add a corner · Alt+click a corner: remove it |
+| **B** | draw a new footprint: click the corners, click the first one again to finish |
+| **T** / **P** / **F** | top view / perspective / frame the selection |
+| Ctrl+D / Ctrl+Shift+D | duplicate / duplicate as variants (new seeds) |
+| Ctrl+C, X, V · Ctrl+Z, Y | clipboard · undo, redo |
+
+Add › Reference image… lays a site plan or map screenshot on the ground to trace over. On a machine without a GPU,
+set `TECTON_SOFTWARE_GL=1` first.
 
 The command line:
 

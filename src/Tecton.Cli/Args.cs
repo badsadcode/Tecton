@@ -14,7 +14,7 @@ public sealed class Args
     private readonly HashSet<string> _read = new(StringComparer.Ordinal);
 
     /// <summary>Options that never take a value.</summary>
-    private static readonly HashSet<string> Flags = ["json", "help", "force", "generate", "quiet"];
+    private static readonly HashSet<string> Flags = ["json", "help", "force", "generate", "quiet", "top", "variants"];
 
     public static Args Parse(IEnumerable<string> argv)
     {

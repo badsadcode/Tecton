@@ -97,6 +97,30 @@ public class CliTests
     }
 
     [Fact]
+    public void DuplicateAndReferences()
+    {
+        Run("new", P);
+        var id = Json("add", "building", P, "--rect", "10x8", "--name", "Dom").GetProperty("id").GetString()!;
+        var dup = Json("duplicate", P, "Dom", "--offset", "15,0", "--variants");
+        var copy = dup.GetProperty("copies")[0];
+        Assert.Equal("Dom copy", copy.GetProperty("name").GetString());
+        var props = Json("get", P, copy.GetProperty("id").GetString()!).GetProperty("node").GetProperty("properties");
+        Assert.Equal("15,0,0", props.GetProperty("position").GetString());
+        Assert.NotEqual(Json("get", P, id).GetProperty("node").GetProperty("properties").GetProperty("seed").GetString(), props.GetProperty("seed").GetString());
+
+        var r = Json("add", "reference", P, "--image", "plan.png", "--width", "80", "--name", "Plan");
+        Assert.StartsWith("r_", r.GetProperty("id").GetString());
+        var v = Json("validate", P);
+        Assert.Contains(v.GetProperty("issues").EnumerateArray(), i => i.GetProperty("code").GetString() == "reference.missing_image");
+        Assert.Equal(Exit.Usage, Run("add", "reference", P, "--image", "x.png").Code);   // no width
+
+        // a flag never swallows the next word: both nodes are duplicated
+        Run("add", "building", P, "--rect", "6x6", "--name", "Shed", "--at", "0,30");
+        var two = Json("duplicate", P, "--variants", "Dom", "Shed");
+        Assert.Equal(2, two.GetProperty("copies").GetArrayLength());
+    }
+
+    [Fact]
     public void RenderWritesAPicture()
     {
         Run("new", P);

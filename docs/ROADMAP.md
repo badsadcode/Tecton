@@ -28,15 +28,21 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Export from the app; problems list including overlapping buildings (T12).
 - [x] `tecton render`: a picture of a project without a GPU (T11).
 - [x] Tested end to end by a robot mouse on a virtual screen (Xvfb + xdotool); 56 tests.
-- [ ] Not yet: dockable/rearrangeable panels and saved layouts; customisable shortcuts; "unsaved" clearing when
-      undo returns to the saved state.
+- [ ] Not yet: dockable/rearrangeable panels and saved layouts; customisable shortcuts.
 
-## Milestone 1½ — hands on (next)
-- Drag a footprint's corners and edges in the viewport; move and rotate buildings with handles; multi-selection.
-- Duplicate (with a new seed), copy and paste between projects.
-- Measurements and dimension labels in the top view; reference image underlay with scale.
+## Milestone 1½ — hands on (done, 16 December 2026)
+- [x] Drag corners to reshape, drag an edge's middle to add a corner, Alt+click to remove one (T13).
+- [x] Drag the selection to move it; a rotate handle with 5°/15° snapping; Esc cancels; one undo step per drag.
+- [x] Edge lengths in the top view and while reshaping.
+- [x] Multi-selection (Ctrl+click in the view or the tree, Ctrl+A); the properties panel edits shared properties of
+      everything selected ("mixed" where they differ); delete, reroll, move and duplicate work on the selection.
+- [x] Duplicate (Ctrl+D), duplicate as variants with new seeds (Ctrl+Shift+D), cut, copy and paste between
+      projects through the clipboard (T14); `tecton duplicate`.
+- [x] Reference pictures at real scale to trace over (T15); `tecton add reference`.
+- [x] Undoing back to the saved state clears "unsaved" (T16).
+- [x] 68 tests, and every feature above driven by a robot mouse on a virtual screen.
 
-## Milestone 2 — real places
+## Milestone 2 — real places (next)
 - OSM import: a local `.osm`/`.pbf` file or an area downloaded online; select buildings on a map.
 - Facts remember their source per field (mapped, author, inferred) so a refresh can tell an edit from old data.
 - Refresh from OSM keeps edits and reports conflicts instead of overwriting.

@@ -32,6 +32,8 @@ dotnet run --project src/Tecton.Cli -- help
 | `project <file> [key=value …]` | show or set `name`, `projection`, `origin=x,z`, `latitude`, `longitude`, `attribution=a\|b` |
 | `add site\|group <file> [--name] [--parent] [--at x,z\|x,y,z] [--rotation]` | add a container; prints its id |
 | `add building <file> (--footprint "x,z x,z …" \| --rect WxD) [--name] [--parent] [--at] [--rotation] [--<property> value …]` | add a building, e.g. `--levels 5 --style kamienica --start-year 1905` |
+| `add reference <file> --image <picture> --width <m> [--opacity 0..1] [--at] [--rotation]` | a picture on the ground to trace over (not exported) |
+| `duplicate <file> <node> … [--offset x,z] [--variants]` | copies beside the originals with new ids; `--variants` also gives buildings new seeds |
 | `set <file> <node> key=value …` | change properties in one step; `key=` unsets (the generator decides again) |
 | `get <file> <node>` | a node's properties |
 | `remove <file> <node>` | remove a node and everything under it |

@@ -29,6 +29,13 @@
             <MenuItem x:Name="MenuUndo" Header="_Undo" InputGesture="Ctrl+Z" />
             <MenuItem x:Name="MenuRedo" Header="_Redo" InputGesture="Ctrl+Y" />
             <Separator />
+            <MenuItem x:Name="MenuCut" Header="Cu_t" InputGesture="Ctrl+X" />
+            <MenuItem x:Name="MenuCopy" Header="_Copy" InputGesture="Ctrl+C" />
+            <MenuItem x:Name="MenuPaste" Header="_Paste" InputGesture="Ctrl+V" />
+            <MenuItem x:Name="MenuDuplicate" Header="D_uplicate" InputGesture="Ctrl+D" />
+            <MenuItem x:Name="MenuVariants" Header="Duplicate as _variants" InputGesture="Ctrl+Shift+D" />
+            <Separator />
+            <MenuItem x:Name="MenuSelectAll" Header="Select _all" InputGesture="Ctrl+A" />
             <MenuItem x:Name="MenuDelete" Header="_Delete" InputGesture="Delete" />
             <MenuItem x:Name="MenuReroll" Header="Re_roll seed" InputGesture="Ctrl+R" />
           </MenuItem>
@@ -38,6 +45,8 @@
             <Separator />
             <MenuItem x:Name="MenuAddSite" Header="_Site" />
             <MenuItem x:Name="MenuAddGroup" Header="_Group" />
+            <Separator />
+            <MenuItem x:Name="MenuAddReference" Header="_Reference image…" />
           </MenuItem>
           <MenuItem Header="_View">
             <MenuItem x:Name="MenuPersp" Header="_Perspective" InputGesture="P" />
@@ -61,6 +70,7 @@
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
         <Button x:Name="BtnUndo" Classes="tool" Content="↶" ToolTip.Tip="Undo (Ctrl+Z)" />
         <Button x:Name="BtnRedo" Classes="tool" Content="↷" ToolTip.Tip="Redo (Ctrl+Y)" />
+        <Button x:Name="BtnDuplicate" Classes="tool" Content="⧉" ToolTip.Tip="Duplicate (Ctrl+D) · as variants with new seeds (Ctrl+Shift+D)" />
         <Button x:Name="BtnDelete" Classes="tool" Content="✕" ToolTip.Tip="Delete the selection (Delete)" />
         <Button x:Name="BtnReroll" Classes="tool" Content="🎲  Reroll" ToolTip.Tip="A new seed for the selected building (Ctrl+R)" />
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
@@ -87,7 +97,7 @@
       <Border Classes="panel" Grid.RowSpan="3">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="PROJECT" Classes="panelTitle" />
-          <TreeView x:Name="Tree" Margin="4,0,4,6" />
+          <TreeView x:Name="Tree" Margin="4,0,4,6" SelectionMode="Multiple" />
         </DockPanel>
       </Border>
       <GridSplitter Grid.Column="1" Grid.RowSpan="3" ResizeDirection="Columns" />

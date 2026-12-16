@@ -31,7 +31,7 @@ Every node has:
 
 | key | type | meaning |
 |---|---|---|
-| `kind` | `site` \| `group` \| `building` | must come first in the object |
+| `kind` | `site` \| `group` \| `building` \| `reference` | must come first in the object |
 | `id` | text | permanent and unique in the project. Tecton makes `b_` / `s_` / `g_` + 8 hex digits; any unique text works |
 | `name` | text | for people; not unique |
 | `transform` | `{ "position": [x, y, z], "rotation": degrees }` | relative to the parent; rotation about +Y, counter-clockwise from above |
@@ -51,6 +51,21 @@ Every node has:
 | `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
 
 The geometry is **not** in the file: it is generated from the above, the same every time.
+
+### `reference`
+A picture lying on the ground to trace over; never exported.
+
+| key | meaning |
+|---|---|
+| `image` | the picture file, relative to the project file's folder (or absolute) |
+| `width` | metres on the ground; the depth follows the picture's proportions |
+| `opacity` | 0–1 (default 0.6) |
+
+The picture's centre is the node's origin and its top edge faces north (−Z) before the node's rotation.
+
+## Clipboard
+Copying in the app puts `{"format": "tecton.clipboard", "nodes": [...]}` on the clipboard: the same node JSON as
+above. Pasting gives every node a new id; copies of OSM buildings lose their OSM reference (DECISIONS T14).
 
 ## Example
 ```json

@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-002" class="current"><span class="date">15 Dec 2026</span>002 · The window</a></li>
+      <li><a href="#entry-003" class="current"><span class="date">16 Dec 2026</span>003 · Hands on</a></li>
+      <li><a href="#entry-002"><span class="date">15 Dec 2026</span>002 · The window</a></li>
       <li><a href="#entry-001"><span class="date">15 Dec 2026</span>001 · Tecton gets a skeleton</a></li>
     </ol>
     <div class="links">
@@ -160,6 +161,113 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 003 ============================== -->
+    <article class="entry" id="entry-003">
+      <div class="meta">
+        <span class="pill green">Entry 003</span>
+        <span>16 December 2026</span>
+        <span>·</span>
+        <span>Milestone 1½: hands on</span>
+      </div>
+      <h2>Hands on</h2>
+      <p class="dek">Typing "-9,7 14.5,9.5 9,-7 -9,-7" to move one corner of a house was, I'm told, "not the dream". Fair.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        You can now grab buildings and push them around: drag corners, drag whole buildings, spin them, select
+        several at once, copy and paste them, and trace new buildings over a real plan or map you put on the ground.
+      </div>
+
+      <h3><span class="num">1</span>Grab a corner, pull</h3>
+      <p>Select a building and little yellow squares appear on its corners. Drag one and the outline follows,
+        snapping to the grid and to other buildings' corners, with the length of both walls shown as you go. Let go and
+        the building rebuilds itself to the new shape. The small dots in the middle of each wall add a new corner when
+        you drag them; Alt+click a corner to get rid of it.</p>
+      <figure>
+        <img src="img/m15-corner.jpg" alt="Top view of a tenement being reshaped: one corner pulled out to the bottom right, a dashed preview outline and labels reading 23.63 m and 17.39 m." loading="lazy">
+        <figcaption><b>Mid-drag.</b> The yellow outline is where the building will go; nothing actually changes until
+          you let go. That's on purpose: it means one drag is one step to undo, not two hundred tiny ones.</figcaption>
+      </figure>
+
+      <h3><span class="num">2</span>Move it, turn it</h3>
+      <p>Drag a selected building to move it, or grab the round handle beside it to turn it. Turning snaps to 5°
+        steps (hold Shift for 15°), because nobody has ever wanted a house at 37.4°. If you're dragging something and
+        change your mind, Esc puts it back as if nothing happened.</p>
+      <p>Tecton keeps an eye on you, too: push one building into another and the problems list says so right away
+        ("Kamienica 14 overlaps Blok"). Buildings that only <i>touch</i> are fine. That's what streets are made of.</p>
+
+      <h3><span class="num">3</span>Many at once</h3>
+      <figure>
+        <img src="img/m15-multi.jpg" alt="Three tenements selected and highlighted; the properties panel reads 3 selected, with Storeys set to 6." loading="lazy">
+        <figcaption><b>Three tenements, one edit.</b> Ctrl+click picks several; the panel shows only what they all have,
+          says "mixed" where they differ, and a change applies to all of them. Here all three just became six storeys.</figcaption>
+      </figure>
+
+      <h3><span class="num">4</span>Copies and variants</h3>
+      <p><b>Ctrl+D</b> makes an exact copy beside the original. Handy for a row of identical garages or semi-detached
+        houses. <b>Ctrl+Shift+D</b> makes a <i>variant</i>: same size, same facts, but a new roll of the dice, so a street
+        of copies doesn't look like a street of copies. Copy and paste work too, even between two projects.</p>
+      <p>One small rule with big consequences: a copy of a real-world building (one imported from the map) forgets
+        which real building it was. Otherwise a game could receive two different replacements for the same house on
+        the same street, and nobody wants Schrödinger's kamienica.</p>
+
+      <h3><span class="num">5</span>Trace over a real plan</h3>
+      <p>This is the one I'm proudest of. <b>Add › Reference image</b> lays any picture flat on the ground: a map
+        screenshot, a photo of a floor plan, a surveyor's drawing of a plot. Tell Tecton how wide it is in real metres,
+        and everything you draw on top of it comes out at the right size.</p>
+      <figure>
+        <img src="img/m15-trace.jpg" alt="A beige site plan of a plot (działka 47/3) lying in the top view, with a house being traced over the L-shaped outline, labelled 13.00 m, 6.50 m, 6.00 m and 7.50 m." loading="lazy">
+        <figcaption><b>Tracing a działka.</b> A plot plan at 1:500 on the ground, and the house being traced over it.
+          The labels confirm what the paper says: 13 metres along the front. (Full disclosure: I drew this plan myself,
+          with a robot. Any resemblance to a real działka in Sadowne is a happy accident.)</figcaption>
+      </figure>
+      <figure>
+        <img src="img/m15-house.jpg" alt="The traced house in 3D: an L-shaped two-storey house with a pinkish gabled roof made of two wings, standing on the paper plan, with a garage behind it." loading="lazy">
+        <figcaption><b>And here it is, standing on its own plan.</b> I traced the outline in the app, named it and set
+          "house, 2 storeys, gabled roof, built 1978" from the command line, and reopened it. The two halves of the L
+          even got their own roofs.</figcaption>
+      </figure>
+
+      <h3><span class="num">6</span>Undo knows where you saved</h3>
+      <p>Small but satisfying: if you change something and then undo it, Tecton no longer insists you have
+        unsaved changes. The little "•" in the title only shows when the project really is different from the file.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">1</div><div class="l">drag = 1 undo step, however long you wiggle</div></div>
+        <div class="stat"><div class="n">68</div><div class="l">automatic tests, all green</div></div>
+        <div class="stat"><div class="n">1:500</div><div class="l">the scale of the first działka ever traced in Tecton</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">houses at 37.4°</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">👯</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>The evil twin</h4>
+          <p>The first version of paste copied a building with its name and all. So after one Ctrl+V, the project had two
+            buildings both called <b>Kamienica 12</b>. Tecton lets you refer to things by name, and when two have the
+            same name it refuses to guess, so neither twin answered anymore. Paste a few more times and you'd have a
+            whole street of identical tenements that ignore you.</p>
+          <p class="verdict">Fixed: a copy pasted into the same project is now called "Kamienica 12 copy". The original
+            keeps its name, its dignity and its party wall.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Real places.</b> The big one: pick an area of a real town on a map and import its buildings from
+          OpenStreetMap, ready to improve. This is where Tecton starts talking to Baltic Drive's world.</li>
+        <li><b>Facts that remember where they came from.</b> So Tecton can tell "the map says 4 storeys" from "Tom says 5", and
+          a map update never overwrites your decisions.</li>
+        <li><b>Rearrangeable panels</b>, when the dust settles.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Now with hands. Please still don't let the obelisk in.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 002 ============================== -->
     <article class="entry" id="entry-002">
       <div class="meta">

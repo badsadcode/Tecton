@@ -26,6 +26,7 @@ public static class Properties
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly string[] Any = [];
     private static readonly string[] Building = ["building"];
+    private static readonly string[] Reference = ["reference"];
 
     public static readonly IReadOnlyList<PropertyDef> All =
     [
@@ -74,6 +75,13 @@ public static class Properties
             n => B(n).Facts.HouseNumber, (n, v) => B(n).Facts.HouseNumber = Text(v)),
         new("decay", "0..1", "0 kept, 1 a ruin", Building,
             n => F(B(n).Facts.Decay), (n, v) => B(n).Facts.Decay = ParseFloat(v, min: 0, max: 1)),
+
+        new("image", "path", "The picture: relative to the project file's folder, or absolute", Reference,
+            n => R(n).Image, (n, v) => R(n).Image = Text(v) ?? throw new FormatException("a reference needs an image")),
+        new("width", "metres", "How wide the picture is on the ground", Reference,
+            n => F(R(n).Width), (n, v) => R(n).Width = ParseFloat(v, min: 0.01f) ?? throw new FormatException("a width is required")),
+        new("opacity", "0..1", "0 invisible, 1 opaque", Reference,
+            n => F(R(n).Opacity), (n, v) => R(n).Opacity = ParseFloat(v, min: 0, max: 1) ?? 0.6f),
     ];
 
     public static PropertyDef? Find(string key) => All.FirstOrDefault(p => p.Key == key.Trim().ToLowerInvariant().Replace('-', '_'));
@@ -83,6 +91,7 @@ public static class Properties
     // ----- text formats -----
 
     private static BuildingNode B(Node n) => n as BuildingNode ?? throw new FormatException($"'{n.Id}' is a {n.Kind}, not a building");
+    private static ReferenceNode R(Node n) => n as ReferenceNode ?? throw new FormatException($"'{n.Id}' is a {n.Kind}, not a reference image");
     private static string Bool(bool b) => b ? "true" : "false";
     private static string? F(float? f) => f?.ToString("R", Inv);
     private static string V3(Vector3 v) => $"{F(v.X)},{F(v.Y)},{F(v.Z)}";

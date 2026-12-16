@@ -160,37 +160,41 @@ public sealed class Batch(string description, IReadOnlyList<IOperation> ops) : I
 /// <summary>Undo and redo over a project.</summary>
 public sealed class History(Project project)
 {
-    private readonly Stack<IOperation> _undo = new(), _redo = new();
+    private readonly Stack<(IOperation Op, long Id)> _undo = new(), _redo = new();
+    private long _next = 1;
     public Project Project => project;
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public string? NextUndo => _undo.TryPeek(out var op) ? op.Description : null;
-    public string? NextRedo => _redo.TryPeek(out var op) ? op.Description : null;
+    public string? NextUndo => _undo.TryPeek(out var e) ? e.Op.Description : null;
+    public string? NextRedo => _redo.TryPeek(out var e) ? e.Op.Description : null;
+    /// <summary>Identifies the project's state: the same value means the same edits applied (0 = none). A document
+    /// remembers it when saving, so undoing back to the saved state counts as "no unsaved changes".</summary>
+    public long Position => _undo.TryPeek(out var e) ? e.Id : 0;
     /// <summary>Raised after every change, undo and redo: views refresh from it.</summary>
     public event Action? Changed;
 
     public void Execute(IOperation op)
     {
         op.Apply(project);
-        _undo.Push(op);
+        _undo.Push((op, _next++));
         _redo.Clear();
         Changed?.Invoke();
     }
 
     public bool Undo()
     {
-        if (!_undo.TryPop(out var op)) return false;
-        op.Revert(project);
-        _redo.Push(op);
+        if (!_undo.TryPop(out var e)) return false;
+        e.Op.Revert(project);
+        _redo.Push(e);
         Changed?.Invoke();
         return true;
     }
 
     public bool Redo()
     {
-        if (!_redo.TryPop(out var op)) return false;
-        op.Apply(project);
-        _undo.Push(op);
+        if (!_redo.TryPop(out var e)) return false;
+        e.Op.Apply(project);
+        _undo.Push(e);
         Changed?.Invoke();
         return true;
     }

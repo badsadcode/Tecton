@@ -19,14 +19,18 @@ public sealed class PropertiesPanel : UserControl
 {
     private readonly StackPanel _root = new() { Margin = new Thickness(14, 0, 14, 16) };
     private Document? _doc;
-    private string? _shownId;
+    private string? _shownKey;
+    /// <summary>The nodes being edited: one, or several at once (only the properties they all have).</summary>
+    private List<string> _targets = [];
+    private IEnumerable<Node> Targets => _targets.Select(_doc!.Project.Find).OfType<Node>();
+    private static readonly HashSet<string> PerNodeOnly = ["name", "footprint", "holes", "position"];
     private readonly List<(PropertyDef Def, Control Editor, TextBlock Error)> _rows = [];
     private TextBlock? _summary;
     /// <summary>True while editors are being updated from the model: their change events are not edits.</summary>
     private bool _refreshing;
     private StackPanel? _issues;
 
-    private static readonly string[] Groups = ["General", "Generation", "Facts"];
+    private static readonly string[] Groups = ["General", "Picture", "Generation", "Facts"];
     private static readonly HashSet<string> GenerationKeys = ["style", "preset", "seed", "footprint", "holes"];
     private static readonly HashSet<string> GeneralKeys = ["name", "visible", "locked", "position", "rotation", "origin"];
     private static readonly string[] RoofShapes = ["flat", "gabled", "hipped", "pyramidal", "skillion", "gambrel", "mansard", "half-hipped"];
@@ -41,24 +45,34 @@ public sealed class PropertiesPanel : UserControl
     public void Show(Document doc, IReadOnlyDictionary<string, SceneMesh> meshes)
     {
         _doc = doc;
-        var node = doc.Selected;
-        if (node?.Id != _shownId || node == null) Build(node, doc);
+        var key = string.Join("|", doc.SelectedIds);
+        if (key != _shownKey || doc.SelectedIds.Count == 0) Build(doc);
         else
         {
             _refreshing = true;
-            try { foreach (var (def, editor, _) in _rows) if (!editor.IsKeyboardFocusWithin) SetValue(editor, def, def.Get(node)); }
+            try { foreach (var (def, editor, _) in _rows) if (!editor.IsKeyboardFocusWithin) SetValue(editor, def, Common(def).Value); }
             finally { _refreshing = false; }
         }
-        ShowGenerated(node, meshes);
+        ShowGenerated(_targets.Count == 1 ? doc.Selected : null, meshes);
     }
 
-    private void Build(Node? node, Document doc)
+    /// <summary>The value every target shares, or null and "mixed" when they differ.</summary>
+    private (string? Value, bool Mixed) Common(PropertyDef def)
+    {
+        var values = Targets.Select(def.Get).Distinct().ToList();
+        return values.Count == 1 ? (values[0], false) : (null, true);
+    }
+
+    private void Build(Document doc)
     {
         _root.Children.Clear();
         _rows.Clear();
-        _shownId = node?.Id;
+        _shownKey = string.Join("|", doc.SelectedIds);
+        _targets = [.. doc.SelectedIds];
         _summary = null; _issues = null;
-        if (node == null)
+        var nodes = doc.SelectedNodes;
+        var node = nodes.Count == 1 ? nodes[0] : null;
+        if (nodes.Count == 0)
         {
             var p = doc.Project;
             _root.Children.Add(Title(p.Name, "project"));
@@ -73,10 +87,17 @@ public sealed class PropertiesPanel : UserControl
             return;
         }
 
-        _root.Children.Add(Title(node.Name.Length > 0 ? node.Name : node.Id, $"{node.Kind} · {node.Id}"));
+        if (node != null) _root.Children.Add(Title(node.Name.Length > 0 ? node.Name : node.Id, $"{node.Kind} · {node.Id}"));
+        else
+        {
+            var kinds = nodes.GroupBy(n => n.Kind).Select(g => $"{g.Count()} {g.Key}{(g.Count() == 1 ? "" : "s")}");
+            _root.Children.Add(Title($"{nodes.Count} selected", string.Join(" · ", kinds)));
+            _root.Children.Add(Muted("Changes apply to all of them. Only what they all have is shown."));
+        }
+        var shared = Properties.All.Where(d => nodes.All(d.AppliesTo) && (node != null || !PerNodeOnly.Contains(d.Key))).ToList();
         foreach (var group in Groups)
         {
-            var defs = Properties.For(node).Where(d => GroupOf(d) == group).ToList();
+            var defs = shared.Where(d => GroupOf(d) == group).ToList();
             if (defs.Count == 0) continue;
             _root.Children.Add(new TextBlock { Text = group, Classes = { "section" } });
             if (group == "Facts") _root.Children.Add(Muted("Empty means \"let the generator decide\"."));
@@ -91,7 +112,7 @@ public sealed class PropertiesPanel : UserControl
                 Grid.SetRow(label, r);
                 var error = new TextBlock { Classes = { "error" }, IsVisible = false };
                 Grid.SetRow(error, r + 1); Grid.SetColumn(error, 1);
-                var editor = Editor(node, def, error);
+                var editor = Editor(def, error);
                 Grid.SetRow(editor, r); Grid.SetColumn(editor, 1);
                 grid.Children.Add(label); grid.Children.Add(editor); grid.Children.Add(error);
                 _rows.Add((def, editor, error));
@@ -123,7 +144,8 @@ public sealed class PropertiesPanel : UserControl
             });
     }
 
-    private static string GroupOf(PropertyDef d) => GeneralKeys.Contains(d.Key) ? "General" : GenerationKeys.Contains(d.Key) ? "Generation" : "Facts";
+    private static string GroupOf(PropertyDef d) =>
+        GeneralKeys.Contains(d.Key) ? "General" : GenerationKeys.Contains(d.Key) ? "Generation" : d.Kinds.Contains("reference") ? "Picture" : "Facts";
 
     private static string Label(string key) => key switch
     {
@@ -138,9 +160,9 @@ public sealed class PropertiesPanel : UserControl
         _ => char.ToUpperInvariant(key[0]) + key[1..].Replace('_', ' '),
     };
 
-    private Control Editor(Node node, PropertyDef def, TextBlock error)
+    private Control Editor(PropertyDef def, TextBlock error)
     {
-        var value = def.Get(node);
+        var (value, mixed) = Common(def);
         if (def.Type == "bool")
         {
             // Heritage is a fact like the others: unknown (null) is a third state, not "no".
@@ -161,35 +183,43 @@ public sealed class PropertiesPanel : UserControl
             var auto = def.Key != "origin";
             var items = (auto ? new[] { "(auto)" } : []).Concat(choices).ToList();
             if (value != null && !items.Contains(value)) items.Add(value);
-            var combo = new ComboBox { ItemsSource = items, SelectedItem = value ?? "(auto)", HorizontalAlignment = HorizontalAlignment.Stretch };
+            if (mixed) items.Insert(0, "(mixed)");
+            var combo = new ComboBox { ItemsSource = items, SelectedItem = mixed ? "(mixed)" : value ?? "(auto)", HorizontalAlignment = HorizontalAlignment.Stretch };
             if (def.Key == "style")
                 ToolTip.SetTip(combo, string.Join("\n", StyleCatalog.All.Select(s => $"{s.Name}: {s.Description}")));
             combo.SelectionChanged += (_, _) =>
             {
-                if (combo.SelectedItem is string s && s != (def.Get(_doc!.Selected!) ?? "(auto)")) Commit(def, s == "(auto)" ? null : s, error);
+                if (combo.SelectedItem is string s && s != "(mixed)") Commit(def, s == "(auto)" ? null : s, error);
             };
             return combo;
         }
         var multiline = def.Key is "footprint" or "holes";
         var tb = new TextBox
         {
-            Text = value ?? "", PlaceholderText = def.Key is "name" ? "" : "auto",
+            Text = value ?? "", PlaceholderText = mixed ? "mixed" : def.Key is "name" ? "" : "auto",
             TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap, AcceptsReturn = false,
             MaxHeight = multiline ? 90 : double.PositiveInfinity,
         };
         ToolTip.SetTip(tb, def.Description);
-        void Apply() { if (_doc?.Selected is { } n && (tb.Text ?? "") != (def.Get(n) ?? "")) Commit(def, tb.Text, error); }
+        void Apply() { if (_doc != null && (Common(def).Mixed ? !string.IsNullOrEmpty(tb.Text) : (tb.Text ?? "") != (Common(def).Value ?? ""))) Commit(def, tb.Text, error); }
         tb.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { Apply(); e.Handled = true; }
-            if (e.Key == Key.Escape) { tb.Text = _doc?.Selected is { } n ? def.Get(n) ?? "" : ""; error.IsVisible = false; e.Handled = true; }
+            if (e.Key == Key.Escape) { tb.Text = _doc != null ? Common(def).Value ?? "" : ""; error.IsVisible = false; e.Handled = true; }
         };
         tb.LostFocus += (_, _) => Apply();
         if (def.Key != "seed") return tb;
 
         var reroll = new Button { Content = "🎲", Padding = new Thickness(8, 2), Margin = new Thickness(4, 0, 0, 0) };
         ToolTip.SetTip(reroll, "Reroll: a new seed, a new variation of the same building (Ctrl+R)");
-        reroll.Click += (_, _) => Commit(def, Random.Shared.Next(1, int.MaxValue).ToString(), error);
+        reroll.Click += (_, _) =>
+        {
+            if (_refreshing || _doc == null) return;
+            // every target gets its own new seed
+            var ops = _targets.Select(id => (IOperation)new SetProperty(id, "seed", Random.Shared.Next(1, int.MaxValue).ToString())).ToList();
+            error.Text = _doc.Execute(new Batch("reroll", ops)) ?? "";
+            error.IsVisible = error.Text.Length > 0;
+        };
         var dock = new DockPanel();
         DockPanel.SetDock(reroll, Dock.Right);
         dock.Children.Add(reroll);
@@ -199,10 +229,12 @@ public sealed class PropertiesPanel : UserControl
 
     private void Commit(PropertyDef def, string? text, TextBlock error)
     {
-        if (_refreshing || _doc?.Selected is not { } node) return;
+        if (_refreshing || _doc == null || _targets.Count == 0) return;
         if (string.IsNullOrWhiteSpace(text)) text = null;
-        if (text == def.Get(node)) { error.IsVisible = false; return; }   // nothing changed: no undo step
-        var refused = _doc.Execute(new SetProperty(node.Id, def.Key, string.IsNullOrWhiteSpace(text) ? null : text));
+        var (current, mixed) = Common(def);
+        if (!mixed && text == current) { error.IsVisible = false; return; }   // nothing changed: no undo step
+        var ops = _targets.Select(id => (IOperation)new SetProperty(id, def.Key, text)).ToList();
+        var refused = _doc.Execute(ops.Count == 1 ? ops[0] : new Batch($"set {def.Key}", ops));
         error.Text = refused ?? "";
         error.IsVisible = refused != null;
     }
@@ -214,7 +246,7 @@ public sealed class PropertiesPanel : UserControl
             case CheckBox cb: cb.IsChecked = value switch { "true" => true, "false" => false, _ => null }; break;
             case ComboBox combo:
                 if (combo.ItemsSource is List<string> items && value != null && !items.Contains(value)) items.Add(value);
-                combo.SelectedItem = value ?? "(auto)"; break;
+                combo.SelectedItem = value ?? (combo.ItemsSource is List<string> l && l.Contains("(mixed)") ? "(mixed)" : "(auto)"); break;
             case TextBox tb: tb.Text = value ?? ""; break;
             case DockPanel dp when dp.Children.OfType<TextBox>().FirstOrDefault() is { } t: t.Text = value ?? ""; break;
         }

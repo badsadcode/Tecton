@@ -6,6 +6,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -51,14 +52,15 @@ public partial class MainWindow : Window
         Tree.SelectionChanged += (_, _) =>
         {
             if (_syncingTree) return;
-            _doc.Select((Tree.SelectedItem as TreeItem)?.Id);
+            _doc.SelectMany(Tree.SelectedItems.OfType<TreeItem>().Select(i => i.Id));
         };
         Problems.SelectionChanged += (_, _) => { if (Problems.SelectedItem is ProblemItem p && p.Issue.NodeId != null) _doc.Select(p.Issue.NodeId); };
 
         _doc.Changed += OnModelChanged;
         _doc.SelectionChanged += OnSelectionChanged;
         _doc.StateChanged += UpdateTitle;
-        View.Picked += id => _doc.Select(id);
+        View.Picked += (id, toggle) => { if (toggle && id != null) _doc.Toggle(id); else if (!toggle) _doc.Select(id); };
+        View.Edit += (op, message) => Run(op, message);
         View.FootprintDrawn += AddDrawnBuilding;
         View.StatusChanged += () => { UpdateStatus(); RefreshProblems(); Props.Show(_doc, View.Meshes); ToolSelect.IsChecked = View.Tool == Tool.Select; ToolDraw.IsChecked = View.Tool == Tool.DrawFootprint; };
 
@@ -94,6 +96,14 @@ public partial class MainWindow : Window
         MenuUndo.Click += (_, _) => _doc.Undo();
         MenuRedo.Click += (_, _) => _doc.Redo();
         MenuDelete.Click += (_, _) => Delete();
+        MenuCut.Click += async (_, _) => await Cut();
+        MenuCopy.Click += async (_, _) => await Copy();
+        MenuPaste.Click += async (_, _) => await Paste();
+        MenuDuplicate.Click += (_, _) => Duplicate(variants: false);
+        MenuVariants.Click += (_, _) => Duplicate(variants: true);
+        MenuSelectAll.Click += (_, _) => SelectAll();
+        MenuAddReference.Click += async (_, _) => await AddReference();
+        BtnDuplicate.Click += (_, _) => Duplicate(variants: false);
         MenuReroll.Click += (_, _) => Reroll();
         MenuDraw.Click += (_, _) => View.SetTool(Tool.DrawFootprint);
         MenuAddRect.Click += (_, _) => AddRectangle();
@@ -134,6 +144,12 @@ public partial class MainWindow : Window
             (true, false, Key.E) => async () => await Export(),
             (true, false, Key.Q) => Close,
             (true, false, Key.R) => Reroll,
+            (true, false, Key.D) => () => Duplicate(variants: false),
+            (true, true, Key.D) => () => Duplicate(variants: true),
+            (true, false, Key.C) when !typing => async () => await Copy(),
+            (true, false, Key.X) when !typing => async () => await Cut(),
+            (true, false, Key.V) when !typing => async () => await Paste(),
+            (true, false, Key.A) when !typing => SelectAll,
             (true, false, Key.Z) when !typing => _doc.Undo,
             (true, true, Key.Z) when !typing => _doc.Redo,
             (true, false, Key.Y) when !typing => _doc.Redo,
@@ -156,7 +172,7 @@ public partial class MainWindow : Window
     private void OnModelChanged()
     {
         RebuildTree();
-        View.Refresh(_doc.Project, _doc.SelectedId);
+        View.Refresh(_doc.Project, _doc.SelectedIds, _doc.Folder);
         Props.Show(_doc, View.Meshes);
         RefreshProblems();
         UpdateStatus();
@@ -168,12 +184,13 @@ public partial class MainWindow : Window
 
     private void OnSelectionChanged()
     {
-        SelectInTree(_doc.SelectedId);
-        View.SetSelection(_doc.SelectedId);
+        SelectInTree(_doc.SelectedIds);
+        View.SetSelection(_doc.SelectedIds);
         Props.Show(_doc, View.Meshes);
-        var sel = _doc.Selected;
-        BtnDelete.IsEnabled = MenuDelete.IsEnabled = sel != null;
-        BtnReroll.IsEnabled = MenuReroll.IsEnabled = sel is BuildingNode;
+        var any = _doc.SelectedIds.Count > 0;
+        BtnDelete.IsEnabled = MenuDelete.IsEnabled = MenuCut.IsEnabled = MenuCopy.IsEnabled = any;
+        BtnDuplicate.IsEnabled = MenuDuplicate.IsEnabled = MenuVariants.IsEnabled = any;
+        BtnReroll.IsEnabled = MenuReroll.IsEnabled = _doc.SelectedNodes.Any(n => n is BuildingNode);
         UpdateStatus();
     }
 
@@ -184,7 +201,8 @@ public partial class MainWindow : Window
         var buildings = Bridge.Buildings(_doc.Project).Count();
         var tris = View.Meshes.Values.Sum(m => m.TriangleCount);
         StatusLeft.Text = View.Busy ? "Generating…" : _message;
-        StatusRight.Text = $"{buildings} building{(buildings == 1 ? "" : "s")} · {tris:N0} triangles · {(_doc.Path ?? "not saved yet")}";
+        var sel = _doc.SelectedIds.Count > 1 ? $"{_doc.SelectedIds.Count} selected · " : "";
+        StatusRight.Text = $"{sel}{buildings} building{(buildings == 1 ? "" : "s")} · {tris:N0} triangles · {(_doc.Path ?? "not saved yet")}";
     }
 
     private void Say(string message) { _message = message; UpdateStatus(); }
@@ -196,6 +214,7 @@ public partial class MainWindow : Window
             var detail = n switch
             {
                 BuildingNode b => $"{b.Generator.Style ?? "auto"}{(b.Facts.Levels is { } l ? $" · {l} fl" : "")}",
+                ReferenceNode r => $"{r.Width:0.#} m",
                 _ => $"{n.Children.Count}",
             };
             return new TreeItem(n.Id, n.Kind, n.Name.Length > 0 ? n.Name : n.Id, detail, !n.Visible, n.Children.Select(Item).ToList());
@@ -203,28 +222,25 @@ public partial class MainWindow : Window
         _syncingTree = true;
         Tree.ItemsSource = _doc.Project.Nodes.Select(Item).ToList();
         _syncingTree = false;
-        SelectInTree(_doc.SelectedId);
+        SelectInTree(_doc.SelectedIds);
     }
 
-    private void SelectInTree(string? id)
+    private void SelectInTree(IReadOnlyList<string> ids)
     {
-        static TreeItem? Find(IEnumerable<TreeItem> items, string id)
-        {
-            foreach (var i in items)
-            {
-                if (i.Id == id) return i;
-                if (Find(i.Children, id) is { } f) return f;
-            }
-            return null;
-        }
+        static IEnumerable<TreeItem> All(IEnumerable<TreeItem> items) => items.SelectMany(i => All(i.Children).Prepend(i));
         _syncingTree = true;
-        Tree.SelectedItem = id != null && Tree.ItemsSource is IEnumerable<TreeItem> items ? Find(items, id) : null;
+        Tree.SelectedItems.Clear();
+        if (Tree.ItemsSource is IEnumerable<TreeItem> items)
+        {
+            var byId = All(items).ToDictionary(i => i.Id);
+            foreach (var id in ids) if (byId.TryGetValue(id, out var item)) Tree.SelectedItems.Add(item);
+        }
         _syncingTree = false;
     }
 
     private static Control TreeRow(TreeItem item)
     {
-        var icon = item.Kind switch { "site" => "◫", "group" => "▤", _ => "⌂" };
+        var icon = item.Kind switch { "site" => "◫", "group" => "▤", "reference" => "▨", _ => "⌂" };
         var row = new DockPanel { LastChildFill = true };
         var detail = new TextBlock { Text = item.Detail, FontSize = 11.5, Foreground = PropertiesPanel.Res("GreyBrush"), Margin = new Thickness(8, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(detail, Dock.Right);
@@ -233,14 +249,14 @@ public partial class MainWindow : Window
         {
             Text = $"{icon}  {item.Label}", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             Opacity = item.Hidden ? 0.45 : 1,
-            Foreground = item.Kind == "building" ? PropertiesPanel.Res("FgBrush") : PropertiesPanel.Res("AquaBrush"),
+            Foreground = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") },
         });
         return row;
     }
 
     private void RefreshProblems()
     {
-        var issues = Validator.Check(_doc.Project);
+        var issues = Validator.Check(_doc.Project, _doc.Folder);
         issues.AddRange(View.Meshes.Values.SelectMany(m => m.Issues));
         var shown = issues.Where(i => i.Severity != Severity.Info).OrderByDescending(i => i.Severity).Select(i => new ProblemItem(i)).ToList();
         Problems.ItemsSource = shown;
@@ -295,16 +311,113 @@ public partial class MainWindow : Window
             _doc.Select(id);
     }
 
+    private static string Describe(IReadOnlyList<Node> nodes) => nodes.Count == 1 ? nodes[0].Name : $"{nodes.Count} things";
+
     private void Delete()
     {
-        if (_doc.Selected is not { } n) return;
-        Run(new RemoveNode(n.Id), $"Deleted {n.Name}. Ctrl+Z brings it back.");
+        var nodes = Copies.TopLevel(_doc.Project, _doc.SelectedNodes);
+        if (nodes.Count == 0) return;
+        Run(new Batch("delete", nodes.Select(n => (IOperation)new RemoveNode(n.Id)).ToList()), $"Deleted {Describe(nodes)}. Ctrl+Z brings it back.");
     }
 
     private void Reroll()
     {
-        if (_doc.Selected is not BuildingNode b) { Say("Select a building to reroll."); return; }
-        Run(new SetProperty(b.Id, "seed", Random.Shared.Next(1, int.MaxValue).ToString(CultureInfo.InvariantCulture)), $"Rerolled {b.Name}.");
+        var bs = _doc.SelectedNodes.OfType<BuildingNode>().ToList();
+        if (bs.Count == 0) { Say("Select a building to reroll."); return; }
+        Run(new Batch("reroll", bs.Select(b => (IOperation)new SetProperty(b.Id, "seed", Random.Shared.Next(1, int.MaxValue).ToString(CultureInfo.InvariantCulture))).ToList()),
+            $"Rerolled {Describe(bs)}.");
+    }
+
+    /// <summary>Everything at the top level (a selected site carries its buildings with it).</summary>
+    private void SelectAll() => _doc.SelectMany(_doc.Project.Nodes.Select(n => n.Id));
+
+    /// <summary>The selection's extent in project space, from its generated meshes and outlines.</summary>
+    private (Vector2 Min, Vector2 Max)? SelectionBounds()
+    {
+        var p = _doc.Project;
+        var under = new Project { Nodes = _doc.SelectedNodes }.Walk().Select(e => e.Node).ToList();
+        var pts = new List<Vector2>();
+        foreach (var n in under)
+        {
+            if (View.Meshes.TryGetValue(n.Id, out var m) && m.Vertices.Length > 0) { pts.Add(new(m.Min.X, m.Min.Z)); pts.Add(new(m.Max.X, m.Max.Z)); }
+            else if (n is BuildingNode b) pts.AddRange(b.Footprint.Outer.Select(p.ToProjectSpace(b)));
+            else if (n is ReferenceNode r) { var o = p.ToProjectSpace(r)(Vector2.Zero); pts.Add(o - new Vector2(r.Width / 2)); pts.Add(o + new Vector2(r.Width / 2)); }
+        }
+        return pts.Count == 0 ? null : (pts.Aggregate(Vector2.Min), pts.Aggregate(Vector2.Max));
+    }
+
+    private void Duplicate(bool variants)
+    {
+        var nodes = _doc.SelectedNodes;
+        if (nodes.Count == 0) return;
+        // beside the originals, to the east, with a 2 m gap
+        var width = SelectionBounds() is { } bb ? bb.Max.X - bb.Min.X : 8;
+        var offset = new Vector2(MathF.Ceiling((width + 2) * 2) / 2, 0);
+        var parent = _doc.Project.ParentOf(nodes[0].Id);
+        if (parent != null) offset = Plan.Inverse(new Model.Transform { Rotation = _doc.Project.TotalRotation(parent) }, offset);
+        var op = Copies.Duplicate(_doc.Project, nodes, offset, variants, out var copies);
+        if (Run(op, variants ? $"Made {copies.Count} variant(s) with new seeds." : $"Duplicated {Describe(nodes)}."))
+            _doc.SelectMany(copies.Select(c => c.Id));
+    }
+
+    private async Task Copy()
+    {
+        if (_doc.SelectedNodes.Count == 0 || Clipboard is not { } cb) return;
+        await cb.SetTextAsync(Copies.ToClipboard(_doc.Project, _doc.SelectedNodes));
+        Say($"Copied {Describe(Copies.TopLevel(_doc.Project, _doc.SelectedNodes))}.");
+    }
+
+    private async Task Cut()
+    {
+        if (_doc.SelectedNodes.Count == 0) return;
+        await Copy();
+        Delete();
+    }
+
+    /// <summary>Pastes copies (new ids) into the current site or group, centred where the camera looks.</summary>
+    private async Task Paste()
+    {
+        if (Clipboard is not { } cb) return;
+        var nodes = Copies.FromClipboard(await cb.TryGetTextAsync());
+        if (nodes == null || nodes.Count == 0) { Say("Nothing from Tecton on the clipboard."); return; }
+        var parent = InsertionParent();
+        var taken = new HashSet<string>(_doc.Project.Walk().Select(e => e.Node.Id));
+        var copies = nodes.Select(n =>
+        {
+            var c = Copies.Clone(n, taken.Contains);
+            foreach (var (x, _) in new Project { Nodes = [c] }.Walk()) taken.Add(x.Id);
+            // pasting into the project it came from: "Dom" becomes "Dom copy", so names stay useful
+            if (_doc.Project.Walk().Any(e => string.Equals(e.Node.Name, c.Name, StringComparison.OrdinalIgnoreCase))) c.Name = Copies.CopyName(_doc.Project, c.Name);
+            return c;
+        }).ToList();
+        var centre = copies.Aggregate(Vector3.Zero, (a, c) => a + c.Transform.Position) / copies.Count;
+        var t = View.Camera.Target;
+        var target = parent == null ? new Vector2(t.X, t.Z) : _doc.Project.ToNodeSpace(parent)(new Vector2(t.X, t.Z));
+        var shift = new Vector3(MathF.Round(target.X - centre.X), 0, MathF.Round(target.Y - centre.Z));
+        foreach (var c in copies) c.Transform.Position += shift;
+        if (Run(new Batch("paste", copies.Select(c => (IOperation)new AddNode(c, parent?.Id)).ToList()), $"Pasted {Describe(copies)}."))
+            _doc.SelectMany(copies.Select(c => c.Id));
+    }
+
+    private async Task AddReference()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a picture to trace over", AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Pictures") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }],
+        });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        // Relative to the project when it lives beside it, so the project can move with its pictures.
+        var image = _doc.Folder is { } folder && Path.GetFullPath(path).StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar)
+            ? Path.GetRelativePath(folder, path) : Path.GetFullPath(path);
+        var t = View.Camera.Target;
+        var r = new ReferenceNode
+        {
+            Id = NewId("reference"), Name = Path.GetFileNameWithoutExtension(path), Image = image, Width = 100,
+            Transform = new Model.Transform { Position = new Vector3(MathF.Round(t.X), 0, MathF.Round(t.Z)) },
+        };
+        if (Run(new AddNode(r, InsertionParent()?.Id), $"Added {r.Name}. Set its width to the real size it shows (properties), then trace over it."))
+            _doc.Select(r.Id);
     }
 
     private bool Run(IOperation op, string done)

@@ -93,3 +93,31 @@ and the renderer share them.
 ## T12 — Overlapping buildings are a warning, touching ones are normal
 Footprints that share area get `buildings.overlap` (warning: it may be intended, e.g. while drawing). Footprints
 that only share a wall are what streets are made of and become party walls (T2, BadBuilding D4).
+
+## T13 — Direct manipulation previews, then commits once
+Dragging a building, a corner, an edge or the rotate handle changes nothing in the project while the mouse moves:
+the viewport draws a ghost outline (and edge lengths), and on release turns the drag into one operation (one undo
+step, the same `SetProperty` the CLI would send). Esc cancels a drag. Why: generation is too slow to rerun on every
+mouse move, a half-finished drag must never be saved or autosaved, and an agent looking at the history sees "moved
+Kamienica 14 by 0, 9 m", not two hundred nudges. Rules: empty space orbits, a selected thing moves when dragged
+(so orbiting over a crowded street still works), snapping follows the grid and existing corners, turns snap to 5°
+(15° with Shift). Handles are Avalonia shapes over the 3D view, so they stay crisp and the same size at any zoom.
+
+## T14 — Copies are new things
+Duplicate, copy and paste give every copied node a new id (T4), and the copy of an OpenStreetMap building stops
+being that building: its OSM reference is dropped (two models must never claim to replace one real feature, T7)
+and its note says where it came from. "Duplicate" keeps the seed (a row of identical houses); "duplicate as
+variants" gives new seeds (the same house, new details). The clipboard carries plain JSON (`tecton.clipboard`), so
+copying between projects, or out to a text editor, just works. `tecton duplicate` does the same from the CLI.
+
+## T15 — Reference pictures are authoring aids, not content
+A `reference` node lays a picture flat on the ground at a real width (site plans, map screenshots, scanned floor
+plans; concept §10, §11). It is never exported and is nobody's neighbour. The path is stored relative to the
+project file when the picture lives beside it, so a project folder can be moved or shared whole; a missing picture
+is a warning, not an error, and draws as a crossed outline. Pictures are decoded with SkiaSharp (already part of
+Avalonia), capped at 4096 px.
+
+## T16 — "Unsaved" means "different from the file"
+`History.Position` identifies the state of the project (the last applied edit), and the document remembers it
+when saving: undoing back to the saved state clears the unsaved mark, redoing sets it again. Work recovered from an
+autosave stays unsaved until it is saved.

@@ -12,7 +12,7 @@ public static class Ids
     /// <summary>A short, readable, unique-enough node id: the kind's letter and 8 hex digits, e.g. "b_3f9a01c2".</summary>
     public static string New(string kind, Func<string, bool>? taken = null)
     {
-        var prefix = kind switch { "building" => "b", "site" => "s", "group" => "g", _ => "n" };
+        var prefix = kind switch { "building" => "b", "site" => "s", "group" => "g", "reference" => "r", _ => "n" };
         while (true)
         {
             var id = $"{prefix}_{RandomNumberGenerator.GetHexString(8, lowercase: true)}";
