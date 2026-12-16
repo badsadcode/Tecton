@@ -542,3 +542,8 @@ have their colours in the floor plan and can be picked for a room. 10 of 16 styl
 * **`--walk` opens doors.** The app's scripted walk (for screenshots) stopped at the first shut door; it pushes doors open
   now, as walking by hand does.
 * The two tests that used industrial halls as a style without interiors use farm buildings now.
+
+## T53 — Places of worship
+BadBuilding's D66: churches, Orthodox churches and mosques get interiors, so 13 of 16 styles have them. In Tecton the
+kinds `nave`, `porch`, `sacristy`, `sanctuary` and `prayer_hall` have their colours in the floor plan and can be picked for a
+room. Left without interiors: farm buildings, garages and the plain style.

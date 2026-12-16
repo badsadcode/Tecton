@@ -17,27 +17,9 @@ public static partial class InteriorGenerator
 
         private AuthoredPlan? PlanShop()
         {
-            var ring = s.Outer;
-            int n = ring.Count;
-            if (n < 4) { Why = "no outline to plan in"; return null; }
             if (s.ShopDoors.Count == 0) { Why = "no shop door"; return null; }
             // the front: the wall the shop's door is in
-            var main = s.ShopDoors[0];
-            var at = new Vector2(main.Position.X, main.Position.Z);
-            var outward = new Vector2(main.Out.X, main.Out.Z);
-            int edge = Enumerable.Range(0, n)
-                .Where(i => { var dir = Vector2.Normalize(ring[(i + 1) % n] - ring[i]); return Vector2.Dot(new Vector2(-dir.Y, dir.X), outward) > 0.9f; })
-                .OrderBy(i => Polygon.DistanceToSegment(at, ring[i], ring[(i + 1) % n])).DefaultIfEmpty(-1).First();
-            if (edge < 0) { Why = "the shop's door is on no wall"; return null; }
-            var ea = ring[edge];
-            var d = Vector2.Normalize(ring[(edge + 1) % n] - ea);
-            _f = new Frame(ea, d, new Vector2(d.Y, -d.X));
-            float doorU = _f.Local(at).U;
-
-            if (!BoxBehind(ring.Select(p => _f.Local(p)).ToList(), doorU, "a shop")) return null;
-            _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT; _sv0 = _v0;
-            Array.Clear(_inset);
-            SectionOpenings();
+            if (!FrameBehind(s.ShopDoors[0], "a shop")) return null;
 
             float wide = _u1 - _u0, deep = _v1 - _v0;
             string pre = $"{_id}/s0";
@@ -111,7 +93,7 @@ public static partial class InteriorGenerator
 
         /// <summary>The box a shop or a hall (D65) fills: the outline's own rectangle, or the biggest one inside it on the door's wall
         /// that holds the door (an L, a step), fitted inside walls that lean.</summary>
-        private bool BoxBehind(List<(float U, float V)> local, float doorU, string what)
+        private bool BoxBehind(List<(float U, float V)> local, float doorU, string what, float least = 4f)
         {
             float uLo = local.Min(p => p.U), uHi = local.Max(p => p.U), vHi = local.Max(p => p.V);
             var us = local.Select(p => p.U).Distinct().OrderBy(x => x).ToList();
@@ -134,7 +116,7 @@ public static partial class InteriorGenerator
             }
             if (best == 0) { Why = "no rectangle behind the door"; return false; }
             (_uMin, _vF, _uMax, _depth) = box;
-            if (_uMax - _uMin >= 4f && _depth - _vF >= 4f) return true;
+            if (_uMax - _uMin >= least && _depth - _vF >= least) return true;
             Why = $"too small for {what} ({_uMax - _uMin:0.0} x {_depth - _vF:0.0} m)";
             return false;
         }

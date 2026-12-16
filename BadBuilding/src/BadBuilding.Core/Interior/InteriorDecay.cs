@@ -45,7 +45,7 @@ public static partial class InteriorGenerator
                 var q = r.Rects[0];
                 float area = (q.Max.X - q.Min.X) * (q.Max.Y - q.Min.Y);
                 int n = (int)MathF.Round(area * s.Decay * 0.45f * (float)(0.5 + _decay.NextDouble()));
-                if (HallFloor(r.Kind)) n = Math.Min(n, 250);   // (a hall can be thousands of square metres, D65)
+                if (TallFloor(r.Kind)) n = Math.Min(n, 250);   // (a hall can be thousands of square metres, D65)
                 for (int i = 0; i < n; i++)
                 {
                     float u = _decay.Range(q.Min.X + 0.3f, q.Max.X - 0.3f), v = _decay.Range(q.Min.Y + 0.3f, q.Max.Y - 0.3f);

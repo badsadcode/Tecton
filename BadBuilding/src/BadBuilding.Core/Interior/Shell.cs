@@ -62,8 +62,8 @@ public sealed record Shell
     /// hose-drying tower), as boxes in plan (min and max x, z): the rooms keep out of them.</summary>
     public IReadOnlyList<(Vector2 Min, Vector2 Max)> Shafts { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses; D66: places of worship).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial", "church", "orthodox_church", "mosque"];
 
     /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
     public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
@@ -75,8 +75,10 @@ public sealed record Shell
         var plan = b.Plan;
         // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
+        // a church is one room however many storeys the map counts in it (D66)
+        bool worship = plan.Style is "church" or "orthodox_church" or "mosque";
         // a house may have one storey (D45), and so may a kindergarten or a village fire station (D61)
-        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop" or "industrial")) return null;
+        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop" or "industrial") && !worship) return null;
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         // (a shop's way in may be its shop door alone, D64)
         if (doors.Count == 0 && !(plan.Style == "shop" && b.Markers.Any(m => m.Kind == "shop_entrance"))) return null;
@@ -90,8 +92,8 @@ public sealed record Shell
             Outer = plan.Edges.Where(e => e.Ring == 0).Select(e => e.A).ToList(),
             Datum = plan.Datum,
             GroundLow = plan.GroundLow,
-            StoreyHeight = plan.StoreyHeight,
-            Levels = plan.Levels.Value,
+            StoreyHeight = worship ? plan.StoreyHeight * plan.Levels.Value : plan.StoreyHeight,
+            Levels = worship ? 1 : plan.Levels.Value,
             Entrances = doors,
             ShopDoors = b.Markers.Where(m => m.Kind == "shop_entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList(),
             Openings = OpeningsOf(b, setBacks),

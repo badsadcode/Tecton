@@ -68,15 +68,19 @@ public static class NoorFengShui
         foreach (var room in m.Rooms)
         {
             if (room.Kind == "stair") continue;
-            if (InteriorGenerator.HallFloor(room.Kind))
+            if (InteriorGenerator.TallFloor(room.Kind))
             {
-                // a hall (D65) is furnished part by part: either side of the staircase, behind the staff's rooms
+                // a hall (D65) is furnished part by part: either side of the staircase, behind the staff's rooms; so is a
+                // church (D66): its nave, its chancel
                 for (int k = 0; k < room.Rects.Count; k++)
                 {
                     if (Prepare(m, room, k) is not { } part || part.Area.W * part.Area.H < 12f) continue;
-                    HallFurniture(part, m.StoreyHeight);
+                    if (InteriorGenerator.HallFloor(room.Kind)) HallFurniture(part, m.StoreyHeight);
+                    else if (room.Kind == "prayer_hall") PrayerHall(m, part);
+                    else Nave(m, part, k);
                     foreach (var p in part.Placed)
-                        if (!(m.Decay > 0 && part.Rng.Chance(m.Decay * 0.4))) Build(m, part, p, n++);
+                        // (built in, not carried off: an altar, an icon screen, a prayer niche)
+                        if (!(m.Decay > 0 && part.Rng.Chance(m.Decay * 0.4)) || p.Kind is "altar" or "iconostasis" or "mihrab" or "minbar") Build(m, part, p, n++);
                 }
                 continue;
             }
@@ -102,6 +106,9 @@ public static class NoorFengShui
                 case "playroom": Playroom(w); break;
                 case "garage": Garage(w); break;
                 case "changing": Changing(w); break;  // D65: works and warehouses
+                case "porch": Porch(w, m); break;     // D66: places of worship
+                case "sacristy": Sacristy(w); break;
+                case "sanctuary": Sanctuary(w); break;
             }
             foreach (var p in w.Placed)
             {
@@ -122,7 +129,7 @@ public static class NoorFengShui
         if (area.W < 1.0f || area.H < 1.0f) return null;
         var w = new RoomWork { Room = room, Raw = raw, Area = area, Rng = Rng.Stream(m.Seed ^ Rng.Fnv1a(room.Id) ^ (ulong)part, "fengshui") };
         float RawLine(int e) => e switch { 0 => raw.V0, 1 => raw.V1, 2 => raw.U0, _ => raw.U1 };
-        if (InteriorGenerator.HallFloor(room.Kind) && room.Rects.Count > 1)
+        if (InteriorGenerator.TallFloor(room.Kind) && room.Rects.Count > 1)
             for (int e = 0; e < 4; e++)
             {
                 // open where another part of the hall lies just across the side
@@ -162,6 +169,8 @@ public static class NoorFengShui
                 // an opening mostly in the next room only blocks this room's bit of wall (D38: it counted as a door
                 // whose front was outside the room, and nothing could be placed)
                 float c0 = MathF.Max(ap.A0, lo), c1 = MathF.Min(ap.A1, hi);
+                // a tall room's broken windows are still windows (D66): nobody climbs out over an altar
+                if (ap.Kind == "broken" && InteriorGenerator.TallFloor(room.Kind) && ap.Y0 - room.Floor > 0.5f) { w.Edges[e].Add(new EdgeBlock(ap.A0, ap.A1, Block.Window, ap.Y0 - room.Floor)); continue; }
                 if (ap.Kind is not ("glass" or "glass_block" or "shut" or "curtain") && c1 - c0 < 0.7f) { w.Edges[e].Add(new EdgeBlock(c0, c1, Block.Door, 0)); continue; }
                 switch (ap.Kind)
                 {
@@ -670,6 +679,125 @@ public static class NoorFengShui
         }
     }
 
+    /// <summary>A church's nave (D66): the altar at the far end (in the chancel, when there is one), two blocks of pews
+    /// facing it with an aisle down the middle, a pulpit, confessionals by the side walls, a font by the way in. An
+    /// Orthodox one: the iconostasis on the sanctuary's wall, stands for icons and candles before it, benches only
+    /// along the walls (people stand).</summary>
+    private static void Nave(InteriorModel m, RoomWork w, int part)
+    {
+        bool orthodox = m.Style == "orthodox_church", chancel = w.Room.Rects.Count > 1 && w.Room.Rects[0].Max.Y < w.Room.Rects[1].Min.Y + 0.01f;
+        float mid = w.Area.Centre.X, wide = w.Area.W, deep = w.Area.H, high = m.StoreyHeight;
+        Spot? At(string kind, int e, float a, float width, float depth, float h)
+        {
+            var rect = e switch
+            {
+                1 => new Rect(a, w.Area.V1 - depth, a + width, w.Area.V1),
+                2 => new Rect(w.Area.U0, a, w.Area.U0 + depth, a + width),
+                3 => new Rect(w.Area.U1 - depth, a, w.Area.U1, a + width),
+                _ => new Rect(a, w.Area.V0, a + width, w.Area.V0 + depth),
+            };
+            if (w.Edges[e].Any(b => b.A1 > a && b.A0 < a + width && b.Kind == Block.Door)) return null;
+            return Place(w, new Spot(kind, rect, h, RoomWork.Facing(e), e, false));
+        }
+        Spot? Stand(string kind, float u, float v, float a, float b, float h, float face = -1) =>
+            Place(w, new Spot(kind, new Rect(u - a * 0.5f, v - b * 0.5f, u + a * 0.5f, v + b * 0.5f), h, new Vector2(0, face), -1, false));
+
+        if (orthodox)
+        {
+            if (part != 0) return;
+            // either side of the doors in the middle, as far as the walls
+            // (in a church too small for a sanctuary, a screen of icons on the end wall)
+            float h = MathF.Min(high - 0.8f, 4.2f), gap = m.Rooms.Any(r => r.Kind == "sanctuary") ? 0.75f : 0f;
+            At("iconostasis", 1, w.Area.U0, mid - gap - w.Area.U0, 0.3f, h);
+            At("iconostasis", 1, mid + gap + (gap > 0 ? 0 : 0.03f), w.Area.U1 - mid - gap - (gap > 0 ? 0 : 0.03f), 0.3f, h);
+            Stand("icon_stand", mid, w.Area.V1 - 2.6f, 0.7f, 0.5f, 1.2f);
+            foreach (float sg in new[] { -1f, 1f }) Stand("candle_stand", mid + sg * MathF.Min(1.8f, wide * 0.25f), w.Area.V1 - 2.4f, 0.45f, 0.45f, 1.1f);
+            for (float v = w.Area.V0 + 1.2f; v + 2.0f <= w.Area.V1 - 2.5f; v += MathF.Max(2.6f, (deep - 4f) / 7f))
+                foreach (int e in new[] { 2, 3 }) At("pew", e, v, 2.0f, 0.5f, 0.9f);
+            return;
+        }
+
+        bool altarHere = chancel ? part == 1 : part == 0;
+        float altarD = deep >= 9f || part == 1 ? 2.6f : 1.4f;
+        if (altarHere)
+        {
+            float aw = Math.Clamp(wide * 0.55f, 1.6f, 5f);
+            At("altar", 1, mid - aw * 0.5f, aw, MathF.Min(altarD, deep - 1.2f), MathF.Min(high - 0.6f, wide < 6f ? 2.6f : 5.5f));
+        }
+        if (part != 0) return;
+        // the pews: between the pillars in a wide nave, else leaving a way along the walls
+        float front = w.Area.V1 - (altarHere ? altarD + 2.0f : 1.8f), from = w.Area.V0 + (deep > 8f ? 2.0f : 1.2f);
+        float aisle = wide >= 6f ? 0.9f : 0.55f, outer = wide >= 13f ? wide * 0.28f - 0.7f : wide * 0.5f - (wide >= 6f ? 1.0f : 0.1f);
+        int before = w.Placed.Count;
+        for (float v = front - 0.6f; v >= from; v -= 1.0f)
+            foreach (float sg in new[] { -1f, 1f })
+            {
+                float a = mid + sg * aisle, b = mid + sg * outer;
+                var rect = new Rect(MathF.Min(a, b), v, MathF.Max(a, b), v + 0.6f);
+                if (rect.W < 1.0f || w.Keep.Any(k => k.Overlaps(rect))) continue;
+                w.Placed.Add(new Spot("pew", rect, 0.95f, new Vector2(0, 1), -1, false));
+            }
+        if (!Walkable(w)) w.Placed.RemoveRange(before, w.Placed.Count - before);   // (checked once for them all)
+        if (wide >= 7f) Stand("pulpit", w.Area.U0 + wide * 0.5f - MathF.Min(outer + 0.2f, wide * 0.5f - 1.0f), w.Area.V1 - (altarHere ? altarD + 0.9f : 0.9f), 1.2f, 1.2f, 2.4f);
+        if (wide >= 6f) Stand("font", mid + wide * 0.5f - 1.0f, w.Area.V0 + 1.0f, 0.8f, 0.8f, 1.0f);
+        if (wide >= 10f)
+            foreach (int e in new[] { 2, 3 }) At("confessional", e, w.Area.V0 + deep * 0.4f, 2.2f, 1.0f, 2.3f);
+    }
+
+    /// <summary>A mosque's prayer hall (D66): the mihrab in the middle of the wall nearest the way to Mecca, the minbar to its
+    /// right, shelves of books by the entrance. The carpet stays clear.</summary>
+    private static void PrayerHall(InteriorModel m, RoomWork w)
+    {
+        if (w.Room.Rects[0].Min != new Vector2(w.Raw.U0, w.Raw.V0)) return;
+        Vector2 Outward(int e) => -(new Vector2(m.Frame.AxisU.X, m.Frame.AxisU.Z) * RoomWork.Facing(e).X + new Vector2(m.Frame.AxisV.X, m.Frame.AxisV.Z) * RoomWork.Facing(e).Y);
+        // (not the wall the way in is in)
+        int wall = new[] { 1, 2, 3 }.OrderByDescending(e => Vector2.Dot(Outward(e), InteriorGenerator.Qibla)).First();
+        var (lo, hi) = w.EdgeSpan(wall);
+        float mid = (lo + hi) * 0.5f, h = MathF.Min(m.StoreyHeight - 0.5f, 3.2f);
+        Rect Along(float a, float b, float depth) => wall switch
+        {
+            1 => new Rect(a, w.Area.V1 - depth, b, w.Area.V1),
+            2 => new Rect(w.Area.U0, a, w.Area.U0 + depth, b),
+            _ => new Rect(w.Area.U1 - depth, a, w.Area.U1, b),
+        };
+        Place(w, new Spot("mihrab", Along(mid - 0.9f, mid + 0.9f, 0.45f), h, RoomWork.Facing(wall), wall, false));
+        // to the right as you face the wall
+        var right = new Vector2(-Outward(wall).Y, Outward(wall).X);
+        var along = wall == 1 ? new Vector2(m.Frame.AxisU.X, m.Frame.AxisU.Z) : new Vector2(m.Frame.AxisV.X, m.Frame.AxisV.Z);
+        float sg = Vector2.Dot(right, along) >= 0 ? 1f : -1f, c = mid + sg * 1.9f;
+        if (hi - lo >= 5.4f) Place(w, new Spot("minbar", Along(c - 0.5f, c + 0.5f, 2.4f), 2.6f, RoomWork.Facing(wall), wall, false));
+        AgainstWall(w, "bookshelf", 1.0f, 0.4f, 1.9f, (e, r) => -NearestDoor(w, r) * 0.2f + (e == wall ? -5f : 0f), tall: true);
+    }
+
+    /// <summary>The porch (D66): a bench and a noticeboard's shelf in a church, racks for shoes in a mosque.</summary>
+    private static void Porch(RoomWork w, InteriorModel m)
+    {
+        if (m.Rooms.Any(r => r.Kind == "prayer_hall"))
+        {
+            for (int k = 0; k < 3; k++) AgainstWall(w, "shoe_cabinet", 0.9f, 0.35f, 0.9f, (e, r) => Corner(w, e, r), access: false);
+            AgainstWall(w, "coat_rack", 0.8f, 0.3f, 1.8f, (e, r) => Corner(w, e, r), tall: true, access: false);
+            return;
+        }
+        AgainstWall(w, "pew", 1.6f, 0.5f, 0.9f, (e, r) => Corner(w, e, r), access: false);
+        AgainstWall(w, "candle_stand", 0.45f, 0.45f, 1.1f, (e, r) => Corner(w, e, r), access: false);
+    }
+
+    /// <summary>The sacristy (D66): wardrobes for vestments, a table, a basin.</summary>
+    private static void Sacristy(RoomWork w)
+    {
+        for (int k = 0; k < 2; k++) AgainstWall(w, "wardrobe", 1.2f, 0.6f, 2.1f, (e, r) => Corner(w, e, r), tall: true);
+        AgainstWall(w, "desk", 1.4f, 1.1f, 0.76f, (e, r) => EdgeHasWindow(w, e) ? 1f : 0f);
+        AgainstWall(w, "basin", 0.6f, 0.45f, 0.88f, (e, r) => -NearestDoor(w, r) * 0.1f);
+    }
+
+    /// <summary>An Orthodox church's sanctuary (D66): the holy table in the middle, a table for the gifts by the wall.</summary>
+    private static void Sanctuary(RoomWork w)
+    {
+        var centre = w.Area.Centre;
+        FreeStanding(w, "altar_table", 1.1f, 1.1f, 1.0f, r => -Vector2.Distance(r.Centre, centre) * 2f);
+        AgainstWall(w, "altar_table", 1.0f, 0.7f, 1.0f, (e, r) => e == 1 ? 1f : 0f);
+    }
+
     /// <summary>The staff's changing room (D65): lockers along the walls, a bench in the middle.</summary>
     private static void Changing(RoomWork w)
     {
@@ -759,8 +887,111 @@ public static class NoorFengShui
             m.Materials.TryAdd("f_carton", Kit.Mat("f_carton", "b08d5f", 0.9f));
             m.Materials.TryAdd("f_machine", Kit.Mat("f_machine", "5c7a66", 0.5f, 0.2f));
         }
+        // a place of worship's colours (D66)
+        if (p.Kind is "altar" or "altar_table" or "iconostasis" or "pulpit" or "font" or "mihrab" or "minbar" or "confessional" or "icon_stand" or "candle_stand" or "pew")
+        {
+            m.Materials.TryAdd("f_gold", Kit.Mat("f_gold", "c9a03a", 0.35f, 0.7f));
+            m.Materials.TryAdd("f_stone", Kit.Mat("f_stone", "cfc8b8", 0.8f));
+            m.Materials.TryAdd("f_icon", Kit.Mat("f_icon", "8a3f2c", 0.6f));
+            m.Materials.TryAdd("f_tile", Kit.Mat("f_tile", "2f6f78", 0.35f));
+        }
         switch (p.Kind)
         {
+            case "pew":
+            {
+                // the seat, its back (at d = 0), an end at either side; a shelf for books behind
+                bool back1 = p.Edge < 0 && p.Facing.Y < 0;
+                void P(string role, float a0, float a1, float d0, float d1, float y0, float y1) => Part(role, a0, a1, back1 ? D - d1 : d0, back1 ? D - d0 : d1, y0, y1);
+                P("f_wood_dark", 0, W, 0.05f, 0.1f, 0.1f, p.H);
+                P("f_wood_dark", 0, W, 0.1f, MathF.Min(D, 0.5f), 0.42f, 0.46f);
+                P("f_wood_dark", 0, 0.06f, 0, MathF.Min(D, 0.5f), 0, p.H); P("f_wood_dark", W - 0.06f, W, 0, MathF.Min(D, 0.5f), 0, p.H);
+                break;
+            }
+            case "altar":
+            {
+                // a step up, the table on it in white linen, and behind it (d = 0) a retable with a picture and a cross
+                float tw = MathF.Min(W * 0.6f, 2.6f), th = MathF.Min(p.H, 1.2f + W * 0.75f), c0 = W * 0.5f;
+                Part("f_stone", 0, W, 0, D, 0, 0.16f);
+                Part("f_stone", 0.3f, W - 0.3f, 0, D - 0.35f, 0.16f, 0.32f);
+                float t0 = MathF.Max(0.5f, D - 1.5f), t1 = D - 0.6f;
+                Part("f_stone", c0 - tw * 0.4f, c0 + tw * 0.4f, t0 + 0.1f, t1 - 0.1f, 0.32f, 1.24f);
+                Part("f_white", c0 - tw * 0.5f, c0 + tw * 0.5f, t0, t1, 1.24f, 1.32f);
+                Part("f_wood_dark", c0 - W * 0.36f, c0 + W * 0.36f, 0, 0.3f, 0.32f, th - 0.5f);
+                Part("f_icon", c0 - W * 0.2f, c0 + W * 0.2f, 0.3f, 0.33f, 1.5f, th - 0.8f);
+                foreach (float a in new[] { -0.3f, 0.3f }) Part("f_gold", c0 + W * a - 0.08f, c0 + W * a + 0.08f, 0.3f, 0.42f, 0.32f, th - 0.5f);
+                Part("f_gold", c0 - W * 0.38f, c0 + W * 0.38f, 0, 0.38f, th - 0.5f, th - 0.38f);
+                Part("f_gold", c0 - 0.04f, c0 + 0.04f, 0.1f, 0.18f, th - 0.38f, th); Part("f_gold", c0 - 0.14f, c0 + 0.14f, 0.1f, 0.18f, th - 0.16f, th - 0.1f);
+                break;
+            }
+            case "altar_table":
+                Part("f_white", 0.04f, W - 0.04f, 0.04f, D - 0.04f, 0, 0.94f);
+                Part("f_gold", 0, W, 0, D, 0.94f, 1.0f);
+                break;
+            case "iconostasis":
+            {
+                // a carved screen: two tiers of icons in gilded frames
+                Part("f_wood_dark", 0, W, 0, 0.16f, 0, p.H);
+                Part("f_gold", 0, W, 0, 0.26f, p.H - 0.12f, p.H); Part("f_gold", 0, W, 0, 0.22f, p.H * 0.6f, p.H * 0.6f + 0.08f); Part("f_gold", 0, W, 0, 0.22f, 0.75f, 0.83f);
+                int panels = Math.Max(1, (int)(W / 1.1f));
+                for (int k = 0; k < panels; k++)
+                {
+                    float a = W * (k + 0.5f) / panels, hw = MathF.Min(0.38f, W / panels * 0.4f);
+                    foreach (var (y0, y1) in new[] { (0.95f, p.H * 0.6f - 0.12f), (p.H * 0.6f + 0.2f, p.H - 0.25f) })
+                    {
+                        if (y1 - y0 < 0.3f) continue;
+                        Part("f_gold", a - hw - 0.05f, a + hw + 0.05f, 0.16f, 0.18f, y0 - 0.05f, y1 + 0.05f);
+                        Part(k % 2 == 0 ? "f_icon" : "f_tile", a - hw, a + hw, 0.18f, 0.195f, y0, y1);
+                    }
+                }
+                break;
+            }
+            case "pulpit":
+                Part("f_wood_dark", W * 0.4f, W * 0.6f, D * 0.4f, D * 0.6f, 0, 1.0f);
+                Part("f_wood_dark", 0, W, 0, D, 1.0f, 1.1f);
+                Part("f_wood_dark", 0, W, 0, 0.06f, 1.1f, 2.1f); Part("f_wood_dark", 0, W, D - 0.06f, D, 1.1f, 2.1f); Part("f_wood_dark", 0, 0.06f, 0, D, 1.1f, 2.1f);
+                Part("f_gold", 0, W, 0, D, 2.1f, 2.14f);
+                break;
+            case "font":
+                Part("f_stone", W * 0.3f, W * 0.7f, D * 0.3f, D * 0.7f, 0, 0.65f);
+                Part("f_stone", 0, W, 0, D, 0.65f, 0.95f);
+                Part("f_gold", W * 0.1f, W * 0.9f, D * 0.1f, D * 0.9f, 0.95f, 1.0f);
+                break;
+            case "confessional":
+                // the priest's box in the middle, a curtain, a kneeler at either side
+                Part("f_wood_dark", W * 0.3f, W * 0.7f, 0, D, 0, p.H); Part("f_wood_dark", 0, W, 0, D, p.H - 0.15f, p.H);
+                Part("f_icon", W * 0.35f, W * 0.65f, D, D + 0.01f, 0.2f, 1.95f);
+                Part("f_wood_dark", 0, 0.05f, 0, D * 0.7f, 0, p.H); Part("f_wood_dark", W - 0.05f, W, 0, D * 0.7f, 0, p.H);
+                Part("f_wood", 0.1f, W * 0.28f, 0.2f, D * 0.6f, 0, 0.2f); Part("f_wood", W * 0.72f, W - 0.1f, 0.2f, D * 0.6f, 0, 0.2f);
+                break;
+            case "icon_stand":
+                Part("f_wood_dark", W * 0.4f, W * 0.6f, D * 0.3f, D * 0.7f, 0, 1.0f);
+                Part("f_white", 0, W, 0, D, 1.0f, 1.08f);
+                Part("f_gold", W * 0.15f, W * 0.85f, D * 0.15f, D * 0.85f, 1.08f, 1.12f);
+                break;
+            case "candle_stand":
+                Part("f_gold", W * 0.45f, W * 0.55f, D * 0.45f, D * 0.55f, 0, 0.9f);
+                Part("f_gold", 0, W, 0, D, 0.88f, 0.92f);
+                foreach (var (a, d) in new[] { (0.2f, 0.2f), (0.8f, 0.2f), (0.5f, 0.5f), (0.2f, 0.8f), (0.8f, 0.8f) }) Part("f_white", W * a - 0.015f, W * a + 0.015f, D * d - 0.015f, D * d + 0.015f, 0.92f, p.H);
+                break;
+            case "mihrab":
+                // the niche: tiled, dark inside, in a pale frame
+                Part("f_stone", 0, 0.3f, 0, D, 0, p.H); Part("f_stone", W - 0.3f, W, 0, D, 0, p.H);
+                Part("f_stone", 0.3f, W - 0.3f, 0, D, p.H - 0.5f, p.H);
+                Part("f_tile", 0.3f, W - 0.3f, 0, 0.06f, 0, p.H - 0.5f);
+                Part("f_gold", 0.3f, W - 0.3f, D - 0.04f, D, p.H - 0.62f, p.H - 0.5f);
+                break;
+            case "minbar":
+            {
+                // steps up towards the wall to a small platform, a panel either side
+                const int steps = 6;
+                float rise = 1.5f / steps, run = (D - 0.8f) / steps;
+                for (int k = 0; k < steps; k++) Part("f_wood", 0.06f, W - 0.06f, D - (k + 1) * run, D - k * run, 0, rise * (k + 1));
+                Part("f_wood", 0.06f, W - 0.06f, 0, 0.8f, 0, 1.5f);
+                Part("f_wood_dark", 0, 0.06f, 0, D, 0, 1.0f); Part("f_wood_dark", W - 0.06f, W, 0, D, 0, 1.0f);
+                Part("f_wood_dark", 0, 0.06f, 0, 0.8f, 1.0f, p.H); Part("f_wood_dark", W - 0.06f, W, 0, 0.8f, 1.0f, p.H);
+                Part("f_wood_dark", 0, W, 0, 0.06f, 1.5f, p.H);
+                break;
+            }
             case "pallet_rack":
             {
                 // bays of 2.7 m between uprights, beams every 1.6 m, loads on most of them; x runs along the rack

@@ -72,6 +72,8 @@ public sealed class InteriorModel
     /// <summary>Floor areas furniture keeps off (D45): a storey and a rectangle in the frame (u, v), e.g. a house's flight
     /// and the well over it.</summary>
     public List<(int Storey, Vector2 Min, Vector2 Max)> KeepOut { get; } = [];
+    /// <summary>The building's style: how its rooms are furnished can depend on it (D66).</summary>
+    public string Style { get; init; } = "";
     public ulong Seed { get; init; }
     /// <summary>How abandoned the building is (D46): 0 kept .. 1 a ruin.</summary>
     public float Decay { get; init; }

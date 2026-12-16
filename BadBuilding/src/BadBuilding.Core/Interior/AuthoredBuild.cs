@@ -11,10 +11,10 @@ public static partial class InteriorGenerator
 {
     /// <summary>Room kinds a plan may use; others build but get no furniture (a warning).</summary>
     public static readonly IReadOnlySet<string> RoomKinds = new HashSet<string>
-        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor", "classroom", "playroom", "garage", "workshop", "warehouse", "changing" };
+        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor", "classroom", "playroom", "garage", "workshop", "warehouse", "changing", "nave", "porch", "sacristy", "sanctuary", "prayer_hall" };
 
     /// <summary>The archetypes a plan may name (<see cref="AuthoredPlan.Archetype"/>).</summary>
-    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic", "shop", "industrial" };
+    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic", "shop", "industrial", "worship" };
 
     /// <summary>The smallest doorway at game scale (D11).</summary>
     public const float MinDoorWidth = 1.1f, MinDoorHeight = 2.2f;
@@ -106,6 +106,7 @@ public static partial class InteriorGenerator
                 StoreyHeight = s.StoreyHeight,
                 Levels = p.Levels,
                 Seed = s.Seed,
+                Style = s.Style,
                 Decay = s.Decay,
             };
             _look = Rng.Stream(s.Seed, "interior");
@@ -306,7 +307,7 @@ public static partial class InteriorGenerator
         void Warn(string code, string msg) => rep.Add(Severity.Warn, code, msg);
 
         if (p.Version != 1) Err("plan.version", $"version {p.Version}: this library reads version 1.");
-        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic, shop, industrial).");
+        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic, shop, industrial, worship).");
         if (p.Building != shell.Id) Warn("plan.building", $"made for '{p.Building}', built for '{shell.Id}'.");
         float ulen = MathF.Sqrt(p.Frame.UX * p.Frame.UX + p.Frame.UZ * p.Frame.UZ);
         if (!float.IsFinite(ulen) || MathF.Abs(ulen - 1) > 1e-3f) Err("plan.frame", "the frame's u axis must have unit length.");
@@ -585,7 +586,7 @@ public static partial class InteriorGenerator
                 int st = (int)MathF.Floor((o.Y0 - shell.Datum + 0.3f) / shell.StoreyHeight);
                 if (st < 0 || st >= p.Levels) continue;
                 // the rooms built into a hall stop under its high windows (D65)
-                if (p.Archetype == "industrial" && shell.StoreyHeight >= 4f && o.Y0 >= shell.Datum + st * shell.StoreyHeight + LowCeiling) continue;
+                if (p.Archetype is "industrial" or "worship" && shell.StoreyHeight >= 4f && o.Y0 >= shell.Datum + st * shell.StoreyHeight + LowCeilingOf(shell)) continue;
                 float inner = side switch { 0 => iv0, 1 => iv1, 2 => iu0, _ => iu1 }, sign = side is 0 or 2 ? 1f : -1f;
                 // a wall meeting this outer wall inside the opening's span: the rooms either side of it differ
                 foreach (var (room, q) in byStorey[st])

@@ -248,6 +248,24 @@ public class InteriorTests
     }
 
     [Fact]
+    public void PlacesOfWorshipGetTheirRooms()
+    {
+        // BadBuilding D66
+        foreach (var (style, type, kind) in new[] { ("church", "church", "sacristy"), ("orthodox_church", "church", "sanctuary"), ("mosque", "mosque", "prayer_hall") })
+        {
+            var (p, b) = Block(style, 36, 18, 1);
+            b.Facts.Type = type;
+            var plan = Scene.Build(p, b, "").Plan;
+            Assert.True(plan != null, style);
+            foreach (var k in new[] { kind, "porch" })
+            {
+                Assert.Contains(plan!.Rooms, r => r.Kind == k);
+                Assert.Contains(k, Interiors.FurnishedKinds);
+            }
+        }
+    }
+
+    [Fact]
     public void SchoolsKindergartensAndFireStationsGetTheirRooms()
     {
         // BadBuilding D61: the Civic style's three kinds of building, each with its own rooms

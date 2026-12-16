@@ -92,6 +92,24 @@ public class WalkTests
     }
 
     [Fact]
+    public void UpTheAisleOfAChurch()
+    {
+        // BadBuilding D66: five bays wide, so the street door, the porch's and the aisle are in line
+        var b = Make.Building("b_1", 40, 21);
+        b.Generator.Style = "church";
+        b.Facts.Type = "church";
+        b.Facts.Material = "brick";
+        b.Interior = new InteriorSettings();
+        var world = World(new Project { Nodes = [b] });
+        var (door, @out, _, _) = Assert.Single(world.Doors);
+        world.AngleOf = _ => 90;
+        var w = new Walker();
+        w.AtDoor(world, door, @out);
+        Walk(w, world, 16);
+        Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) < -12f, $"at {w.Feet}, door {door}");
+    }
+
+    [Fact]
     public void WallsStopYouAndStairsTakeYouUp()
     {
         var (p, _) = House();

@@ -146,7 +146,9 @@ them for Poland. Started 16 December 2026 (T42).
       16 styles.
 - [x] Factories and warehouses (BadBuilding D65, T52, 16 December 2026): one hall with racks or machines, the staff's rooms
       under a low ceiling of their own, beams and columns, stairs in works of several storeys. 10 of 16 styles.
-- [ ] Next for interiors: churches. Also the WC on the real half landing.
+- [x] Churches, Orthodox churches and mosques (BadBuilding D66, T53, 16 December 2026): nave, altar and organ loft; sanctuary
+      behind the iconostasis; prayer hall with its mihrab towards Mecca. 13 of 16 styles.
+- [ ] Next for interiors: farm buildings, garages, and the plain style's hospitals and town halls. Also the WC on the real half landing.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

@@ -1298,3 +1298,28 @@ Tom: "Start industrial halls". The industrial style's buildings (D17) get interi
 * Safety net (D56): 24 of its 372 buildings changed, all industrial, all with interiors now (182 of 372 have them). Three
   of them, metal halls, changed outside too: the plinth at the door. No building in the set had lost its door to the
   docks, so that fix shows only in its own test. Accepted with this decision.
+
+## D66 — Churches, Orthodox churches and mosques inside (Tecton, 16 Dec 2026)
+The roadmap's "churches", and with them the two styles built on the same bones (D41 to D43): one storey, a door on the
+building's axis, one tall room. Archetype `worship` (`WorshipInterior.cs`); each is furnished as it is used:
+* **A church** (D43): a **porch** behind the door with the organ in the loft on top of it, the **nave** with two blocks of pews
+  facing the altar and an aisle between, a pulpit, a font, confessionals by the side walls. In a wide, long one the far
+  corners are the **sacristy** and a store room, which leaves a chancel between them, and from 13 m of width two rows of
+  pillars. A **chapel** is the nave alone.
+* **An Orthodox church** (D41): the porch, the nave, and the **sanctuary** behind a wall of its own that carries the
+  iconostasis, its doors open onto the holy table. Stands for icons and candles; benches only along the walls, since
+  people stand. One too small for a sanctuary has its icons on the end wall.
+* **A mosque** (D42): an entrance with racks for shoes, and the **prayer hall**, carpeted and clear. The mihrab is on
+  whichever wall (but the door's) faces nearest to Mecca, about 150° from north in Poland, and the minbar to its right.
+* **Low rooms in a tall one** as in D65 (porch, sacristy, store): their ceiling is at 3.8 m in a church, over its portal,
+  and 3 m elsewhere.
+* A church is one room however many storeys the map counts in it, so its shell has one storey of the whole height.
+* An altar, an iconostasis, a mihrab and a minbar stay in an abandoned building; the rest may be carried off (D46).
+* **A tall room's broken windows are windows** for the furnisher. Any broken pane counted as a doorway to keep clear, so an
+  abandoned church could lose its altar, and an abandoned hall its benches. (Other rooms are as they were.)
+* The shop, the hall and these share one way of finding their box behind the door (`FrameBehind`); shops and halls came
+  out the same.
+* Not yet: apses (the space outside the rectangle stays solid), vaults (ceilings are flat at the eaves), stairs up the
+  tower or to the loft, a women's gallery, Lutheran churches without confessionals.
+* Safety net (D56): 60 of its 372 buildings changed, inside only: all 57 places of worship, which have interiors now, and
+  the 3 abandoned halls, for their broken windows. 239 of 372 have interiors. Accepted with this decision.

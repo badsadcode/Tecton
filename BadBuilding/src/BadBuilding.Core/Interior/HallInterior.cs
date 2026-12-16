@@ -15,9 +15,6 @@ namespace BadBuilding.Interior;
 //   the ground floor has rooms.
 public static partial class InteriorGenerator
 {
-    /// <summary>The ceiling of the rooms built into a hall (D65).</summary>
-    private const float LowCeiling = 3.0f;
-
     /// <summary>The open floor of a factory or a warehouse (D65), as against the rooms built into it.</summary>
     internal static bool HallFloor(string? kind) => kind is "workshop" or "warehouse";
 
@@ -29,30 +26,15 @@ public static partial class InteriorGenerator
         private bool FreeHall => _plan.Archetype == "industrial";
 
         /// <summary>Whether a room stands in a hall under a ceiling of its own.</summary>
-        private bool Low(RoomPlan? r) => r != null && FreeHall && s.StoreyHeight >= 4f && r.Kind != "stair" && !HallFloor(r.Kind);
+        private bool Low(RoomPlan? r) => r != null && r.Kind != "stair" && (FreeHall && s.StoreyHeight >= 4f && !HallFloor(r.Kind)
+                                         || FreeWorship && s.StoreyHeight >= LowCeilingOf(s) + 1f && r.Kind is "porch" or "sacristy" or "storage");
 
         private string HallKind => s.Type is "warehouse" or "depot" or "hangar" or "storage_tank_house" ? "warehouse" : "workshop";
 
         private AuthoredPlan? PlanHall()
         {
-            var ring = s.Outer;
-            int n = ring.Count;
-            if (n < 4) { Why = "no outline to plan in"; return null; }
             if (s.Entrances.Count == 0) { Why = "no door but the loading docks"; return null; }
-            var main = s.Entrances[0];
-            var at = new Vector2(main.Position.X, main.Position.Z);
-            var outward = new Vector2(main.Out.X, main.Out.Z);
-            int edge = Enumerable.Range(0, n)
-                .Where(i => { var dir = Vector2.Normalize(ring[(i + 1) % n] - ring[i]); return Vector2.Dot(new Vector2(-dir.Y, dir.X), outward) > 0.9f; })
-                .OrderBy(i => Polygon.DistanceToSegment(at, ring[i], ring[(i + 1) % n])).DefaultIfEmpty(-1).First();
-            if (edge < 0) { Why = "the door is on no wall"; return null; }
-            var ea = ring[edge];
-            var d = Vector2.Normalize(ring[(edge + 1) % n] - ea);
-            _f = new Frame(ea, d, new Vector2(d.Y, -d.X));
-            if (!BoxBehind(ring.Select(p => _f.Local(p)).ToList(), _f.Local(at).U, "a hall")) return null;
-            _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT; _sv0 = _v0;
-            Array.Clear(_inset);
-            SectionOpenings();
+            if (!FrameBehind(s.Entrances[0], "a hall")) return null;
 
             // the ways in on this wall
             var ways = s.Entrances.Select(e => (Door: e, At: _f.Local(new Vector2(e.Position.X, e.Position.Z))))
@@ -153,10 +135,11 @@ public static partial class InteriorGenerator
         /// <summary>The ceiling of a low room (D65) and what the hall sees of it: its flat top.</summary>
         private void LowRoof((Vector2 Min, Vector2 Max) q, float f)
         {
-            HQuad("ceiling", q.Min.X, q.Max.X, q.Min.Y, q.Max.Y, f + LowCeiling, false);
+            float low = LowCeilingOf(s);
+            HQuad("ceiling", q.Min.X, q.Max.X, q.Min.Y, q.Max.Y, f + low, false);
             float u0 = MathF.Max(_u0, q.Min.X - Half), u1 = MathF.Min(_u1, q.Max.X + Half), v0 = MathF.Max(_v0, q.Min.Y - Half), v1 = MathF.Min(_v1, q.Max.Y + Half);
-            HQuad("plaster", u0, u1, v0, v1, f + LowCeiling + Slab, true);
-            Box(true, v0, v1, u0, u1, f + LowCeiling, f + LowCeiling + Slab);
+            HQuad("plaster", u0, u1, v0, v1, f + low + Slab, true);
+            Box(true, v0, v1, u0, u1, f + low, f + low + Slab);
         }
 
         /// <summary>The hall's frame (D65): beams across its short way, and columns under them where the span is long.</summary>

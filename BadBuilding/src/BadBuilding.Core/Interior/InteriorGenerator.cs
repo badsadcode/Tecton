@@ -147,6 +147,7 @@ public static partial class InteriorGenerator
             // D65: works and warehouses: one hall, or with several storeys a staircase and a hall on each
             if (s.Style == "industrial" && !_hallStairs)
                 return s.Levels > 1 && new Work(s) { _hallStairs = true }.Plan() is { } works ? works : PlanHall();
+            if (s.Style is "church" or "orthodox_church" or "mosque") return PlanWorship();   // D66
             bool kam = s.Style is "kamienica" or "socrealism" || _shopFlats;
             // D60: offices and public buildings, the corridor building
             bool office = s.Style == "office" || s.Style == "brutalism" && s.Type is not ("apartments" or "residential" or "yes" or null);
@@ -573,7 +574,7 @@ public static partial class InteriorGenerator
         private string WallRole(string? kind, string? flat) => kind switch
         {
             null => "",
-            not "stair" when FreeHall => "plaster",   // whitewash all over (D65)
+            not "stair" when FreeHall || FreeWorship => "plaster",   // whitewash all over (D65)
             // a free-standing shop is painted and tiled, not papered (D64)
             "shop" or "backroom" or "office" when FreeShop => "plaster",
             "toilet" when FreeShop => "tile",
@@ -593,6 +594,9 @@ public static partial class InteriorGenerator
         private string FloorRole(string kind) => kind switch
         {
             "workshop" or "warehouse" => "terrazzo",   // the colour of bare concrete (D65)
+            "prayer_hall" => "carpet",                   // D66: stone in a church, boards in an Orthodox one
+            "nave" or "sanctuary" or "porch" when s.Style == "orthodox_church" => "parquet",
+            "nave" or "porch" => "terrazzo",
             "toilet" or "changing" when FreeHall => "floor_tile",
             "office" when FreeHall => "lino",
             "shop" or "backroom" or "toilet" when FreeShop => "floor_tile",
@@ -840,6 +844,7 @@ public static partial class InteriorGenerator
             if (_house) { HouseStairs(st, f, top); HouseFloors(st, f); }
             else { Stairs(st, f, top); Floors(st, f); }
             if (FreeHall) HallFrame(st, f, c);
+            if (FreeWorship) WorshipFrame(st, f, c);
         }
 
         /// <summary>The walls between rooms: every rectangle edge inside the outer walls, merged per line, split where
@@ -890,7 +895,7 @@ public static partial class InteriorGenerator
                     float e0 = i == 0 || segs[i - 1] == null ? Half - 0.004f : 0f;
                     float e1 = i == segs.Count - 1 || segs[i + 1] == null ? Half - 0.004f : 0f;
                     bool stair = sg.Neg?.Kind == "stair" || sg.Pos?.Kind == "stair";
-                    float yTop = stair && !top ? F(st + 1) : !stair && (Low(sg.Neg) || Low(sg.Pos)) ? f + LowCeiling + Slab : c;
+                    float yTop = stair && !top ? F(st + 1) : !stair && (Low(sg.Neg) || Low(sg.Pos)) ? f + LowCeilingOf(s) + Slab : c;
                     var holes = doors.Where(dp => dp.Mid + dp.Width * 0.5f > sg.A0 && dp.Mid - dp.Width * 0.5f < sg.A1)
                                      .Select(dp => new Hole(dp.Mid - dp.Width * 0.5f, dp.Mid + dp.Width * 0.5f, f, f + dp.Height, "door")).ToList();
                     WallRun(alongU, cc - Half, cc + Half, sg.A0 - e0, sg.A1 + e1, f, yTop, holes,
