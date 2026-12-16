@@ -58,12 +58,22 @@ public static class Exporter
                 continue;
             }
             var folder = Path.Combine(outDir, slug);
-            BB.Export.BuildingFiles.Save(g.Building, folder, slug, created: DateTimeOffset.UnixEpoch);
             // The GLB's origin is BadBuilding's pivot, in the building's own space: carry it into project space.
             var pivot = BB.Export.Noor.Pivot(g.Building);
             var xz = p.ToProjectSpace(b)(new Vector2(pivot.X, pivot.Z));
             var pos = new Vector3(xz.X, p.BaseHeight(b) + pivot.Y, xz.Y);
-            var (interiorModel, interiorPlan, note) = b.Interior != null ? WriteInterior(p, b, g.Building, folder, slug, pivot, catalogue) : (null, null, null);
+            // the interior first: its front doors become nodes of their own in the exterior (T32)
+            BB.Interior.InteriorModel? inside = null; string? why = null; Dictionary<string, string> kinds = [];
+            if (b.Interior != null) (inside, why) = Interiors.Generate(b, g.Building, catalogue, out _, out kinds);
+            var doors = inside != null ? DoorLeaves.Find(g.Building, inside, b.Id) : DoorSet.None;
+            if (doors.Leaves.Any(l => l.Front))
+            {
+                foreach (var module in g.Building.Modules) DoorLeaves.Remove(module.Mesh, doors.Outside);
+                AddDoors(g.Building, doors.Leaves.Where(l => l.Front), null, "door", pivot);
+            }
+            BB.Export.BuildingFiles.Save(g.Building, folder, slug, created: DateTimeOffset.UnixEpoch);
+            var (interiorModel, interiorPlan, note) = b.Interior == null ? (null, null, null)
+                : inside == null ? (null, null, why) : WriteInterior(p, b, g.Building, inside, kinds, doors, folder, slug, pivot);
             assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
                 pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles)
             { InteriorModel = interiorModel, InteriorPlan = interiorPlan, InteriorNote = note });
@@ -101,12 +111,50 @@ public static class Exporter
     /// The interior as its own GLB (the same origin as the exterior's, so both go at the same position) and a plan file:
     /// rooms, doorways and furniture in that same space (DECISIONS T24).
     /// </summary>
-    private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, string folder, string slug, Vector3 pivot, Catalogue.Catalogue? catalogue)
+    /// <summary>Door leaves as nodes of their own (T32): each a <c>door_leaf</c> part standing as built, with what a game
+    /// needs to swing it in its properties (<c>door</c>): the hinge (the asset's space: origin at its pivot), the axis
+    /// (+y), which way about it opens, the angle it stands at (0 shut, 90 open), its size and the rooms it joins.</summary>
+    private static void AddDoors(BB.Model.Building building, IEnumerable<DoorLeaf> leaves, string? parent, string role, Vector3 pivot)
     {
-        var (model, why) = Interiors.Generate(b, exterior, catalogue, out _, out var generatedKinds);
-        if (model == null) return (null, null, why);
+        var n = 0;
+        foreach (var l in leaves)
+        {
+            var module = building.Add($"{building.Request.Id}/door.{(l.Front ? "front" : "inside")}.{n++}", "door_leaf", BB.Model.ModuleTier.Tertiary, parent, lods: parent == null ? 0b011 : 0b001);
+            l.AddTo(module.Mesh, role, l.Default);
+            module.Extras = new Dictionary<string, object> { ["door"] = DoorJson(l, pivot) };
+        }
+    }
+
+    private static Dictionary<string, object> DoorJson(DoorLeaf l, Vector3 pivot)
+    {
+        static float R(float v) => MathF.Round(v, 3) + 0f;
+        var h = l.Hinge - pivot;
+        var d = new Dictionary<string, object>
+        {
+            ["front"] = l.Front,
+            ["hinge"] = new[] { R(h.X), R(h.Y), R(h.Z) },
+            ["axis"] = new[] { 0f, 1f, 0f },
+            ["open_sign"] = l.OpenSign,
+            ["angle"] = R(l.Default),
+            ["open_angle"] = 90f,
+            ["shut_direction"] = new[] { R(l.Closed.X), 0f, R(l.Closed.Y) },
+            ["width"] = R(l.Width), ["height"] = R(l.Height), ["thickness"] = R(l.Thickness),
+        };
+        if (l.From != null) d["from"] = l.From;
+        if (l.To != null) d["to"] = l.To;
+        return d;
+    }
+
+    private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, BB.Interior.InteriorModel model,
+        Dictionary<string, string> generatedKinds, DoorSet doors, string folder, string slug, Vector3 pivot)
+    {
         var id = Ids.UuidV5(Ids.Namespace, $"{p.Id:D}/{b.Id}/interior");
-        File.WriteAllBytes(Path.Combine(folder, slug + ".interior.glb"), BB.Export.GlbWriter.Write(Interiors.AsBuilding(model, exterior), markers: false, assetId: id));
+        var building = Interiors.AsBuilding(model, exterior);
+        // the doors between rooms out of the interior's mesh, back as nodes of their own (T32)
+        var interior = building.Modules.First(m => m.Type == "interior");
+        DoorLeaves.Remove(interior.Mesh, doors.Inside);
+        AddDoors(building, doors.Leaves.Where(l => !l.Front), interior.Id, "door_leaf", pivot);
+        File.WriteAllBytes(Path.Combine(folder, slug + ".interior.glb"), BB.Export.GlbWriter.Write(building, markers: false, assetId: id));
         var plan = Interiors.Plan(model, Matrix4x4.CreateTranslation(-pivot), b.Interior, generatedKinds);
         static Vector2 R(Vector2 v) => new(MathF.Round(v.X, 3) + 0f, MathF.Round(v.Y, 3) + 0f);
         static Vector2[] Q(Vector2[] q) => [.. q.Select(R)];
@@ -118,6 +166,14 @@ public static class Exporter
             Rooms = plan.Rooms.Select(r => new { r.Id, r.Kind, r.Name, r.Storey, r.Flat, Area = MathF.Round(r.Area, 2), Floor = MathF.Round(plan.FloorOf(r.Storey), 3), Polygons = r.Quads.Select(Q) }),
             Doorways = plan.Doors.Select(d => new { d.Storey, Position = R(d.Position), Normal = R(d.Normal), Width = MathF.Round(d.Width, 3), d.From, d.To }),
             Furniture = plan.Furniture.Select(f => new { f.Id, f.Storey, f.Kind, Item = f.Added ? b.Interior!.Added.FirstOrDefault(a => Interiors.AddedPrefix + a.Id == f.Id)?.Item : null, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
+            // the doors that swing (T32), front doors too (those are nodes of the exterior's model)
+            Doors = doors.Leaves.Select(l =>
+            {
+                var d = DoorJson(l, pivot);
+                d["id"] = l.Id;
+                d["storey"] = Enumerable.Range(0, plan.Levels).LastOrDefault(s => plan.FloorOf(s) <= l.Hinge.Y - pivot.Y + 0.3f, 0);
+                return d;
+            }),
         };
         File.WriteAllText(Path.Combine(folder, slug + ".interior.json"), JsonSerializer.Serialize(json, Json) + "\n", new UTF8Encoding(false));
         return ($"{slug}/{slug}.interior.glb", $"{slug}/{slug}.interior.json", null);

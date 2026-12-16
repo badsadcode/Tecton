@@ -80,7 +80,9 @@ tecton export street.tct --out out/street
 
 Each building is exported as [Noor Interchange](https://github.com/badsadcode/NoorEngine/blob/main/docs/interchange/NOOR_INTERCHANGE.md)
 files (GLB with LODs, collision and door markers, plus manifests) and one `<project>.tecton-export.json` that says
-where each model goes and, for OpenStreetMap buildings, which real building it replaces.
+where each model goes and, for OpenStreetMap buildings, which real building it replaces. Buildings with interiors add
+an interior GLB and plan; their doors are nodes of their own with their hinges, so a game can open them
+([project format](docs/PROJECT_FORMAT.md#doors-in-the-models)).
 
 ## Layout
 

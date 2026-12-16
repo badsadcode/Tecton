@@ -153,37 +153,17 @@ public static class Scene
                 var iv = new List<float>();
                 Vector3 imin = min, imax = max;
                 // door leaves swing (T30): BadBuilding's baked ones come out of the meshes and become leaves
-                var places = DoorLeaves.Inside(model).ToList();
-                var drawn = new HashSet<int>();
-                Flatten(model.Mesh, model.Materials, m, iv, ref imin, ref imax, (role, at) =>
+                var set = DoorLeaves.Find(g.Building, model, b.Id);
+                Flatten(model.Mesh, model.Materials, m, iv, ref imin, ref imax, set.Inside);
+                leaves.AddRange(set.Leaves.Select(l => l.Transformed(m)));
+                if (set.Leaves.Any(l => l.Front))
                 {
-                    if (role != "door_leaf") return false;
-                    var hit = places.FindIndex(x => DoorLeaves.Contains(x.Baked, at));
-                    if (hit < 0) return false;   // a shut entrance's panel in an outer wall: it stays
-                    drawn.Add(hit);
-                    return true;
-                });
-                Vector2 Flat(Vector2 dir) { var q = Vector3.TransformNormal(new Vector3(dir.X, 0, dir.Y), m); return Vector2.Normalize(new Vector2(q.X, q.Z)); }
-                var leafColor = model.Materials.TryGetValue("door_leaf", out var lm) ? lm.Color : new Vector3(0.6f, 0.48f, 0.33f);
-                foreach (var i in drawn.Order())   // only where BadBuilding drew one: a decayed building's missing doors stay missing
-                {
-                    var x = places[i];
-                    leaves.Add(new DoorLeaf
-                    {
-                        Id = $"{b.Id}/{x.Id}", Building = b.Id, Hinge = Vector3.Transform(new Vector3(x.Hinge.X, x.Floor, x.Hinge.Y), m),
-                        Closed = Flat(x.Closed), Open = Flat(x.Open), Width = x.Width, Height = x.Height, Color = leafColor, Default = 90,
-                    });
-                }
-                // the front doors: the exterior's door panels at the ways in become leaves that swing inwards
-                var fronts = FrontDoors(g.Building, model, b.Id, m);
-                if (fronts.Count > 0)
-                {
+                    // the front doors' panels come out of the exterior too
                     verts.Clear();
                     min = new(float.MaxValue); max = new(float.MinValue);
                     foreach (var module in g.Building.Modules)
                         if ((module.Lods & 1) != 0)
-                            Flatten(module.Mesh, g.Building.Materials, m, verts, ref min, ref max, (role, at) => role == "door" && fronts.Any(f => DoorLeaves.Contains(f.Baked, at)));
-                    leaves.AddRange(fronts.Select(f => f.Leaf));
+                            Flatten(module.Mesh, g.Building.Materials, m, verts, ref min, ref max, set.Outside);
                 }
                 // furniture keeps its own shapes (stand-ins a game may swap for its own models, BadBuilding D39)
                 foreach (var f in model.Furniture) Flatten(f.Shape, model.Materials, m, iv, ref imin, ref imax);
@@ -211,49 +191,6 @@ public static class Scene
             NodeId = b.Id, Key = key, Vertices = verts.ToArray(), Min = min, Max = max, Ok = g.Ok,
             Summary = summary, Issues = issues, Interior = inside, Plan = plan, Colliders = colliders, Doors = doors, Leaves = leaves,
         };
-    }
-
-    /// <summary>The exterior's door panel at each way in (its "door" triangles just there, building space), as a leaf
-    /// hinged at one side that swings into the building; shut when nobody is walking. Ways in without a panel (a shop
-    /// door drawn in front of its window) get none.</summary>
-    private static List<(DoorLeaf Leaf, (Vector3 Min, Vector3 Max) Baked)> FrontDoors(BB.Model.Building ext, BB.Interior.InteriorModel model, string id, Matrix4x4 m)
-    {
-        var found = new List<(DoorLeaf, (Vector3, Vector3))>();
-        var color = ext.Materials.TryGetValue("door", out var dm) ? dm.Color : new Vector3(0.25f);
-        foreach (var e in model.Entrances)
-        {
-            var o = Vector2.Normalize(new Vector2(e.Out.X, e.Out.Z));
-            var along = new Vector2(-o.Y, o.X);
-            float a0 = float.MaxValue, a1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue, d0 = float.MaxValue, d1 = float.MinValue;
-            foreach (var module in ext.Modules.Where(x => (x.Lods & 1) != 0))
-                if (module.Mesh.Groups.TryGetValue("door", out var idx))
-                    foreach (var i in idx)
-                    {
-                        var p = module.Mesh.Positions[i];
-                        var rel = new Vector2(p.X - e.Position.X, p.Z - e.Position.Z);
-                        float a = Vector2.Dot(rel, along), d = Vector2.Dot(rel, o);
-                        if (MathF.Abs(a) > 1.6f || MathF.Abs(d) > 0.7f || p.Y < e.Position.Y - 0.4f || p.Y > e.Position.Y + 3.5f) continue;
-                        a0 = MathF.Min(a0, a); a1 = MathF.Max(a1, a); y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y); d0 = MathF.Min(d0, d); d1 = MathF.Max(d1, d);
-                    }
-            if (a1 - a0 < 0.5f || y1 - y0 < 1.5f) continue;   // no panel here
-            var dm2 = (d0 + d1) / 2;
-            var hinge = new Vector2(e.Position.X, e.Position.Z) + along * a0 + o * dm2;
-            Vector2 Flat(Vector2 dir) { var q = Vector3.TransformNormal(new Vector3(dir.X, 0, dir.Y), m); return Vector2.Normalize(new Vector2(q.X, q.Z)); }
-            var leaf = new DoorLeaf
-            {
-                Id = $"{id}/front/{e.Id}", Building = id, Front = true, Hinge = Vector3.Transform(new Vector3(hinge.X, y0, hinge.Y), m),
-                Closed = Flat(along), Open = Flat(-o), Width = a1 - a0, Height = y1 - y0, Thickness = MathF.Max(0.05f, d1 - d0), Color = color, Default = 0,
-            };
-            // the panel's triangles: everything "door" inside its box (building space), with a little give
-            var lo3 = new Vector3(float.MaxValue); var hi3 = new Vector3(float.MinValue);
-            foreach (var (a, d) in new[] { (a0, d0), (a0, d1), (a1, d0), (a1, d1) })
-            {
-                var q = new Vector2(e.Position.X, e.Position.Z) + along * a + o * d;
-                lo3 = Vector3.Min(lo3, new Vector3(q.X, y0, q.Y)); hi3 = Vector3.Max(hi3, new Vector3(q.X, y1, q.Y));
-            }
-            found.Add((leaf, (lo3 - new Vector3(0.02f), hi3 + new Vector3(0.02f))));
-        }
-        return found;
     }
 
     /// <summary>A BadBuilding mesh as flat triangles in project space, coloured by material.</summary>

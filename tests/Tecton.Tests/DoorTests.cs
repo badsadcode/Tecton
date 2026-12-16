@@ -105,4 +105,45 @@ public class DoorTests
         Assert.True(Vector2.Dot(new Vector2(w.Feet.X, w.Feet.Z) - door.Position, inHall - door.Position) > 0.1f, $"walked through a shut door to {w.Feet}");
         Assert.Same(leaf, w.DoorInTheWay(world));
     }
+
+    [Fact]
+    public void ExportsGiveGamesDoorsOfTheirOwn()
+    {
+        var (p, b) = House();
+        b.Name = "Dom";
+        var dir = Directory.CreateTempSubdirectory("tecton-doors").FullName;
+        Exporter.Export(p, dir);
+        static System.Text.Json.JsonElement Nodes(string glb)
+        {
+            var bytes = File.ReadAllBytes(glb);
+            var len = BitConverter.ToInt32(bytes, 12);
+            return System.Text.Json.JsonDocument.Parse(bytes.AsMemory(20, len)).RootElement.GetProperty("nodes");
+        }
+        static System.Text.Json.JsonElement? Door(System.Text.Json.JsonElement node) =>
+            node.TryGetProperty("extras", out var e) && e.GetProperty("noor").GetProperty("props").TryGetProperty("door", out var d) ? d : null;
+        var outside = Nodes(Path.Combine(dir, "Dom", "Dom.glb")).EnumerateArray().Select(Door).OfType<System.Text.Json.JsonElement>().ToList();
+        var inside = Nodes(Path.Combine(dir, "Dom", "Dom.interior.glb")).EnumerateArray().Select(Door).OfType<System.Text.Json.JsonElement>().ToList();
+        var front = Assert.Single(outside);
+        Assert.True(front.GetProperty("front").GetBoolean());
+        Assert.Equal(0, front.GetProperty("angle").GetSingle());   // shut
+        var m = Scene.Build(p, b, "");
+        Assert.Equal(m.Leaves.Count(l => !l.Front), inside.Count);
+        Assert.All(inside, d =>
+        {
+            Assert.Equal(90, d.GetProperty("angle").GetSingle());   // standing open, as built
+            Assert.Contains(d.GetProperty("open_sign").GetInt32(), new[] { -1, 1 });
+            Assert.True(d.GetProperty("width").GetSingle() > 0.9f && d.GetProperty("height").GetSingle() > 2);
+            Assert.StartsWith("tecton:b_1/interior/", d.GetProperty("to").GetString());
+        });
+        // the plan file lists them all, by storey
+        using var plan = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "Dom", "Dom.interior.json")));
+        var doors = plan.RootElement.GetProperty("doors").EnumerateArray().ToList();
+        Assert.Equal(m.Leaves.Count, doors.Count);
+        Assert.Contains(doors, d => d.GetProperty("storey").GetInt32() == 1);
+        // opening by the sign turns the shut direction onto the open one: check one against the scene's own leaf
+        var leaf = m.Leaves.First(l => !l.Front);
+        var sign = leaf.OpenSign;
+        var turned = Vector3.TransformNormal(new Vector3(leaf.Closed.X, 0, leaf.Closed.Y), Matrix4x4.CreateRotationY(sign * MathF.PI / 2));
+        Assert.True(Vector2.Dot(new Vector2(turned.X, turned.Z), leaf.Open) > 0.99f);
+    }
 }

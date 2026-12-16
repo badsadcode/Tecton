@@ -79,8 +79,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Furniture against the wall (16 December 2026): catalogue pieces start against the nearest wall, snap when
       dropped near one (clear of doorways and other furniture), "Against the wall" button and `--against-wall` (T31).
       148 tests.
-- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); moving a staircase; doors as their own nodes in exports;
-      walking from the floor plan (click a room, stand there).
+- [x] Doors for games (16 December 2026): door leaves as nodes of their own in exported GLBs, with hinge, axis,
+      opening direction, angle and rooms; a `doors` list in the interior plan (T32). 149 tests.
+- [ ] Next: courtyard tenements (BadBuilding, Noor's Q13); moving a staircase; walking from the floor plan (click a
+      room, stand there); a door part in Noor Interchange (Noor's call).
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

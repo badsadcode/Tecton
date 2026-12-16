@@ -149,7 +149,18 @@ saying why there is none): `<name>.interior.glb` has the same origin as the exte
 y up, z south, metres): `levels`, `storey_height`, `first_floor`; `rooms` (`id`, `kind`, `storey`, `flat`, `area`,
 `floor`, `polygons`: `[[[x, z], …], …]`); `doorways` (`storey`, `position`, `normal`, `width`, `from`, `to` room ids or
 "outside"); `furniture` (`storey`, `kind`, `room`, `footprint`, `facing`; pieces added from the catalogue have the id
-`added/<id>` and `item`, the catalogue's `library/item`).
+`added/<id>` and `item`, the catalogue's `library/item`); `doors` (DECISIONS T32: every door leaf that swings,
+front doors too: `id`, `storey`, `front`, `hinge` (`[x, y, z]`, the bottom of the hinge axis), `axis` (`[0, 1, 0]`),
+`shut_direction` (from the hinge along the leaf when shut), `open_sign` (+1 or −1: the way about +y, right-handed,
+that opens it), `angle` (how it stands in the model: 0 shut, 90 open), `open_angle` (90), `width`, `height`,
+`thickness`, and for a door between rooms `from` and `to`, the room it swings into).
+
+### Doors in the models
+Door leaves are nodes of their own (T32), not part of the walls: the front doors in `<name>.glb` (and its LOD1),
+the doors between rooms in `<name>.interior.glb`, under the interior's node. Each is a `door_leaf` part standing as
+built (front doors shut, the rest open) with the same `door` object as in `doors` above in its Noor properties
+(`extras.noor.props.door`, hinge in the asset's space). To swing one, turn the node about the vertical line through
+`hinge` by `open_sign × (target − angle)` degrees.
 
 ### Placing exports in a game's world
 `geo.projection` and `geo.origin` say where project space is: a point `(x, z)` is projection coordinates

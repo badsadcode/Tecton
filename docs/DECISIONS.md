@@ -318,3 +318,19 @@ stays where it was put, and the CLI says why.
 axes; `InteriorPlan` carries the frame and each room's rectangles now), fast enough to run on every pointer move.
 Free-standing pieces (tables, the Christmas tree) never snap; generated furniture isn't snapped (its edits are moves
 and quarter turns, T26). Windows aren't avoided: a meblościanka in front of the window is a Polish tradition.
+
+## T32 — Doors for games
+Exports give games doors they can open. Every leaf Tecton swings (T30) is taken out of the baked meshes in the
+exported files too and written as a node of its own: front doors in the exterior's GLB (LOD0 and LOD1, at the top
+level), doors between rooms in the interior's GLB under the interior's node. Each is a `door_leaf` part standing as
+built, carrying what a game needs in its Noor properties (`door`): the hinge (the asset's space, origin at its pivot),
+the axis (+y), which way about it opens (`open_sign`, right-handed), the angle it stands at, its size, and for doors
+between rooms the two rooms and the one it swings into. `<name>.interior.json` lists them all as `doors`, with ids
+and storeys.
+Why in Tecton and not BadBuilding: BadBuilding's GLB writer puts a node's origin at its mesh's centre and has no
+pivots, and its facades bake door panels in a dozen styles; Tecton already finds every leaf, for all styles, to swing
+them (T30). The hinge goes in the data instead of the node's origin, which every engine can use. If BadBuilding
+models leaves of its own one day (its D15 says it doesn't yet), Tecton's exports can take them from there.
+Noor Interchange has no part for a door leaf yet: these are `detail` parts of type `door_leaf`, and the proposal for
+a proper part (and a door marker) is Noor's call. Buildings Baltic Drive generates itself at run time get none of this
+(they don't come through Tecton).

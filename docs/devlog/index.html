@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-012" class="current"><span class="date">16 Dec 2026</span>012 · Stand up straight, against the wall</a></li>
+      <li><a href="#entry-013" class="current"><span class="date">16 Dec 2026</span>013 · Doors to go</a></li>
+      <li><a href="#entry-012"><span class="date">16 Dec 2026</span>012 · Stand up straight, against the wall</a></li>
       <li><a href="#entry-011"><span class="date">16 Dec 2026</span>011 · Were you born in a barn?</a></li>
       <li><a href="#entry-010"><span class="date">16 Dec 2026</span>010 · Knock through</a></li>
       <li><a href="#entry-009"><span class="date">16 Dec 2026</span>009 · Wipe your feet</a></li>
@@ -170,6 +171,96 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 013 ============================== -->
+    <article class="entry" id="entry-013">
+      <div class="meta">
+        <span class="pill green">Entry 013</span>
+        <span>16 December 2026, Wednesday, apparently forever</span>
+        <span>·</span>
+        <span>Milestone 3b: doors for games</span>
+      </div>
+      <h2>Doors to go</h2>
+      <p class="dek">Doors open in Tecton. But Tecton isn't the game: Baltic Drive is. So the doors had to learn to travel.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        When Tecton exports a building for a game, every door is now a separate piece instead of being glued into the
+        wall. Each one comes with a little label saying where its hinge is, which way it opens and how far. A game can
+        read that and swing the door, the same way you do in Tecton's walkthrough.
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 640 310" role="img" aria-label="A door seen from above: a wall with a gap, the hinge as a dot at one end, the door shut across the gap, the door open at a right angle into the room, and a dashed quarter circle between them. Labels: hinge, shut (angle 0), open (angle 90), and an arrow showing which way it opens." style="width:100%;height:auto;background:#232a2e;border-radius:8px">
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#a7c080"/></marker></defs>
+          <rect x="40" y="225" width="190" height="20" fill="#859289"/>
+          <rect x="410" y="225" width="190" height="20" fill="#859289"/>
+          <text x="70" y="272" fill="#9da9a0" font-size="15" font-family="sans-serif">wall</text>
+          <path d="M 240 235 A 160 160 0 0 1 400 75" fill="none" stroke="#8a7d63" stroke-width="2" stroke-dasharray="6 6"/>
+          <rect x="240" y="231" width="160" height="8" fill="#dbbc7f" opacity="0.45"/>
+          <text x="262" y="272" fill="#dbbc7f" font-size="15" font-family="sans-serif">shut: angle 0</text>
+          <rect x="396" y="75" width="8" height="160" fill="#dbbc7f"/>
+          <text x="418" y="95" fill="#dbbc7f" font-size="15" font-family="sans-serif">open: angle 90</text>
+          <circle cx="400" cy="235" r="9" fill="#e69875"/>
+          <text x="418" y="272" fill="#e69875" font-size="15" font-family="sans-serif">hinge (x, y, z)</text>
+          <path d="M 262 168 A 140 140 0 0 1 318 112" fill="none" stroke="#a7c080" stroke-width="2.5" marker-end="url(#arr)"/>
+          <text x="150" y="130" fill="#a7c080" font-size="15" font-family="sans-serif">opens this way</text>
+          <text x="40" y="300" fill="#9da9a0" font-size="13" font-family="sans-serif">seen from above · the room it opens into (its "to" room) is at the top</text>
+        </svg>
+        <figcaption><b>What a game gets with every door.</b> Where the hinge is, which way it opens, how wide and tall it
+          is, how far open it stands now (0 is shut, 90 is wide open), and which two rooms it joins.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>Doors that come apart</h3>
+      <p>Until now, an exported house was a bit like a dolls' house moulded in one piece: the doors were part of the
+        walls. Now each door is its own piece in the file, the front door with the outside of the house and the inside
+        doors with the inside. They stand exactly as before (inside doors open, front doors shut), so nothing looks
+        different, but a game can pick each one up and move it.</p>
+
+      <h3><span class="num">2</span>The label on every door</h3>
+      <p>A loose door is no use if the game doesn't know how it hangs. So every door carries a small label: the hinge
+        point, the axis it turns on (straight up), which way is "open", how far open it is right now, its size, and the
+        rooms either side. The floor plan file that goes with the building lists all the doors as well, storey by
+        storey. Baltic Drive can read that and let you barge into Babcia's kitchen properly.</p>
+
+      <h3><span class="num">3</span>Why Tecton does it, not BadBuilding</h3>
+      <p>Normally I'd say this belongs in BadBuilding, the engine that builds the houses. But BadBuilding glues its
+        doors into a dozen different building styles, and its file writer can't put a hinge where a hinge should be.
+        Tecton already finds every door in every style (it had to, to make them swing), so it does the job when it
+        exports. If BadBuilding learns proper doors one day, Tecton will happily take them from there instead.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">1</div><div class="l">label per door, everything a game needs</div></div>
+        <div class="stat"><div class="n">9</div><div class="l">doors in Babcia's dacha, front door included</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">changes to how the house looks</div></div>
+        <div class="stat"><div class="n">149</div><div class="l">automatic tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🔄</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Left or right?</h4>
+          <p>"Which way does the door open" sounds easy until you remember that every game engine has its own opinion on
+            which way is clockwise. Get it backwards and every door in Baltic Drive opens into the wall, which is a very
+            Bad Ideas Works way to lock a player out of every flat in Warsaw.</p>
+          <p class="verdict">So the label spells it out (turn this way about the up axis, right-handed), and a test
+            takes each door, turns it exactly as a game would, and checks it ends up where Tecton says it opens to.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>A proper "door" in Noor's file format</b>: today doors travel as "details" with a label. Noor's call.</li>
+        <li><b>Moving the staircase</b>, the last fixed thing in a floor plan.</li>
+        <li><b>Courtyard kamienice</b>, once Noor has answered her question.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Doors packed, hinges labelled, Babcia's front door ready for export.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 012 ============================== -->
     <article class="entry" id="entry-012">
       <div class="meta">
