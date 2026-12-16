@@ -48,6 +48,8 @@ public static class NoorFengShui
         public required Room Room;
         public required Rect Raw, Area;
         public readonly List<EdgeBlock>[] Edges = [[], [], [], []];
+        /// <summary>Which sides have a wall: a part of a hall (D65) is open to the next part on some.</summary>
+        public readonly bool[] Walls = [true, true, true, true];
         public readonly List<Rect> Keep = [];
         public readonly List<Vector2> Doors = [];
         public readonly List<Spot> Placed = [];
@@ -66,6 +68,18 @@ public static class NoorFengShui
         foreach (var room in m.Rooms)
         {
             if (room.Kind == "stair") continue;
+            if (InteriorGenerator.HallFloor(room.Kind))
+            {
+                // a hall (D65) is furnished part by part: either side of the staircase, behind the staff's rooms
+                for (int k = 0; k < room.Rects.Count; k++)
+                {
+                    if (Prepare(m, room, k) is not { } part || part.Area.W * part.Area.H < 12f) continue;
+                    HallFurniture(part, m.StoreyHeight);
+                    foreach (var p in part.Placed)
+                        if (!(m.Decay > 0 && part.Rng.Chance(m.Decay * 0.4))) Build(m, part, p, n++);
+                }
+                continue;
+            }
             var w = Prepare(m, room);
             if (w == null) continue;
             switch (room.Kind)
@@ -87,6 +101,7 @@ public static class NoorFengShui
                 case "classroom": Classroom(w); break; // D61: schools, kindergartens, fire stations
                 case "playroom": Playroom(w); break;
                 case "garage": Garage(w); break;
+                case "changing": Changing(w); break;  // D65: works and warehouses
             }
             foreach (var p in w.Placed)
             {
@@ -99,14 +114,22 @@ public static class NoorFengShui
 
     // ---- the room: its floor, walls, doors and windows ---------------------------------------------------------
 
-    private static RoomWork? Prepare(InteriorModel m, Room room)
+    private static RoomWork? Prepare(InteriorModel m, Room room, int part = 0)
     {
-        var q = room.Rects[0];
+        var q = room.Rects[part];
         var raw = new Rect(q.Min.X, q.Min.Y, q.Max.X, q.Max.Y);
         var area = raw.Grow(-WallGap);
         if (area.W < 1.0f || area.H < 1.0f) return null;
-        var w = new RoomWork { Room = room, Raw = raw, Area = area, Rng = Rng.Stream(m.Seed ^ Rng.Fnv1a(room.Id), "fengshui") };
+        var w = new RoomWork { Room = room, Raw = raw, Area = area, Rng = Rng.Stream(m.Seed ^ Rng.Fnv1a(room.Id) ^ (ulong)part, "fengshui") };
         float RawLine(int e) => e switch { 0 => raw.V0, 1 => raw.V1, 2 => raw.U0, _ => raw.U1 };
+        if (InteriorGenerator.HallFloor(room.Kind) && room.Rects.Count > 1)
+            for (int e = 0; e < 4; e++)
+            {
+                // open where another part of the hall lies just across the side
+                float line = RawLine(e) + (e is 0 or 2 ? -0.05f : 0.05f), lo = e < 2 ? raw.U0 : raw.V0, hi = e < 2 ? raw.U1 : raw.V1;
+                w.Walls[e] = !room.Rects.Where((_, k) => k != part).Any(o => e < 2 ? line > o.Min.Y && line < o.Max.Y && o.Min.X < hi - 0.01f && o.Max.X > lo + 0.01f
+                                                                                  : line > o.Min.X && line < o.Max.X && o.Min.Y < hi - 0.01f && o.Max.Y > lo + 0.01f);
+            }
 
         // doorways on this room's edges: the opening, the swing in front, a point to reach
         foreach (var d in m.Doors)
@@ -550,6 +573,111 @@ public static class NoorFengShui
         for (int k = 0; k < 2; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => (e == 1 ? 2f : 0f) + Corner(w, e, r), tall: true);
     }
 
+    /// <summary>A hall's floor (D65): a warehouse's pallet racks in rows along its long way, pallets waiting between the
+    /// docks; a workshop's machines and benches on a grid, more benches and shelves along its walls. The floor by the
+    /// docks and the doors stays clear.</summary>
+    private static void HallFurniture(RoomWork w, float storey)
+    {
+        float wide = w.Area.W, deep = w.Area.H;
+        bool store = w.Room.Kind == "warehouse";
+        // the loading docks: wide shut openings near the floor
+        static bool Dock(EdgeBlock b) => b.Kind == Block.Window && b.A1 - b.A0 >= 2.6f && b.Sill < 1f;
+        float Clear(int e)
+        {
+            float across = e < 2 ? deep : wide;
+            return w.Edges[e].Any(Dock) ? Math.Clamp(across * 0.3f, 2.8f, 5f) : EdgeHasDoor(w, e) ? 2.2f : 1.3f;
+        }
+        var floor = new Rect(w.Area.U0 + Clear(2), w.Area.V0 + Clear(0), w.Area.U1 - Clear(3), w.Area.V1 - Clear(1));
+        bool Free(Rect r) => r.U0 >= w.Area.U0 && r.U1 <= w.Area.U1 && r.V0 >= w.Area.V0 && r.V1 <= w.Area.V1
+                             && !w.Keep.Any(k => k.Overlaps(r)) && !w.Placed.Any(p => p.R.Overlaps(r, 0.6f));
+
+        // (placed all together and checked once: a hall can be a hundred metres long)
+        if (store)
+        {
+            const float bay = 2.7f, rack = 1.1f, aisle = 2.8f, cross = 2.6f;
+            float high = Math.Clamp(storey - 1.6f, 2.4f, 5.6f);
+            bool alongU = floor.W >= floor.H;
+            float run = alongU ? floor.W : floor.H, span = alongU ? floor.H : floor.W, r0 = alongU ? floor.U0 : floor.V0, s0 = alongU ? floor.V0 : floor.U0;
+            int rows = run >= bay && span >= rack ? (int)((span + aisle) / (rack + aisle)) : 0;
+            float gap = rows > 1 ? (span - rows * rack) / (rows - 1) : 0;
+            for (int k = 0; k < rows; k++)
+            {
+                float c = rows > 1 ? s0 + k * (rack + gap) : s0 + (span - rack) * 0.5f;
+                for (float x = r0; x + bay <= r0 + run + 0.01f;)
+                {
+                    int bays = Math.Min(4, (int)((r0 + run - x + 0.01f) / bay));
+                    // beside the columns, not through them
+                    foreach (float off in new[] { 0f, 0.4f, -0.4f, 0.8f, -0.8f })
+                    {
+                        var r = alongU ? new Rect(x, c + off, x + bays * bay, c + off + rack) : new Rect(c + off, x, c + off + rack, x + bays * bay);
+                        if (!Free(r)) continue;
+                        w.Placed.Add(new Spot("pallet_rack", r, high, alongU ? new Vector2(0, 1) : new Vector2(1, 0), -1, false));
+                        break;
+                    }
+                    x += bays * bay + cross;
+                }
+            }
+        }
+        else
+        {
+            bool big = wide * deep > 1200f;
+            float du = big ? 6.5f : 4.6f, dv = big ? 5.5f : 3.8f;
+            int nu = Math.Max(1, (int)((floor.W + du - 2.4f) / du)), nv = Math.Max(1, (int)((floor.H + dv - 1.4f) / dv));
+            if (floor.W >= 2.4f && floor.H >= 1.4f)
+                for (int i = 0; i < nu; i++)
+                    for (int j = 0; j < nv; j++)
+                    {
+                        if (w.Rng.Chance(0.15)) continue;
+                        var (kind, a, b, h) = w.Rng.Weighted<(string, float, float, float)>([(("machine_lathe", 2.4f, 1.0f, 1.4f), 3), (("machine_press", 1.5f, 1.4f, 2.5f), 2), (("workbench", 2.0f, 0.8f, 0.9f), 2), (("pallet", 1.2f, 0.8f, 1.1f), 1)]);
+                        float u = floor.U0 + floor.W * (i + 0.5f) / nu, v = floor.V0 + floor.H * (j + 0.5f) / nv;
+                        var r = new Rect(u - a * 0.5f, v - b * 0.5f, u + a * 0.5f, v + b * 0.5f);
+                        if (Free(r)) w.Placed.Add(new Spot(kind, r, h, new Vector2(0, 1), -1, false));
+                    }
+        }
+        if (!Walkable(w)) w.Placed.Clear();
+
+        // along the walls, every few metres where there's neither door, dock nor window in the way
+        int before = w.Placed.Count;
+        for (int e = 0; e < 4; e++)
+        {
+            var (lo, hi) = w.EdgeSpan(e);
+            if (store)
+            {
+                // a pallet between one dock and the next
+                var docks = w.Edges[e].Where(Dock).OrderBy(b => b.A0).ToList();
+                for (int k = 0; k + 1 < docks.Count; k++)
+                    if (w.Rng.Chance(0.6)) AtWall(e, "pallet", (docks[k].A1 + docks[k + 1].A0) * 0.5f - 0.6f, 1.2f, 0.8f, 1.1f);
+                continue;
+            }
+            for (float a = lo + 0.8f; a + 2.0f <= hi; a += wide * deep > 1200f ? 7.5f : 4.2f)
+                if (w.Rng.Chance(0.5)) AtWall(e, "workbench", a, 2.0f, 0.8f, 0.9f);
+                else AtWall(e, "shelves", a, 1.2f, 0.45f, 2.0f);
+        }
+        if (!Walkable(w)) w.Placed.RemoveRange(before, w.Placed.Count - before);
+
+        void AtWall(int e, string kind, float a, float width, float depth, float h)
+        {
+            // only where a wall really stands: a part of the hall is open to the next on some sides
+            if (!w.Walls[e] || w.Edges[e].Any(b => b.A1 > a && b.A0 < a + width && (b.Kind == Block.Door || h > b.Sill + 0.02f))) return;
+            var r = e switch
+            {
+                0 => new Rect(a, w.Area.V0, a + width, w.Area.V0 + depth),
+                1 => new Rect(a, w.Area.V1 - depth, a + width, w.Area.V1),
+                2 => new Rect(w.Area.U0, a, w.Area.U0 + depth, a + width),
+                _ => new Rect(w.Area.U1 - depth, a, w.Area.U1, a + width),
+            };
+            if (Free(r)) w.Placed.Add(new Spot(kind, r, h, RoomWork.Facing(e), e, false));
+        }
+    }
+
+    /// <summary>The staff's changing room (D65): lockers along the walls, a bench in the middle.</summary>
+    private static void Changing(RoomWork w)
+    {
+        for (int k = 0; k < 4; k++) AgainstWall(w, "locker", 1.2f, 0.5f, 1.85f, (e, r) => Corner(w, e, r), tall: true);
+        var centre = w.Area.Centre;
+        FreeStanding(w, "bench", 1.4f, 0.4f, 0.45f, r => -Vector2.Distance(r.Centre, centre));
+    }
+
     /// <summary>One piece at a spot of its own, if it's clear and leaves the room walkable.</summary>
     private static Spot? Place(RoomWork w, Spot p)
     {
@@ -583,7 +711,7 @@ public static class NoorFengShui
     private static readonly Dictionary<string, string> Loot = new()
     {
         ["nightstand"] = "drawer", ["wardrobe"] = "wardrobe", ["desk"] = "drawer", ["bookshelf"] = "shelf", ["tv_unit"] = "drawer",
-        ["fridge"] = "fridge", ["counter"] = "cupboard", ["shop_counter"] = "till", ["display_stand"] = "shelf", ["checkout"] = "till", ["shop_shelf"] = "shelf", ["shop_cooler"] = "fridge", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
+        ["fridge"] = "fridge", ["counter"] = "cupboard", ["shop_counter"] = "till", ["display_stand"] = "shelf", ["checkout"] = "till", ["pallet_rack"] = "shelf", ["workbench"] = "drawer", ["locker"] = "wardrobe", ["shop_shelf"] = "shelf", ["shop_cooler"] = "fridge", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
     };
 
     private static void Build(InteriorModel m, RoomWork w, Spot p, int n)
@@ -623,8 +751,77 @@ public static class NoorFengShui
             m.Materials.TryAdd("f_goods_b", Kit.Mat("f_goods_b", "e0b84a", 0.6f));
             m.Materials.TryAdd("f_goods_c", Kit.Mat("f_goods_c", "4a7fa5", 0.6f));
         }
+        // a factory's and a warehouse's colours (D65)
+        if (p.Kind is "pallet_rack" or "pallet" or "machine_lathe" or "machine_press" or "workbench" or "locker")
+        {
+            m.Materials.TryAdd("f_rack", Kit.Mat("f_rack", "2f5a8c", 0.5f, 0.3f));
+            m.Materials.TryAdd("f_beam", Kit.Mat("f_beam", "d9772b", 0.5f, 0.2f));
+            m.Materials.TryAdd("f_carton", Kit.Mat("f_carton", "b08d5f", 0.9f));
+            m.Materials.TryAdd("f_machine", Kit.Mat("f_machine", "5c7a66", 0.5f, 0.2f));
+        }
         switch (p.Kind)
         {
+            case "pallet_rack":
+            {
+                // bays of 2.7 m between uprights, beams every 1.6 m, loads on most of them; x runs along the rack
+                bool longU = W >= D;
+                float run = longU ? W : D, wide = longU ? D : W;
+                void P(string role, float x0, float x1, float c0, float c1, float y0, float y1)
+                {
+                    if (longU) Part(role, x0, x1, c0, c1, y0, y1); else Part(role, c0, c1, x0, x1, y0, y1);
+                }
+                int bays = Math.Max(1, (int)MathF.Round(run / 2.7f)), tiers = Math.Max(1, (int)((p.H - 0.6f) / 1.6f) + 1);
+                var dice = Rng.Stream(Rng.Fnv1a(id), "rack");
+                for (int k = 0; k <= bays; k++)
+                {
+                    float x = MathF.Min(run * k / bays, run - 0.08f);
+                    P("f_rack", x, x + 0.08f, 0, 0.08f, 0, p.H); P("f_rack", x, x + 0.08f, wide - 0.08f, wide, 0, p.H);
+                }
+                for (int t = 0; t < tiers; t++)
+                {
+                    float y = t * 1.6f;
+                    if (t > 0) { P("f_beam", 0, run, 0, 0.05f, y - 0.12f, y); P("f_beam", 0, run, wide - 0.05f, wide, y - 0.12f, y); }
+                    for (int k = 0; k < bays; k++)
+                        for (int half = 0; half < 2; half++)
+                        {
+                            if (dice.Chance(0.2)) continue;
+                            float x0 = run * k / bays + 0.14f + half * 1.26f, top = MathF.Min(dice.Range(0.6f, 1.25f), p.H - y);
+                            P("f_wood", x0, x0 + 1.16f, 0.06f, wide - 0.06f, y, y + 0.12f);
+                            if (top > 0.3f) P(dice.Chance(0.75) ? "f_carton" : "f_white", x0 + 0.04f, x0 + 1.12f, 0.1f, wide - 0.1f, y + 0.12f, y + top);
+                        }
+                }
+                break;
+            }
+            case "pallet":
+                Part("f_wood", 0, W, 0, D, 0, 0.14f);
+                Part("f_carton", 0.05f, W * 0.5f - 0.01f, 0.05f, D - 0.05f, 0.14f, p.H);
+                Part("f_carton", W * 0.5f + 0.01f, W - 0.05f, 0.05f, D - 0.05f, 0.14f, p.H * 0.7f);
+                break;
+            case "machine_lathe":
+                // the bed on its two feet, the headstock at one end, the tailstock, a guard behind
+                Part("f_machine", 0, 0.7f, 0.1f, D - 0.1f, 0, 0.8f); Part("f_machine", W - 0.5f, W, 0.1f, D - 0.1f, 0, 0.8f);
+                Part("f_metal", 0, W, 0.2f, D - 0.2f, 0.8f, 0.95f);
+                Part("f_machine", 0, 0.75f, 0.12f, D - 0.12f, 0.95f, p.H);
+                Part("f_metal", 0.75f, 0.9f, D * 0.5f - 0.15f, D * 0.5f + 0.15f, 1.05f, 1.35f);
+                Part("f_machine", W - 0.5f, W - 0.15f, 0.25f, D - 0.25f, 0.95f, 1.3f);
+                Part("f_metal", 0.75f, W, 0.05f, 0.09f, 0.95f, p.H);
+                break;
+            case "machine_press":
+                // two uprights, the head across them, the ram, the table
+                Part("f_machine", 0, 0.3f, 0.15f, D - 0.15f, 0, p.H); Part("f_machine", W - 0.3f, W, 0.15f, D - 0.15f, 0, p.H);
+                Part("f_machine", 0.3f, W - 0.3f, 0.1f, D - 0.1f, p.H - 0.6f, p.H);
+                Part("f_machine", 0.3f, W - 0.3f, 0, D, 0, 0.8f);
+                Part("f_metal", W * 0.5f - 0.25f, W * 0.5f + 0.25f, D * 0.5f - 0.2f, D * 0.5f + 0.2f, 1.3f, p.H - 0.6f);
+                break;
+            case "workbench":
+                Part("f_wood", 0, W, 0, D, 0.84f, 0.9f);
+                Part("f_metal", 0.05f, 0.13f, 0.05f, D - 0.05f, 0, 0.84f); Part("f_machine", W - 0.6f, W - 0.05f, 0.05f, D - 0.05f, 0.1f, 0.84f);
+                Part("f_metal", 0.2f, 0.45f, D - 0.3f, D - 0.05f, 0.9f, 1.1f);   // a vice
+                break;
+            case "locker":
+                Part("f_rack", 0, W, 0, D, 0.1f, p.H);
+                for (int k = 1; k < 3; k++) Part("f_black", W * k / 3 - 0.006f, W * k / 3 + 0.006f, D, D + 0.005f, 0.15f, p.H - 0.05f);
+                break;
             case "shop_shelf":
             {
                 // double-sided: a spine down the middle, shelves and goods either side of it

@@ -534,3 +534,11 @@ Tom: "start working on it locally", then shops, "Shop style first". BadBuilding'
 * **The command line** writes numbers the same on every PC ("5.7 m"; "1.5,2", not "1,5,2"), as it already read them.
 * **The Baltic Drive handoff** said nothing in the generator had changed since the move. That stopped being true with D57,
   so it now says which commit matches the old BadBuilding exactly, and to check against that one first.
+
+## T52 — Factories and warehouses
+Tom: "Start industrial halls". BadBuilding's D65: industrial buildings get their halls, with racks or machines, a low
+office box in the corner, and stairs in works of several storeys. In Tecton the kinds `workshop`, `warehouse` and `changing`
+have their colours in the floor plan and can be picked for a room. 10 of 16 styles have interiors.
+* **`--walk` opens doors.** The app's scripted walk (for screenshots) stopped at the first shut door; it pushes doors open
+  now, as walking by hand does.
+* The two tests that used industrial halls as a style without interiors use farm buildings now.

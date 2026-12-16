@@ -891,7 +891,12 @@ public sealed class ViewportControl : Panel
     public void WalkFor(Vector2 move, float seconds)
     {
         if (_walker == null || _world == null) return;
-        for (var t = 0f; t < seconds; t += 1 / 60f) _walker.Step(_world, move, 1 / 60f, false);
+        for (var t = 0f; t < seconds; t += 1 / 60f)
+        {
+            // pushes doors open as walking by hand does, at once (no time passes here for them to swing)
+            if (move.Y > 0 && _walker.DoorInTheWay(_world) is { } bump) _leafAngle[bump.Id] = _leafTarget[bump.Id] = 90;
+            _walker.Step(_world, move, 1 / 60f, false);
+        }
         _eyeY = _walker.Eye.Y;
         AimWalker();
         UpdateWhere();

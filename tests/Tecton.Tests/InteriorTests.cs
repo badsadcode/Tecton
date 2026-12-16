@@ -72,11 +72,11 @@ public class InteriorTests
     [Fact]
     public void StylesWithoutInteriorsSaySo()
     {
-        // (offices have interiors since BadBuilding D60; industrial halls don't yet)
-        var (p, b) = Block("industrial", 22, 14, 2);
+        // (offices have interiors since BadBuilding D60; industrial halls since D65; farm buildings don't yet)
+        var (p, b) = Block("farm", 22, 14, 1);
         var m = Scene.Build(p, b, "");
         Assert.Null(m.Plan);
-        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("industrial"));
+        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("farm"));
     }
 
     [Fact]
@@ -107,9 +107,9 @@ public class InteriorTests
         using var m = JsonDocument.Parse(File.ReadAllText(manifest));
         Assert.Equal("Blok/Blok.interior.json", m.RootElement.GetProperty("assets")[0].GetProperty("interior").GetProperty("plan").GetString());
         // a style without interiors says why in the manifest, and exports its exterior as usual
-        b.Generator.Style = "industrial";
+        b.Generator.Style = "farm";
         var (_, again, _) = Exporter.Export(p, Directory.CreateTempSubdirectory().FullName);
-        Assert.Contains("industrial", again[0].InteriorNote);
+        Assert.Contains("farm", again[0].InteriorNote);
         Assert.Null(again[0].InteriorModel);
     }
 
@@ -227,6 +227,24 @@ public class InteriorTests
             Assert.Contains(kind, Interiors.FurnishedKinds);
         }
         Assert.Contains(plan!.Furniture, f => f.Kind == "shop_shelf");
+    }
+
+    [Fact]
+    public void FactoriesAndWarehousesGetTheirHalls()
+    {
+        // BadBuilding D65
+        foreach (var (type, kind) in new[] { ("industrial", "workshop"), ("warehouse", "warehouse") })
+        {
+            var (p, b) = Block("industrial", 48, 22, 1);
+            b.Facts.Type = type;
+            var plan = Scene.Build(p, b, "").Plan;
+            Assert.True(plan != null, type);
+            foreach (var k in new[] { kind, "changing" })
+            {
+                Assert.Contains(plan!.Rooms, r => r.Kind == k);
+                Assert.Contains(k, Interiors.FurnishedKinds);
+            }
+        }
     }
 
     [Fact]

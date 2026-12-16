@@ -144,6 +144,9 @@ public static partial class InteriorGenerator
                 return s.Levels > 1 && new Work(s) { _shopFlats = true }.Plan() is { } over ? over : PlanShop();
             // D49: the tenement, planned on the block's sections and staircases; and socialist realism's blocks (D57), street
             // fronts of flats over shops in the same tradition, round courtyards like the tenement's
+            // D65: works and warehouses: one hall, or with several storeys a staircase and a hall on each
+            if (s.Style == "industrial" && !_hallStairs)
+                return s.Levels > 1 && new Work(s) { _hallStairs = true }.Plan() is { } works ? works : PlanHall();
             bool kam = s.Style is "kamienica" or "socrealism" || _shopFlats;
             // D60: offices and public buildings, the corridor building
             bool office = s.Style == "office" || s.Style == "brutalism" && s.Type is not ("apartments" or "residential" or "yes" or null);
@@ -218,7 +221,7 @@ public static partial class InteriorGenerator
                 k = j + 1;
             }
 
-            var plan = NewPlan(_shopFlats ? "shop" : kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
+            var plan = NewPlan(_hallStairs ? "industrial" : _shopFlats ? "shop" : kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -349,7 +352,7 @@ public static partial class InteriorGenerator
                     // the ground floor behind its columns: planned in its own, smaller outline (D59)
                     var groundBox = st == 0 && GroundSetBack ? GroundBox() : null;
                     if (groundBox != null) Ground(groundBox);
-                    if (kam) KamStorey(st); else if (fire) FireStorey(st); else if (office) OfficeStorey(st); else Storey(st);
+                    if (kam) KamStorey(st); else if (_hallStairs) HallStorey(st, _cores.Select(e => (e - CoreHalf - 1.6f, e + CoreHalf + 1.6f)).ToList()); else if (fire) FireStorey(st); else if (office) OfficeStorey(st); else Storey(st);
                     var sto = StoreyOf(st);
                     if (groundBox != null) { sto.Box = _sec.ToPlan(groundBox); Ground(null); }
                     sec.Storeys.Add(sto);
@@ -570,6 +573,7 @@ public static partial class InteriorGenerator
         private string WallRole(string? kind, string? flat) => kind switch
         {
             null => "",
+            not "stair" when FreeHall => "plaster",   // whitewash all over (D65)
             // a free-standing shop is painted and tiled, not papered (D64)
             "shop" or "backroom" or "office" when FreeShop => "plaster",
             "toilet" when FreeShop => "tile",
@@ -588,6 +592,9 @@ public static partial class InteriorGenerator
 
         private string FloorRole(string kind) => kind switch
         {
+            "workshop" or "warehouse" => "terrazzo",   // the colour of bare concrete (D65)
+            "toilet" or "changing" when FreeHall => "floor_tile",
+            "office" when FreeHall => "lino",
             "shop" or "backroom" or "toilet" when FreeShop => "floor_tile",
             "office" when FreeShop => "lino",
             "stair" => "terrazzo",
@@ -818,6 +825,7 @@ public static partial class InteriorGenerator
                         HQuad(FloorRole(r.Kind), p.U0, p.U1, p.V0, p.V1, f + 0.002f, true);
                     foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), FlightFrom(st)))
                         Ceiling(p.U0, p.U1, p.V0, p.V1, c, top);
+                    if (Low(r)) LowRoof(q, f);   // (the hall's own ceiling is over it, D65)
                 }
             }
             foreach (var dp in _doors)
@@ -831,6 +839,7 @@ public static partial class InteriorGenerator
             OuterWalls(st, f, c, top);
             if (_house) { HouseStairs(st, f, top); HouseFloors(st, f); }
             else { Stairs(st, f, top); Floors(st, f); }
+            if (FreeHall) HallFrame(st, f, c);
         }
 
         /// <summary>The walls between rooms: every rectangle edge inside the outer walls, merged per line, split where
@@ -881,7 +890,7 @@ public static partial class InteriorGenerator
                     float e0 = i == 0 || segs[i - 1] == null ? Half - 0.004f : 0f;
                     float e1 = i == segs.Count - 1 || segs[i + 1] == null ? Half - 0.004f : 0f;
                     bool stair = sg.Neg?.Kind == "stair" || sg.Pos?.Kind == "stair";
-                    float yTop = stair && !top ? F(st + 1) : c;
+                    float yTop = stair && !top ? F(st + 1) : !stair && (Low(sg.Neg) || Low(sg.Pos)) ? f + LowCeiling + Slab : c;
                     var holes = doors.Where(dp => dp.Mid + dp.Width * 0.5f > sg.A0 && dp.Mid - dp.Width * 0.5f < sg.A1)
                                      .Select(dp => new Hole(dp.Mid - dp.Width * 0.5f, dp.Mid + dp.Width * 0.5f, f, f + dp.Height, "door")).ToList();
                     WallRun(alongU, cc - Half, cc + Half, sg.A0 - e0, sg.A1 + e1, f, yTop, holes,

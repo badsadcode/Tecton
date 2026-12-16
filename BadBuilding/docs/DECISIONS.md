@@ -1268,3 +1268,33 @@ ordinary door. They have a style of their own now (`shop`, `Styles/Shop.cs`), an
 * Safety net (D56): 10 of its 368 buildings changed, all free-standing shops that were plain, outside and in; 4 new ones
   (the shop forced on four footprints, at the end of the set, so no other building's dice moved). 158 of 372 have
   interiors. Accepted with this decision.
+
+## D65 — Factories and warehouses inside (Tecton, 16 Dec 2026)
+Tom: "Start industrial halls". The industrial style's buildings (D17) get interiors, archetype `industrial`
+(`HallInterior.cs`):
+* **The hall** is one open room the building's whole length and depth behind the street door: a `warehouse` for OSM
+  warehouse, depot, hangar and storage tank houses, a `workshop` for the rest. The loading docks' roller doors are read
+  as openings now (as a fire station's are, D61) and drawn shut from inside.
+* **The staff's rooms** (toilet, office, changing room, as many as fit) stand on the door's wall in the corner farther
+  from the door, clear of the docks. A hall is 7 to 9 m high and they aren't: each has **a ceiling of its own at 3 m**,
+  their walls stop there, and the hall carries on over them. Nothing new in the plan's format: in an `industrial` plan,
+  every room but the hall and the stairs is a low one where storeys are 4 m or more. The check doesn't count the hall's
+  high windows as blocked by walls that stop under them.
+* **The frame:** steel beams across the hall's short way every 6.5 m or so, and columns under them where the span is over
+  16 m. Furniture keeps off the columns (`KeepOut`, as for a house's stairs).
+* **Two storeys or more:** a staircase at the street door and a hall on each storey, planned on the block's sections.
+  Where that doesn't fit (under 8.5 m or over 20 m deep), only the ground floor has rooms.
+* **Furniture:** pallet racks in rows along the hall's long way (as high as the hall allows, up to 5.6 m), 2.6 m or more
+  between them, pallets between the docks; or lathes, presses and benches on a grid, with benches and shelves along
+  the walls. Floor by the docks and doors stays clear. Lockers and a bench in the changing room. The hall's pieces
+  are placed all together and checked once, so a 90 x 50 m shed doesn't cost a walk through it per piece. New
+  colours are added only to the interiors that use them.
+* **Two faults in the exterior**, found because somebody has to walk in now:
+  * a metal hall's 0.8 m plinth ran across the foot of its door; it stops either side of it now;
+  * where the door and the docks share a wall (no street near), a door that fell among the docks was **left out**, and
+    the hall had none. It moves to the nearer end of the docks; one that fits between two docks stays where it was.
+* Not yet: docks that open; an L's other arm (solid, as in other styles); a gallery or crane; offices on upper storeys of
+  their own; machines for a particular trade.
+* Safety net (D56): 24 of its 372 buildings changed, all industrial, all with interiors now (182 of 372 have them). Three
+  of them, metal halls, changed outside too: the plinth at the door. No building in the set had lost its door to the
+  docks, so that fix shows only in its own test. Accepted with this decision.

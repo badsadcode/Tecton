@@ -62,8 +62,8 @@ public sealed record Shell
     /// hose-drying tower), as boxes in plan (min and max x, z): the rooms keep out of them.</summary>
     public IReadOnlyList<(Vector2 Min, Vector2 Max)> Shafts { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial"];
 
     /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
     public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
@@ -76,7 +76,7 @@ public sealed record Shell
         // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
         // a house may have one storey (D45), and so may a kindergarten or a village fire station (D61)
-        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop")) return null;
+        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop" or "industrial")) return null;
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         // (a shop's way in may be its shop door alone, D64)
         if (doors.Count == 0 && !(plan.Style == "shop" && b.Markers.Any(m => m.Kind == "shop_entrance"))) return null;
@@ -195,7 +195,7 @@ public sealed record Shell
             {
                 if (!Fills.Contains(role)) continue;
                 // a roller door (D61): the fire station's vehicle doors; a house's garage door isn't read (yet)
-                if (role == "roller" && b.Plan?.Style is not ("civic" or "shop")) continue;
+                if (role == "roller" && b.Plan?.Style is not ("civic" or "shop" or "industrial")) continue;
                 // a quad is a fan from its first vertex: its two triangles share their smallest index
                 var quads = new Dictionary<int, (Vector3 Min, Vector3 Max, Vector3 N)>();
                 for (int t = 0; t + 2 < idx.Count; t += 3)

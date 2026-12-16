@@ -144,7 +144,9 @@ them for Poland. Started 16 December 2026 (T42).
 - [x] Shops (BadBuilding D64, T51, 16 December 2026): a style of their own (glazed front, sign band, service door;
       supermarkets with a portal and a loading door), and interiors: shop floor, store room, office, toilet, flats above. 9 of
       16 styles.
-- [ ] Next for interiors: industrial halls, churches. Also the WC on the real half landing.
+- [x] Factories and warehouses (BadBuilding D65, T52, 16 December 2026): one hall with racks or machines, the staff's rooms
+      under a low ceiling of their own, beams and columns, stairs in works of several storeys. 10 of 16 styles.
+- [ ] Next for interiors: churches. Also the WC on the real half landing.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

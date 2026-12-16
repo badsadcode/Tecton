@@ -73,6 +73,25 @@ public class WalkTests
     }
 
     [Fact]
+    public void IntoAWarehouseAndAcrossItsFloor()
+    {
+        // BadBuilding D65: a metal hall, whose plinth used to run across the door
+        var b = Make.Building("b_1", 48, 22);
+        b.Facts.Type = "warehouse";
+        b.Facts.StartYear = 2010;
+        b.Facts.Levels = 1;
+        b.Interior = new InteriorSettings();
+        var world = World(new Project { Nodes = [b] });
+        var (door, @out, _, _) = Assert.Single(world.Doors);
+        world.AngleOf = l => l.Front ? 90 : l.Default;
+        var w = new Walker();
+        w.AtDoor(world, door, @out);
+        Walk(w, world, 5);
+        Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) < -0.6f, $"at {w.Feet}, door {door}");
+        Assert.Equal(door.Y, w.Feet.Y, 2);
+    }
+
+    [Fact]
     public void WallsStopYouAndStairsTakeYouUp()
     {
         var (p, _) = House();

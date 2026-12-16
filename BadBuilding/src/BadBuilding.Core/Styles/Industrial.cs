@@ -154,21 +154,28 @@ public sealed class Industrial : IStyle
             wall.Extras = new() { ["exposure"] = e.Exposure.ToString().ToLowerInvariant(), ["length"] = MathF.Round(len, 2) };
             bool open = !(thin || e.Exposure is Exposure.Party or Exposure.Sliver || len < 2f);
             float plinthTop = era == Era.Metal ? datum + 0.8f : datum;
-            Kit.Wall(wall.Mesh, "plinth", f, 0, len, plan.GroundLow - 0.5f, plinthTop);
             var myDoors = doors.Where(d => d.Edge == ei).Select(d => d.U).ToList();
+            // docks: a run of roller doors in the middle of the wall
+            var rollers = new List<float>();
+            if (ei == dockEdge)
+            {
+                int n = Math.Clamp((int)((len - 6f) / 4.5f), 1, 10);
+                n = Math.Max(1, (int)(n * c.Look.Range(0.5f, 1f)));
+                float run = n * 4.5f, u0 = (len - run) * 0.5f;
+                for (int k = 0; k < n; k++) rollers.Add(u0 + 2.25f + k * 4.5f);
+                // a door that falls among them moves to the run's nearer end (it used to be left out, D65);
+                // one that fits between two docks (2.25 m from each) stays
+                for (int k = 0; k < myDoors.Count; k++)
+                    if (rollers.Any(r => MathF.Abs(myDoors[k] - r) < 2.24f))
+                        myDoors[k] = myDoors[k] - rollers[0] <= rollers[^1] - myDoors[k] ? rollers[0] - 2.4f : rollers[^1] + 2.4f;
+                myDoors = myDoors.Distinct().ToList();
+            }
+            // (a metal hall's high plinth stops either side of a door: it used to run across its foot, D65)
+            Kit.WallCut(wall.Mesh, "plinth", f, 0, len, plan.GroundLow - 0.5f, plinthTop, era == Era.Metal ? myDoors.Select(u => (u - 0.55f, u + 0.55f)).ToList() : [], datum, plinthTop);
 
             if (era == Era.Brick) BrickWall(c, wall, f, e, len, open, myDoors, levels, sh, datum, top);
             else
             {
-                // docks: a run of roller doors in the middle of the wall
-                var rollers = new List<float>();
-                if (ei == dockEdge)
-                {
-                    int n = Math.Clamp((int)((len - 6f) / 4.5f), 1, 10);
-                    n = Math.Max(1, (int)(n * c.Look.Range(0.5f, 1f)));
-                    float run = n * 4.5f, u0 = (len - run) * 0.5f;
-                    for (int k = 0; k < n; k++) rollers.Add(u0 + 2.25f + k * 4.5f);
-                }
                 // the wall, in vertical strips round the doors
                 var holes = rollers.Select(u => (U0: u - 1.5f, U1: u + 1.5f, Y1: plinthTop + 3.6f - (era == Era.Metal ? 0.8f : 0f), Role: "roller"))
                     .Concat(myDoors.Select(u => (U0: u - 0.55f, U1: u + 0.55f, Y1: datum + 2.2f, Role: "door")))
@@ -178,7 +185,7 @@ public sealed class Industrial : IStyle
                 float u = 0;
                 foreach (var h in holes)
                 {
-                    if (h.U0 < u + 0.2f || h.U1 > len - 0.2f) continue;
+                    if (h.U0 < u + 0.19f || h.U1 > len - 0.2f) continue;
                     SkinRun(wall.Mesh, skin, f, u, h.U0, y0, top, ribbon, ribbonLo, ribbonHi);
                     // the opening, with reveals, in a strip up to just above it; over that the wall carries on
                     float bottom = h.Role == "door" ? datum : y0, split = MathF.Min(top, h.Y1 + 0.4f);

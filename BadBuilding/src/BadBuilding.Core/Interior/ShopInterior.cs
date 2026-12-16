@@ -34,7 +34,7 @@ public static partial class InteriorGenerator
             _f = new Frame(ea, d, new Vector2(d.Y, -d.X));
             float doorU = _f.Local(at).U;
 
-            if (!ShopBox(ring.Select(p => _f.Local(p)).ToList(), doorU)) return null;
+            if (!BoxBehind(ring.Select(p => _f.Local(p)).ToList(), doorU, "a shop")) return null;
             _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT; _sv0 = _v0;
             Array.Clear(_inset);
             SectionOpenings();
@@ -109,9 +109,9 @@ public static partial class InteriorGenerator
             return plan;
         }
 
-        /// <summary>The box the shop fills: the outline's own rectangle, or the biggest one inside it on the door's wall
+        /// <summary>The box a shop or a hall (D65) fills: the outline's own rectangle, or the biggest one inside it on the door's wall
         /// that holds the door (an L, a step), fitted inside walls that lean.</summary>
-        private bool ShopBox(List<(float U, float V)> local, float doorU)
+        private bool BoxBehind(List<(float U, float V)> local, float doorU, string what)
         {
             float uLo = local.Min(p => p.U), uHi = local.Max(p => p.U), vHi = local.Max(p => p.V);
             var us = local.Select(p => p.U).Distinct().OrderBy(x => x).ToList();
@@ -132,10 +132,10 @@ public static partial class InteriorGenerator
                 float area = (u1 - u0) * (v1 - v0);
                 if (area > best) { best = area; box = (u0, v0, u1, v1); }
             }
-            if (best == 0) { Why = "no rectangle behind the shop's door"; return false; }
+            if (best == 0) { Why = "no rectangle behind the door"; return false; }
             (_uMin, _vF, _uMax, _depth) = box;
             if (_uMax - _uMin >= 4f && _depth - _vF >= 4f) return true;
-            Why = $"too small for a shop ({_uMax - _uMin:0.0} x {_depth - _vF:0.0} m)";
+            Why = $"too small for {what} ({_uMax - _uMin:0.0} x {_depth - _vF:0.0} m)";
             return false;
         }
 
