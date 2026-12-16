@@ -1,0 +1,172 @@
+using System.Numerics;
+using BadBuilding.Model;
+
+namespace BadBuilding.Interior;
+
+/// <summary>An opening in the facade as the exterior built it (D33): its two ends in plan (on the wall line), its
+/// height range, and what fills it ("glass", "door", "glass_block", "shopfront").</summary>
+public sealed record Opening(Vector2 A, Vector2 B, float Y0, float Y1, string Kind);
+
+/// <summary>A way through the ground floor into a courtyard (D7, D52): its street end and yard end (the middle, at the
+/// floor), its width, and the height of its ceiling.</summary>
+public sealed record PassageWay(Vector3 Street, Vector3 Yard, float Width, float Ceiling);
+
+/// <summary>An entrance door of the exterior: where it stands (on the wall, at the floor) and which way is out.</summary>
+public sealed record EntranceDoor(string Id, Vector3 Position, Vector3 Out);
+
+/// <summary>A balcony of the exterior (D35): the middle of its door on the facade line at the floor, which way is out,
+/// its width along the wall and how far it stands out (0: a door out to the garden on the ground floor).</summary>
+public sealed record BalconySite(Vector3 Position, Vector3 Out, float Width, float Depth)
+{
+    /// <summary>A loggia (D36): cut into the building instead of standing out; <see cref="Depth"/> is how far in.</summary>
+    public bool Loggia { get; init; }
+}
+
+/// <summary>
+/// What an interior needs to know about a building (D33), kept small so a game can hold one for every building near
+/// the player and plan the rooms only when somebody walks in: the outline, the storeys, the entrance doors and every
+/// window and door opening the facade made (the interior follows the facade: the window handshake runs this way round
+/// because the exteriors are generated first and far more often). Building space: plan x, z, height y.
+/// </summary>
+public sealed record Shell
+{
+    public required string Id { get; init; }
+    public required ulong Seed { get; init; }
+    public required string Style { get; init; }
+    public string? Type { get; init; }
+    public required IReadOnlyList<Vector2> Outer { get; init; }
+    public required float Datum { get; init; }
+    public required float GroundLow { get; init; }
+    public required float StoreyHeight { get; init; }
+    public required int Levels { get; init; }
+    public required IReadOnlyList<EntranceDoor> Entrances { get; init; }
+    public required IReadOnlyList<Opening> Openings { get; init; }
+    public IReadOnlyList<BalconySite> Balconies { get; init; } = [];
+    /// <summary>The shops' doors (D49): a kamienica's shop fronts, each a way into its shop when a plan uses it.</summary>
+    public IReadOnlyList<EntranceDoor> ShopDoors { get; init; } = [];
+    /// <summary>How abandoned the building is (D46), and where its roof has fallen in (centre on the roof, radius).</summary>
+    public float Decay { get; init; }
+    public IReadOnlyList<(Vector3 Centre, float Radius)> RoofHoles { get; init; } = [];
+    /// <summary>The courtyards and light wells (D52): the footprint's holes, as rings.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector2>> Yards { get; init; } = [];
+    /// <summary>The ways through the ground floor into the courtyards (D7, D52).</summary>
+    public IReadOnlyList<PassageWay> Passages { get; init; } = [];
+
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica"];
+
+    /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
+    /// in the air, no entrance, a single storey).</summary>
+    public static Shell? Of(Building b)
+    {
+        var plan = b.Plan;
+        // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
+        if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && plan.Style != "kamienica" || b.Request.Raised) return null;
+        if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
+        var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
+        if (doors.Count == 0) return null;
+        return new Shell
+        {
+            Id = b.Request.Id,
+            Seed = b.Request.Seed,
+            Style = plan.Style,
+            Type = b.Request.Type,
+            Outer = plan.Edges.Where(e => e.Ring == 0).Select(e => e.A).ToList(),
+            Datum = plan.Datum,
+            GroundLow = plan.GroundLow,
+            StoreyHeight = plan.StoreyHeight,
+            Levels = plan.Levels.Value,
+            Entrances = doors,
+            ShopDoors = b.Markers.Where(m => m.Kind == "shop_entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList(),
+            Openings = OpeningsOf(b),
+            Decay = b.Request.Decay,
+            RoofHoles = b.Markers.Where(m => m.Kind == "roof_hole").Select(m => (m.Position, m.Size.X)).ToList(),
+            Balconies = b.Markers.Where(m => m.Kind is "balcony" or "loggia")
+                                 .Select(m => new BalconySite(m.Position, m.Direction, m.Size.X, m.Size.Y) { Loggia = m.Kind == "loggia" }).ToList(),
+            Yards = plan.Edges.Where(e => e.Ring > 0).GroupBy(e => e.Ring).OrderBy(g => g.Key).Select(g => (IReadOnlyList<Vector2>)g.OrderBy(e => e.Index).Select(e => e.A).ToList()).ToList(),
+            Passages = PassagesOf(b),
+        };
+    }
+
+    /// <summary>The ground floor's passages (D7), read back from their modules and the markers at their two ends.</summary>
+    private static List<PassageWay> PassagesOf(Building b)
+    {
+        var res = new List<PassageWay>();
+        foreach (var m in b.Modules.Where(x => x.Type == "passage"))
+        {
+            var street = b.Markers.FirstOrDefault(k => k.Id == m.Id + ".street");
+            var yard = b.Markers.FirstOrDefault(k => k.Id == m.Id + ".courtyard");
+            if (street == null || yard == null || m.Extras is not { } x) continue;
+            float width = Convert.ToSingle(x["width"]), clear = Convert.ToSingle(x["clear_height"]);
+            res.Add(new PassageWay(street.Position, yard.Position, width, street.Position.Y + clear));
+        }
+        return res;
+    }
+
+    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void"];
+
+    /// <summary>Every opening in the walls, read back from the infill quads the facade drew (Kit.WallWithOpening puts
+    /// one quad of glass or door at the back of each hole): its corners give the hole's extent.</summary>
+    public static List<Opening> OpeningsOf(Building b)
+    {
+        var res = new List<Opening>();
+        var edges = b.Plan?.Edges ?? [];
+        foreach (var m in b.Modules)
+        {
+            if (m.Type != "wall") continue;
+            var mesh = m.Mesh;
+            foreach (var (role, idx) in mesh.Groups)
+            {
+                if (!Fills.Contains(role)) continue;
+                // a quad is a fan from its first vertex: its two triangles share their smallest index
+                var quads = new Dictionary<int, (Vector3 Min, Vector3 Max, Vector3 N)>();
+                for (int t = 0; t + 2 < idx.Count; t += 3)
+                {
+                    int k = Math.Min(idx[t], Math.Min(idx[t + 1], idx[t + 2]));
+                    var q = quads.TryGetValue(k, out var e) ? e : (new Vector3(float.MaxValue), new Vector3(float.MinValue), mesh.Normals[idx[t]]);
+                    for (int c = 0; c < 3; c++) { var p = mesh.Positions[idx[t + c]]; q.Item1 = Vector3.Min(q.Item1, p); q.Item2 = Vector3.Max(q.Item2, p); }
+                    quads[k] = q;
+                }
+                foreach (var (min, max, n) in quads.Values)
+                {
+                    if (MathF.Abs(n.Y) > 0.3f || max.Y - min.Y < 0.3f) continue;
+                    var n2 = Vector2.Normalize(new Vector2(n.X, n.Z));
+                    var mid = new Vector2((min.X + max.X) * 0.5f, (min.Z + max.Z) * 0.5f);
+                    // the wall it belongs to: facing the same way, within a deep reveal of its line
+                    WallEdge? best = null; float bestD = 0.7f;
+                    foreach (var e in edges)
+                    {
+                        if (Vector2.Dot(e.Out, n2) < 0.9f) continue;
+                        float d = Geometry.Polygon.DistanceToSegment(mid, e.A, e.B);
+                        if (d < bestD) { bestD = d; best = e; }
+                    }
+                    if (best == null) continue;
+                    // its ends along the wall, put back on the wall line
+                    float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);
+                    float t0 = Math.Clamp(MathF.Min(ta, tb), 0, best.Length), t1 = Math.Clamp(MathF.Max(ta, tb), 0, best.Length);
+                    if (t1 - t0 < 0.2f) continue;
+                    // decay (D46): a void where a pane broke is an opening with no glass; where a door went, a doorway
+                    string kind = role != "void" ? role : max.Y - min.Y > 1.8f && b.Plan is { } pl && MathF.Abs((min.Y - pl.Datum) % pl.StoreyHeight) < 0.3f ? "door" : "broken";
+                    res.Add(new Opening(best.A + best.Dir * t0, best.A + best.Dir * t1, min.Y, max.Y, kind));
+                }
+            }
+        }
+        // a broken pane leaves shards (small glass triangles) inside its opening: an opening inside another is not one
+        return res.Where(o => !res.Any(p => !ReferenceEquals(p, o) && Contains(p, o))).ToList();
+    }
+
+    private static bool Contains(Opening outer, Opening inner)
+    {
+        const float e = 0.03f;
+        var dir = outer.B - outer.A;
+        float len = dir.Length();
+        if (len < 1e-4f) return false;
+        dir /= len;
+        float Along(Vector2 p) => Vector2.Dot(p - outer.A, dir);
+        float Off(Vector2 p) => MathF.Abs(dir.X * (p.Y - outer.A.Y) - dir.Y * (p.X - outer.A.X));
+        bool bigger = (outer.B - outer.A).Length() * (outer.Y1 - outer.Y0) > (inner.B - inner.A).Length() * (inner.Y1 - inner.Y0) + 1e-4f;
+        return bigger && Off(inner.A) < 0.05f && Off(inner.B) < 0.05f
+               && MathF.Min(Along(inner.A), Along(inner.B)) >= -e && MathF.Max(Along(inner.A), Along(inner.B)) <= len + e
+               && inner.Y0 >= outer.Y0 - e && inner.Y1 <= outer.Y1 + e;
+    }
+}
