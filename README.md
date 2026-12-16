@@ -13,7 +13,7 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 and a floor plan, exported beside the exterior. A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
 direct manipulation (corners, moving, turning), multi-selection, duplicate/copy/paste, reference pictures to trace,
 a properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
-BadBuilding (all 15 of its styles; in this repository since T42, under `BadBuilding/`), game export and the `tecton`
+BadBuilding (all 16 of its styles; in this repository since T42, under `BadBuilding/`), game export and the `tecton`
 command line.
 
 ## Getting started

@@ -17,6 +17,7 @@ public static class BuildingGenerator
 
     public static Building Generate(BuildingRequest r)
     {
+        using var _ = new InvariantText();
         var b = new Building { Request = r };
         var site = Site.Analyse(r, b.Report);
         if (!site.Usable) return b;
@@ -87,7 +88,8 @@ public static class BuildingGenerator
                 Apartments.Name => new Apartments(),
                 SocRealism.Name => new SocRealism(),
                 Brutalism.Name => new Brutalism(),
-                _ => throw new ArgumentException($"Unknown style '{forced}' (styles: {PrlBlock.Name}, {Kamienica.Name}, {Industrial.Name}, {Office.Name}, {House.Name}, {Farm.Name}, {Garages.Name}, {Civic.Name}, {Apartments.Name}, {SocRealism.Name}, {Brutalism.Name}, {Orthodox.Name}, {Mosque.Name}, {Church.Name}, {Plain.Name})."),
+                Shop.Name => new Shop(c),
+                _ => throw new ArgumentException($"Unknown style '{forced}' (styles: {PrlBlock.Name}, {Kamienica.Name}, {Industrial.Name}, {Office.Name}, {House.Name}, {Farm.Name}, {Garages.Name}, {Civic.Name}, {Apartments.Name}, {SocRealism.Name}, {Brutalism.Name}, {Orthodox.Name}, {Mosque.Name}, {Church.Name}, {Shop.Name}, {Plain.Name})."),
             };
         if (Orthodox.Fits(c)) return new Orthodox(c);   // (D41) only on the map's word: denomination=*orthodox
         if (Mosque.Fits(c)) return new Mosque(c);   // (D42) religion=muslim
@@ -103,6 +105,7 @@ public static class BuildingGenerator
         if (Apartments.Fits(c)) return new Apartments();   // (D30) contemporary blocks, before the tenement and PRL
         if (!c.Site.Small && Kamienica.Fits(c)) return new Kamienica();
         if (!c.Site.Small && PrlBlock.Fits(c)) return new PrlBlock();
+        if (Shop.Fits(c)) return new Shop(c);   // (D64) last: the free-standing shops that came out plain
         return new Plain();
     }
 

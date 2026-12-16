@@ -122,8 +122,9 @@ them for Poland. Started 16 December 2026 (T42).
 - [x] The safety net (BadBuilding D56, T43, 16 December 2026): 368 game-like buildings fingerprinted, exterior and
       interior, in a golden file, so any change to any building shows; many threads give the same buildings as one;
       saved shells plan the same interiors; furnishing said per call (no shared switch); `badbuilding bench`.
-- [ ] The same fingerprints on another machine and OS (Tom's Windows PC, an ARM one): the golden file is this
-      machine's; quantised to the millimetre to survive the last bit, not yet proven.
+- [x] The same fingerprints on Tom's Windows PC (BadBuilding D63, T51, 16 December 2026): 351 of 368 matched at once; 16 were
+      numbers written with a Polish comma, fixed; one mosque differed, and the fingerprint's rounding moved off the halves.
+- [ ] The new golden file (D63) run on Linux, and on an ARM machine.
 - [ ] Speed and memory at country scale: a whole city's real requests, memory as well as time; interiors (436 ms at
       worst today) kept from growing as they spread to more styles.
 - [ ] Styles and buildings authored in the studio used by the game's generation.
@@ -140,7 +141,10 @@ them for Poland. Started 16 December 2026 (T42).
       styles.
 - [x] Every generated plan passes its own check (BadBuilding D62, T50, 16 December 2026): 18 didn't; sections fitted
       inside non-square outlines, L-shaped houses inside their notch, 1.1 m doors in shallow rear houses.
-- [ ] Next for interiors: shops, industrial halls, churches. Also the WC on the real half landing.
+- [x] Shops (BadBuilding D64, T51, 16 December 2026): a style of their own (glazed front, sign band, service door;
+      supermarkets with a portal and a loading door), and interiors: shop floor, store room, office, toilet, flats above. 9 of
+      16 styles.
+- [ ] Next for interiors: industrial halls, churches. Also the WC on the real half landing.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

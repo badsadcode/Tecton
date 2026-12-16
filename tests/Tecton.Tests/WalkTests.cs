@@ -48,6 +48,31 @@ public class WalkTests
     }
 
     [Fact]
+    public void IntoAShopFromTheStreetAndByItsServiceDoor()
+    {
+        // BadBuilding D64: the customers' door comes first; the service door in the back wall lets you in too
+        var b = Make.Building("b_1", 14, 10);
+        b.Facts.Type = "retail";
+        b.Generator.Style = "shop";
+        b.Facts.Levels = 1;
+        b.Interior = new InteriorSettings();
+        var world = World(new Project { Nodes = [b] });
+        Assert.Equal(2, world.Doors.Count);
+        Assert.True(world.Doors[0].Main);
+        Assert.False(world.Doors[1].Main);
+        Assert.True(Vector2.Dot(world.Doors[0].Out, world.Doors[1].Out) < -0.9f);
+        world.AngleOf = l => l.Front ? 90 : l.Default;
+        foreach (var (door, @out, _, _) in world.Doors.ToList())
+        {
+            var w = new Walker();
+            w.AtDoor(world, door, @out);
+            Walk(w, world, 5);
+            Assert.True(Vector2.Dot(new Vector2(w.Feet.X - door.X, w.Feet.Z - door.Z), @out) < -0.6f, $"stopped at {w.Feet}, door {door}");
+            Assert.Equal(door.Y, w.Feet.Y, 2);
+        }
+    }
+
+    [Fact]
     public void WallsStopYouAndStairsTakeYouUp()
     {
         var (p, _) = House();

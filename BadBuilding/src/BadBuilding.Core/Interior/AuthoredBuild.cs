@@ -14,7 +14,7 @@ public static partial class InteriorGenerator
         { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor", "classroom", "playroom", "garage" };
 
     /// <summary>The archetypes a plan may name (<see cref="AuthoredPlan.Archetype"/>).</summary>
-    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic" };
+    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic", "shop" };
 
     /// <summary>The smallest doorway at game scale (D11).</summary>
     public const float MinDoorWidth = 1.1f, MinDoorHeight = 2.2f;
@@ -160,7 +160,8 @@ public static partial class InteriorGenerator
                     else continue;
                     _m.Entrances.Add(door);
                     used.Add(door.Id);
-                    _approach.Add(_f.Local(new Vector2(door.Position.X, door.Position.Z)).U);
+                    var (du, dv) = _f.Local(new Vector2(door.Position.X, door.Position.Z));
+                    _approach.Add((du, p.Archetype == "shop" && MathF.Abs(dv - _depth) < 0.6f));
                 }
                 if (_house) HouseOpenings(mine[0]);
                 else BlockOpenings(mine, shops);
@@ -299,12 +300,13 @@ public static partial class InteriorGenerator
     /// </summary>
     public static ValidationReport Check(Shell shell, AuthoredPlan p)
     {
+        using var _ = new InvariantText();
         var rep = new ValidationReport();
         void Err(string code, string msg) => rep.Add(Severity.Error, code, msg);
         void Warn(string code, string msg) => rep.Add(Severity.Warn, code, msg);
 
         if (p.Version != 1) Err("plan.version", $"version {p.Version}: this library reads version 1.");
-        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic).");
+        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic, shop).");
         if (p.Building != shell.Id) Warn("plan.building", $"made for '{p.Building}', built for '{shell.Id}'.");
         float ulen = MathF.Sqrt(p.Frame.UX * p.Frame.UX + p.Frame.UZ * p.Frame.UZ);
         if (!float.IsFinite(ulen) || MathF.Abs(ulen - 1) > 1e-3f) Err("plan.frame", "the frame's u axis must have unit length.");
@@ -455,6 +457,13 @@ public static partial class InteriorGenerator
                 if (house && !shell.Entrances.Contains(door)) Err("plan.entrance", $"a house's way in is its front door, not '{door.Id}'.");
                 var (pu, pv) = f.Local(new Vector2(door.Position.X, door.Position.Z));
                 var (u, v) = sec.ToLocal(pu, pv);
+                // a shop's service door is in its back wall (D64)
+                if (p.Archetype == "shop" && MathF.Abs(v - b.V1) < 0.6f && u > b.U0 + OuterT && u < b.U1 - OuterT)
+                {
+                    var (bu, bv) = sec.ToPlan(u, b.V1 - OuterT - 0.3f);
+                    if (RoomAt(0, bu, bv) != en.Room) Err("plan.entrance", $"door '{door.Id}' opens into '{RoomAt(0, bu, bv) ?? "nothing"}', not '{en.Room}'.");
+                    continue;
+                }
                 float gv0 = StoreyV0(0);   // (the ground floor's front wall may stand behind columns, D59)
                 if (MathF.Abs(v - b.V0) > 0.6f && MathF.Abs(v - (gv0 - OuterT)) > 0.6f || u < b.U0 + OuterT || u > b.U1 - OuterT)
                 { Err("plan.entrance", $"door '{door.Id}' isn't on the section's front wall."); continue; }

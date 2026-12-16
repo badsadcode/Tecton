@@ -55,6 +55,7 @@ public static partial class InteriorGenerator
     /// unlike changing <see cref="Furnish"/>).</summary>
     public static InteriorModel? Generate(Shell shell, out string why, bool furnish)
     {
+        using var _ = new InvariantText();
         var plan = Plan(shell, out why);
         if (plan == null) return null;
         return new Work(shell).Build(plan, furnish);
@@ -65,6 +66,7 @@ public static partial class InteriorGenerator
     /// <see cref="Generate(Shell)"/>'s model.</summary>
     public static AuthoredPlan? Plan(Shell shell, out string why)
     {
+        using var _ = new InvariantText();
         var w = new Work(shell);
         var plan = w.Plan();
         why = w.Why;
@@ -80,6 +82,7 @@ public static partial class InteriorGenerator
     /// <summary>As <see cref="Generate(Shell, AuthoredPlan, out string)"/>, furnished or not (D56).</summary>
     public static InteriorModel? Generate(Shell shell, AuthoredPlan plan, out string why, bool furnish)
     {
+        using var _ = new InvariantText();
         var report = Check(shell, plan);
         if (report.HasErrors)
         {
@@ -99,9 +102,10 @@ public static partial class InteriorGenerator
     private sealed partial class Work(Shell s)
     {
         public string Why = "";
+        private bool _shopFlats;                              // a shop with flats over it (D64)
         private Frame _f;
         private string _id = "";                              // the interior's id (room ids start with it)
-        private readonly List<float> _approach = [];          // the section's entrances (u), each with a way up to it
+        private readonly List<(float U, bool Back)> _approach = [];   // the section's entrances (u; a shop's service door at the back, D64), each with a way up to it
         private float _uMin, _uMax, _depth, _u0, _u1, _v0, _v1, _dc;
         // the section's own front line inside (D59): the staircase is measured from it on every storey, while a
         // ground floor set back behind columns has its walls (_vF, _v0…) further in
@@ -134,9 +138,13 @@ public static partial class InteriorGenerator
         {
             _id = $"{s.Id}/interior";
             if (s.Style == "house") return PlanHouse();   // D45
+            // D64: a free-standing shop; with storeys over it and a staircase door of its own, planned as a tenement is
+            // (the shop beside the staircase, flats above), else only its ground floor
+            if (s.Style == "shop" && !_shopFlats)
+                return s.Levels > 1 && new Work(s) { _shopFlats = true }.Plan() is { } over ? over : PlanShop();
             // D49: the tenement, planned on the block's sections and staircases; and socialist realism's blocks (D57), street
             // fronts of flats over shops in the same tradition, round courtyards like the tenement's
-            bool kam = s.Style is "kamienica" or "socrealism";
+            bool kam = s.Style is "kamienica" or "socrealism" || _shopFlats;
             // D60: offices and public buildings, the corridor building
             bool office = s.Style == "office" || s.Style == "brutalism" && s.Type is not ("apartments" or "residential" or "yes" or null);
             // D61: schools and kindergartens are corridor buildings too, with classrooms and playrooms; a fire station
@@ -210,7 +218,7 @@ public static partial class InteriorGenerator
                 k = j + 1;
             }
 
-            var plan = NewPlan(kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
+            var plan = NewPlan(_shopFlats ? "shop" : kam ? "kamienica" : civic ? "civic" : office ? "office" : "block", s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -562,6 +570,9 @@ public static partial class InteriorGenerator
         private string WallRole(string? kind, string? flat) => kind switch
         {
             null => "",
+            // a free-standing shop is painted and tiled, not papered (D64)
+            "shop" or "backroom" or "office" when FreeShop => "plaster",
+            "toilet" when FreeShop => "tile",
             "stair" => "lamperia",
             "hall" => "plaster",
             "bathroom" => "tile",
@@ -573,8 +584,12 @@ public static partial class InteriorGenerator
             _ => _wallpaperA,
         };
 
-        private static string FloorRole(string kind) => kind switch
+        private bool FreeShop => _plan.Archetype == "shop";
+
+        private string FloorRole(string kind) => kind switch
         {
+            "shop" or "backroom" or "toilet" when FreeShop => "floor_tile",
+            "office" when FreeShop => "lino",
             "stair" => "terrazzo",
             "hall" or "classroom" or "playroom" => "lino",
             "garage" => "terrazzo",
@@ -1163,7 +1178,7 @@ public static partial class InteriorGenerator
         private void Approach()
         {
             float f = F(0);
-            foreach (var e in _approach)
+            foreach (var (e, _) in _approach.Where(x => !x.Back))
             {
                 // a landing 2.6 m wide, with ramps down its front and both sides (D37: coming at the door at an angle
                 // you met the landing's side, up to 0.9 m high)
@@ -1183,6 +1198,23 @@ public static partial class InteriorGenerator
                 // jambs on the wall line only (D37: 0.6 m deep they caught you coming at the door at an angle)
                 Box(true, _vF - 0.12f, _vF, e - 1.25f, e - 0.8f, f, f + 2.4f);
                 Box(true, _vF - 0.12f, _vF, e + 0.8f, e + 1.25f, f, f + 2.4f);
+            }
+            // the same at the back wall, for a shop's service door (D64)
+            foreach (var (e, _) in _approach.Where(x => x.Back))
+            {
+                const float hw = 1.3f, deep = 1.2f;
+                Box(true, _depth, _depth + deep, e - hw, e + hw, s.GroundLow - 0.6f, f);
+                float drop = f - (s.GroundLow - 0.4f);
+                if (drop > 0.05f)
+                {
+                    float run = drop / MathF.Tan(28f * MathF.PI / 180f);
+                    Ramp(e - hw - run, e + hw + run, _depth + deep + run, f - drop, _depth + deep, f);
+                    TiltBox(_f.P(e - hw - run, f - drop, _depth + deep * 0.5f), _f.P(e - hw, f, _depth + deep * 0.5f), deep * 0.5f, _f.AxisV);
+                    TiltBox(_f.P(e + hw + run, f - drop, _depth + deep * 0.5f), _f.P(e + hw, f, _depth + deep * 0.5f), deep * 0.5f, _f.AxisV);
+                }
+                Box(true, _v1 - 0.05f, _depth + 0.05f, e - 1.0f, e + 1.0f, f - 0.3f, f);
+                Box(true, _depth, _depth + 0.12f, e - 1.25f, e - 0.8f, f, f + 2.4f);
+                Box(true, _depth, _depth + 0.12f, e + 0.8f, e + 1.25f, f, f + 2.4f);
             }
         }
 

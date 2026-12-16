@@ -198,7 +198,7 @@ public static class Corpus
     private static IEnumerable<Entry> Forced()
     {
         string[] styles = ["prl_block", "kamienica", "industrial", "office", "house", "farm", "garages", "civic", "apartments",
-            "socrealism", "brutalism", "orthodox_church", "mosque", "church", "plain"];
+            "socrealism", "brutalism", "orthodox_church", "mosque", "church", "plain", "shop"];   // (new styles at the end: the ones before keep their dice)
         var d = new Dice(0xBADB1D0002UL);
         foreach (var style in styles)
             foreach (var shape in new[] { "rect", "l", "house", "slab" })

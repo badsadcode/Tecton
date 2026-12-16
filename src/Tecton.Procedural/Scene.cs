@@ -183,12 +183,15 @@ public static class Scene
                 colliders = model.Colliders.Select(c => WalkBox.From(c, m)).ToList();
                 // the front doors, a building's own ways in (its staircases' street doors) before its shops' (D49)
                 var shopDoors = BB.Interior.Shell.Of(g.Building)?.ShopDoors.Select(d => d.Id).ToHashSet() ?? [];
-                doors = model.Entrances.Where(e => !shopDoors.Contains(e.Id)).Concat(model.Entrances.Where(e => shopDoors.Contains(e.Id))).Select(e =>
+                // a free-standing shop's own way in is its shop door; its service door at the back comes last (D64, T51)
+                int Rank(BB.Interior.EntranceDoor e) => e.Id.Contains("/entrance.service.", StringComparison.Ordinal) ? 2 : shopDoors.Contains(e.Id) ? 1 : 0;
+                var ways = model.Entrances.OrderBy(Rank).ToList();
+                doors = ways.Select(e =>
                 {
                     var o = Vector3.TransformNormal(e.Out, m);
                     return (Vector3.Transform(e.Position, m), Vector2.Normalize(new Vector2(o.X, o.Z)));
                 }).ToList();
-                mainDoors = model.Entrances.Count(e => !shopDoors.Contains(e.Id));
+                mainDoors = ways.Count > 0 ? ways.Count(e => Rank(e) == Rank(ways[0])) : 0;
                 if (model.Plan is { } ap)
                     sections = ap.Sections.Select(sec =>
                     {

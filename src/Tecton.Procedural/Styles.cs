@@ -19,6 +19,7 @@ public static class StyleCatalog
         ["kamienica"] = "Pre-war tenement in a street frontage: dressed street front, plain yard side, gate passages, shops.",
         ["house"] = "Single-family house, pitched roof, extensions over time.",
         ["apartments"] = "Contemporary block of flats.",
+        ["shop"] = "Free-standing shops and supermarkets: glazed front, sign band, service door at the back.",
         ["office"] = "Office building: curtain walls and bands of windows.",
         ["industrial"] = "Industrial halls, sheds and warehouses.",
         ["farm"] = "Farm buildings: barns, cowsheds, stores.",

@@ -214,6 +214,22 @@ public class InteriorTests
     }
 
     [Fact]
+    public void ShopsGetAShopFloorAndABackRoom()
+    {
+        // BadBuilding D64
+        var (p, b) = Block("shop", 14, 11, 1);
+        b.Facts.Type = "retail";
+        var plan = Scene.Build(p, b, "").Plan;
+        Assert.NotNull(plan);
+        foreach (var kind in new[] { "shop", "backroom" })
+        {
+            Assert.Contains(plan!.Rooms, r => r.Kind == kind);
+            Assert.Contains(kind, Interiors.FurnishedKinds);
+        }
+        Assert.Contains(plan!.Furniture, f => f.Kind == "shop_shelf");
+    }
+
+    [Fact]
     public void SchoolsKindergartensAndFireStationsGetTheirRooms()
     {
         // BadBuilding D61: the Civic style's three kinds of building, each with its own rooms

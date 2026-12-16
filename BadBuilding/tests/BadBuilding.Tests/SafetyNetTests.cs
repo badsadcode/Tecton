@@ -241,7 +241,9 @@ internal static class Fingerprint
         private ulong _h = 0xcbf29ce484222325UL;
         private void B(ulong v) { for (int i = 0; i < 8; i++) { _h ^= (v >> (8 * i)) & 0xff; _h *= 0x100000001b3UL; } }
         public void I(long v) => B((ulong)v);
-        public void F(float v) => I(float.IsFinite(v) ? (long)Math.Round(v * 1000.0) : long.MinValue);
+        // The steps are a millimetre, but their edges sit at x.362 mm, not at the half (D63): buildings are designed in
+        // round numbers, so halves are common (a 6.5 cm trim, halved) and the last bit tips them either way.
+        public void F(float v) => I(float.IsFinite(v) ? (long)Math.Floor(v * 1000.0 + 0.638) : long.MinValue);
         public void V(Vector3 v) { F(v.X); F(v.Y); F(v.Z); }
         public void S(string s) { I(s.Length); foreach (char c in s) B(c); }
         public string Hex => _h.ToString("x16", CultureInfo.InvariantCulture);

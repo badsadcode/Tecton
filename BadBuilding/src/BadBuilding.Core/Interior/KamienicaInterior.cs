@@ -199,6 +199,8 @@ public static partial class InteriorGenerator
                     if (c - xs[^1] >= 2.4f && X(shops[j].U) - c > 0.7f && c - X(shops[j - 1].U) > 0.7f) xs.Add(c);
                 }
                 xs.Add(width);
+                // a free-standing shop (D64) is mostly shop; a tenement's has as much behind it as in front
+                if (_shopFlats) vm = ClearOfSides(MathF.Max(_v0 + depth * 0.68f, _v1 - 4.5f), vm, _v1 - YardMin);
                 bool back = _v1 - vm >= YardMin;
                 for (int j = 0; j + 1 < xs.Count; j++)
                 {

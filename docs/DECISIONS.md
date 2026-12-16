@@ -523,3 +523,14 @@ up to 4 m outside the building in the worst (L-shaped houses) and 1.0 m doors in
 now end at the outline's corners and are fitted inside leaning walls; L-shaped houses take the biggest rectangle inside;
 the wall between two flats is chosen by planning the flats beside it. A new safety-net test keeps every generated plan
 passing its own check. 48 buildings changed inside, accepted.
+
+## T51 — Shops, and the move to Windows
+Tom: "start working on it locally", then shops, "Shop style first". BadBuilding's D63 and D64.
+* **Shops** have a style and interiors. In Tecton `shop` is in the style list, the room kinds `shop` and `backroom` have
+  their colours in the floor plan and can be picked for a room, and walking in goes through the customers' door: the
+  service door at the back comes last. 9 of 16 styles have interiors.
+* **Line endings:** a `.gitattributes` at the root keeps text files LF on every machine. Git on Windows had turned the
+  icons' into CRLF, so they no longer matched their manifest's hashes (T45).
+* **The command line** writes numbers the same on every PC ("5.7 m"; "1.5,2", not "1,5,2"), as it already read them.
+* **The Baltic Drive handoff** said nothing in the generator had changed since the move. That stopped being true with D57,
+  so it now says which commit matches the old BadBuilding exactly, and to check against that one first.

@@ -1221,3 +1221,50 @@ them, so their interiors were built all the same, some with rooms outside the bu
   windows went from 1,333 to 1,306.
 * Safety net (D56): 48 of its 368 buildings changed, all inside only (L, U and stepped footprints, the real Warsaw
   blocks, courtyards; one more building has an interior, 144). Accepted with this decision.
+
+## D63 — The same building on every PC (Tecton, 16 Dec 2026)
+The first run on Tom's PC (Windows 10, Polish) failed the golden file on 17 of 368 buildings. Two causes:
+* **Numbers in text followed the PC's language** (16 buildings). `$"{x:0.0}"` writes "12.8" in English and "12,8" in
+  Polish, and some cultures have a minus sign of their own. The fingerprints saw it in the reasons a building has no
+  interior, and some module and marker ids have numbers in them too. The generator's public entry points
+  (`BuildingGenerator.Generate`, `InteriorGenerator.Generate`, `Plan` and `Check`) now work in the invariant culture and
+  put the caller's back after (`InvariantText`). Tested: the forced buildings come out the same in Polish and Swedish
+  as in none.
+* **One mosque's exterior** (`syn:mosque_s`) differs between the cloud's Linux and this Windows. Its cause isn't proven.
+  Ruled out: the precision of sine and cosine alone (correctly rounded ones give the Windows result too) and every CPU
+  feature that can be switched off here. What is known: dozens of its measurements sit within a hair of half a
+  millimetre, where the fingerprint's rounding tips either way.
+* **The fingerprint's steps moved off the halves** (Tom's choice of three). Still a millimetre each, but their edges are
+  at x.362 mm, where designed sizes (round numbers, halved) don't fall. This rewrote all 368 fingerprints and nothing
+  else: every style, triangle count, room count and refusal stayed the same, and before the rewrite only the mosque
+  differed here. **Still to do: run the golden test on Linux**, to see whether both machines now agree.
+* Never accept the golden file to make a machine agree; find out why it doesn't first.
+
+## D64 — Shops (Tecton, 16 Dec 2026)
+Tom: shops, and "Shop style first". Free-standing shops came out in the plain style: a box with small windows and one
+ordinary door. They have a style of their own now (`shop`, `Styles/Shop.cs`), and interiors.
+* **Who:** OSM `retail`, `commercial`, `supermarket`, `shop`, `department_store` and `mall`, or an unnamed building with a
+  shop tag, up to three storeys, 25 m² or more, no courtyard. It is asked **last, just before plain**, so it only takes
+  what came out plain: tenements, offices and the rest keep theirs.
+* **A store:** its front's ground floor is glass from pier to pier (role `shopfront`), a glazed door in one bay under a
+  canopy, a sign band over it. Plain sides and back with small high windows, and a service door at the back. One to
+  three storeys.
+* **Flats over a shop** have a street door of their own, at the end of the front away from the shop's, on fronts of 8 m
+  or more.
+* **A supermarket** (`supermarket`, or 450 m² or more, on one storey): a 4.8 m hall, glass round the door, a deep sign, a
+  portal in the sign's colour, a loading door (`loading_dock`) beside the service door, cooling units on the roof.
+* **Inside**, archetype `shop` (`ShopInterior.cs`): the shop floor across the whole front; behind it a band with the
+  store room (the service door opens into it), the staff toilet and, from 12 m of width, an office. Too shallow for
+  that, one room. With a staircase the building is planned as a tenement is (D49), the shop two thirds deep and flats
+  above; where none fits, only the ground floor has rooms.
+* **Ways in at the back:** a plan's entrances had to be in its front wall. A `shop` plan may have one in its back wall, with
+  the same landing, ramps and threshold outside it. `Shell.Of` lets a shop through on its shop door alone, and on one
+  storey.
+* **Furniture:** rows of double-sided shelving with aisles (`shop_shelf`), coolers along the back wall (`shop_cooler`),
+  shelves down the sides; a counter in a small shop, checkouts inside the glass in a big one (`checkout`). Tiled floors
+  and plain walls. A tenement's shops (D49) are furnished as before.
+* Not yet: offices over a commercial building (it gets flats); more than one shop in a long building; what a shop sells;
+  buildings more than 20 m deep with storeys above have rooms on the ground floor only; an L's other arm stays solid.
+* Safety net (D56): 10 of its 368 buildings changed, all free-standing shops that were plain, outside and in; 4 new ones
+  (the shop forced on four footprints, at the end of the set, so no other building's dice moved). 158 of 372 have
+  interiors. Accepted with this decision.

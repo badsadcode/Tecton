@@ -76,7 +76,9 @@ public static class NoorFengShui
                 case "bathroom": Bathroom(w); break;
                 case "hall": Hall(w); break;
                 case "storage": Storage(w); break;
+                case "shop" when m.Plan?.Archetype == "shop": ShopFloor(w); break;   // D64: a free-standing shop
                 case "shop": Shop(w); break;          // D49: a tenement's shop and its back room
+                case "backroom" when m.Plan?.Archetype == "shop": Storage(w, Math.Clamp((int)(room.Area / 6f), 3, 12)); break;
                 case "backroom": Storage(w); break;
                 case "office": Office(w); break;      // D60: offices and public buildings
                 case "meeting": Meeting(w); break;
@@ -409,6 +411,58 @@ public static class NoorFengShui
         }
     }
 
+    /// <summary>A free-standing shop's floor (D64): rows of shelving from the front to the back with aisles between,
+    /// coolers along the back wall, shelves along the sides; a small shop is served at a counter, a supermarket has a
+    /// line of checkouts inside its glass, beside the way in.</summary>
+    private static void ShopFloor(RoomWork w)
+    {
+        bool super = w.Room.Area >= 200f;
+        float wide = w.Area.W, deep = w.Area.H;
+        // the way in: the door in the front wall (the other openings there are panes)
+        float door = w.Edges[0].Where(b => b.Kind == Block.Door && b.A1 - b.A0 < 1.5f).Select(b => (b.A0 + b.A1) * 0.5f).DefaultIfEmpty(w.Area.Centre.X).First();
+        if (super)
+        {
+            // checkouts on the side of the door with more room, their lanes running in from the glass
+            bool right = w.Area.U1 - door >= door - w.Area.U0;
+            int tills = Math.Clamp((int)(MathF.Max(w.Area.U1 - door, door - w.Area.U0) / 2.2f) - 1, 1, 6);
+            for (int k = 0; k < tills; k++)
+            {
+                float u = door + (right ? 1 : -1) * (2.0f + k * 2.1f);
+                Place(w, new Spot("checkout", new Rect(u - 0.5f, w.Area.V0 + 1.8f, u + 0.5f, w.Area.V0 + 4.0f), 0.95f, new Vector2(right ? -1 : 1, 0), -1, false));
+            }
+        }
+        else
+            AgainstWall(w, "shop_counter", Math.Clamp(wide * 0.3f, 1.6f, 3.0f), 0.7f, 0.95f, (e, r) => (e is 2 or 3 ? 2f : 0f) - r.V0 * 0.4f, onlyEdge: -1);
+
+        // the rows: double-sided shelving along the depth, 1.5 m aisles (2 m in a supermarket)
+        // (a wide, shallow supermarket keeps less room before and behind them)
+        bool tight = super && deep < 11f;
+        float front = tight ? 4.9f : super ? 5.6f : 2.2f, back = super && !tight ? 2.2f : 1.8f, aisle = super ? 2.0f : 1.5f, run = deep - front - back;
+        const float row = 0.9f;
+        float side = 0.5f + aisle;   // the wall's shelves and an aisle
+        int rows = (int)((wide - 2 * side + aisle) / (row + aisle));
+        if (run >= 1.2f && rows >= 1)
+        {
+            float gap = rows > 1 ? (wide - 2 * side - rows * row) / (rows - 1) : 0, u = rows > 1 ? w.Area.U0 + side : w.Area.Centre.X - row * 0.5f;
+            // a cross aisle through long rows
+            var runs = run > 12f ? new[] { (front, front + (run - aisle) * 0.5f), (front + (run + aisle) * 0.5f, front + run) } : new[] { (front, front + run) };
+            int before = w.Placed.Count;
+            for (int k = 0; k < rows; k++, u += row + gap)
+                foreach (var (a, b) in runs)
+                {
+                    var r = new Rect(u, w.Area.V0 + a, u + row, w.Area.V0 + b);
+                    if (w.Keep.Any(x => x.Overlaps(r)) || w.Placed.Any(x => x.R.Overlaps(r, 0.8f))) continue;
+                    w.Placed.Add(new Spot("shop_shelf", r, 1.6f, new Vector2(1, 0), -1, false));
+                }
+            if (!Walkable(w)) w.Placed.RemoveRange(before, w.Placed.Count - before);   // (checked once for them all: a big floor)
+        }
+        // along the walls: coolers at the back, shelves at the sides
+        int cool = Math.Clamp((int)(wide / (super ? 2.5f : 5f)), 1, 8), dry = Math.Clamp((int)(deep / (super ? 2.5f : 2f)), 1, 8);
+        for (int k = 0; k < cool; k++) AgainstWall(w, "shop_cooler", 1.25f, 0.7f, 2.0f, (e, r) => -MathF.Abs(r.Centre.X - w.Area.Centre.X) * 0.2f, tall: true, onlyEdge: 1);
+        foreach (int e0 in new[] { 2, 3 })
+            for (int k = 0; k < dry; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => r.V0 * 0.2f, tall: true, onlyEdge: e0);
+    }
+
     /// <summary>An office (D60): desks along the windows, one for every 9 m² or so, and shelves on the solid walls.</summary>
     private static void Office(RoomWork w)
     {
@@ -504,9 +558,9 @@ public static class NoorFengShui
         return Take(w, [(0f, p)]);
     }
 
-    private static void Storage(RoomWork w)
+    private static void Storage(RoomWork w, int shelves = 3)
     {
-        for (int k = 0; k < 3; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => Corner(w, e, r), tall: true);
+        for (int k = 0; k < shelves; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => Corner(w, e, r), tall: true);
     }
 
     // ---- building the pieces -------------------------------------------------------------------------------------
@@ -529,7 +583,7 @@ public static class NoorFengShui
     private static readonly Dictionary<string, string> Loot = new()
     {
         ["nightstand"] = "drawer", ["wardrobe"] = "wardrobe", ["desk"] = "drawer", ["bookshelf"] = "shelf", ["tv_unit"] = "drawer",
-        ["fridge"] = "fridge", ["counter"] = "cupboard", ["shop_counter"] = "till", ["display_stand"] = "shelf", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
+        ["fridge"] = "fridge", ["counter"] = "cupboard", ["shop_counter"] = "till", ["display_stand"] = "shelf", ["checkout"] = "till", ["shop_shelf"] = "shelf", ["shop_cooler"] = "fridge", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
     };
 
     private static void Build(InteriorModel m, RoomWork w, Spot p, int n)
@@ -562,8 +616,58 @@ public static class NoorFengShui
         // the colours only a school or a fire station needs (D61), added when first used
         if (p.Kind == "fire_engine") m.Materials.TryAdd("f_red", Kit.Mat("f_red", "b02a22", 0.45f));
         if (p.Kind == "blackboard") m.Materials.TryAdd("f_board", Kit.Mat("f_board", "2f4a3a", 0.8f));
+        // what's on a shop's shelves (D64)
+        if (p.Kind is "shop_shelf" or "shop_cooler")
+        {
+            m.Materials.TryAdd("f_goods_a", Kit.Mat("f_goods_a", "c2483a", 0.6f));
+            m.Materials.TryAdd("f_goods_b", Kit.Mat("f_goods_b", "e0b84a", 0.6f));
+            m.Materials.TryAdd("f_goods_c", Kit.Mat("f_goods_c", "4a7fa5", 0.6f));
+        }
         switch (p.Kind)
         {
+            case "shop_shelf":
+            {
+                // double-sided: a spine down the middle, shelves and goods either side of it
+                string[] goods = ["f_goods_a", "f_goods_b", "f_goods_c"];
+                Part("f_white", 0, W, 0, D, 0, 0.12f);
+                Part("f_metal", W * 0.5f - 0.02f, W * 0.5f + 0.02f, 0, D, 0.12f, p.H);
+                int at = (int)(Rng.Fnv1a(id) % 3), bays = Math.Max(1, (int)MathF.Round(D / 1.6f));
+                for (int lv = 0; lv < 3; lv++)
+                {
+                    float y = 0.12f + lv * 0.48f, inset = lv * 0.05f;
+                    if (lv > 0) Part("f_white", inset, W - inset, 0, D, y, y + 0.03f);
+                    for (int k = 0; k < bays; k++)
+                    {
+                        float d0 = D * k / bays + 0.05f, d1 = D * (k + 1) / bays - 0.05f;
+                        Part(goods[at++ % 3], inset + 0.06f, W * 0.5f - 0.04f, d0, d1, y + 0.03f, y + 0.34f);
+                        Part(goods[at++ % 3], W * 0.5f + 0.04f, W - inset - 0.06f, d0, d1, y + 0.03f, y + 0.34f);
+                    }
+                }
+                break;
+            }
+            case "shop_cooler":
+                Part("f_white", 0, W, 0, 0.08f, 0, p.H); Part("f_white", 0, 0.05f, 0.08f, D, 0, p.H); Part("f_white", W - 0.05f, W, 0.08f, D, 0, p.H);
+                Part("f_white", 0.05f, W - 0.05f, 0.08f, D, 0, 0.25f); Part("f_black", 0.05f, W - 0.05f, 0.08f, D, p.H - 0.2f, p.H);
+                for (int lv = 0; lv < 3; lv++)
+                {
+                    float y = 0.25f + lv * 0.5f;
+                    if (lv > 0) Part("f_metal", 0.05f, W - 0.05f, 0.08f, D - 0.1f, y, y + 0.02f);
+                    Part(lv == 0 ? "f_goods_c" : lv == 1 ? "f_white" : "f_goods_b", 0.1f, W - 0.1f, 0.1f, D - 0.18f, y + 0.02f, y + 0.3f);
+                }
+                break;
+            case "checkout":
+            {
+                // the belt on the customers' side, the till and its chair on the other
+                bool flip = p.Facing.X < 0;
+                void P(string role, float a0, float a1, float d0, float d1, float y0, float y1) => Part(role, flip ? W - a1 : a0, flip ? W - a0 : a1, d0, d1, y0, y1);
+                P("f_kitchen", 0.5f, W, 0, D, 0, 0.82f);
+                P("f_black", 0.56f, W - 0.06f, D * 0.4f, D - 0.1f, 0.82f, 0.85f);
+                P("f_metal", 0.5f, W, 0, D * 0.4f, 0.82f, 0.86f);
+                P("f_black", 0.5f, 0.75f, D * 0.28f, D * 0.28f + 0.35f, 0.86f, 1.2f);
+                P("f_fabric", 0.02f, 0.42f, D * 0.3f, D * 0.3f + 0.4f, 0.45f, 0.5f);
+                P("f_metal", 0.19f, 0.25f, D * 0.3f + 0.17f, D * 0.3f + 0.23f, 0, 0.45f);
+                break;
+            }
             case "bed_double" or "bed_single":
                 Part("f_wood", 0, W, 0, 0.06f, 0, 1.0f);                     // headboard
                 Part("f_wood", 0, W, 0.06f, D, 0, 0.35f);                     // frame

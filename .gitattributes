@@ -1,0 +1,7 @@
+# The same bytes on every machine: the icons are checked against their manifest's hashes (T45), and Git on Windows
+# would otherwise turn line endings into CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.glb binary
