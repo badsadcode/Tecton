@@ -81,6 +81,22 @@ public class SafetyNetTests(SafetyNetTests.Net net) : IClassFixture<SafetyNetTes
     }
 
     [Fact]
+    public void Every_generated_plan_passes_its_own_check()
+    {
+        // D62: the generator builds its plans without checking them; the check found eight that broke its rules (boxes
+        // past an L's inner corner, 1.0 m doors). Every plan the corpus generates must pass it.
+        var bad = new ConcurrentBag<string>();
+        Parallel.ForEach(net.Entries, e =>
+        {
+            var s = Shell.Of(BuildingGenerator.Generate(e.Request));
+            if (s == null || InteriorGenerator.Plan(s, out _) is not { } plan) return;
+            var rep = InteriorGenerator.Check(s, plan);
+            if (rep.HasErrors) bad.Add($"{e.Id}: {rep.Issues.First(i => i.Severity == Validation.Severity.Error).Message}");
+        });
+        Assert.True(bad.IsEmpty, $"{bad.Count} plans fail their own check:\n" + string.Join("\n", bad.OrderBy(x => x).Take(10)));
+    }
+
+    [Fact]
     public void Many_threads_make_the_same_buildings_as_one()
     {
         // games generate on worker threads, many buildings at once (Baltic Drive's map streaming)

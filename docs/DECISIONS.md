@@ -516,3 +516,10 @@ engine at each, the staircase at the staff door and the village hall upstairs; t
 rooms. In Tecton the new kinds (classroom, playroom, garage) have their colours in the floor plan and are furnished
 kinds. The safety net showed exactly the 24 civic buildings changing, inside only, accepted. 8 of 15 styles have
 interiors.
+
+## T50 — Plans that pass their own check
+Tom: "Fix the six failing plans". BadBuilding's D62. There were 18 once the real Warsaw samples were counted, with rooms
+up to 4 m outside the building in the worst (L-shaped houses) and 1.0 m doors in one courtyard's rear house. Sections
+now end at the outline's corners and are fitted inside leaning walls; L-shaped houses take the biggest rectangle inside;
+the wall between two flats is chosen by planning the flats beside it. A new safety-net test keeps every generated plan
+passing its own check. 48 buildings changed inside, accepted.

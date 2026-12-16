@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-029" class="current"><span class="date">16 Dec 2026</span>029 · Fire drill</a></li>
+      <li><a href="#entry-030" class="current"><span class="date">16 Dec 2026</span>030 · Mark your own homework</a></li>
+      <li><a href="#entry-029"><span class="date">16 Dec 2026</span>029 · Fire drill</a></li>
       <li><a href="#entry-028"><span class="date">16 Dec 2026</span>028 · Nine to five</a></li>
       <li><a href="#entry-027"><span class="date">16 Dec 2026</span>027 · On stilts</a></li>
       <li><a href="#entry-026"><span class="date">16 Dec 2026</span>026 · Mind the windows</a></li>
@@ -187,6 +188,71 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 030 ============================== -->
+    <article class="entry" id="entry-030">
+      <div class="meta">
+        <span class="pill green">Entry 030</span>
+        <span>16 December 2026, Wednesday, very late</span>
+        <span>·</span>
+        <span>Milestone 4: interiors, housekeeping</span>
+      </div>
+      <h2>Mark your own homework</h2>
+      <p class="dek">The interior generator has a checker that knows all the rules. It turns out the generator never
+        asked it.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Last entry I mentioned six buildings whose generated floor plans broke the generator's own rules. Counting the
+        real Warsaw buildings too, it was eighteen. Now it's none, and a new test makes sure it stays that way. The
+        culprit every time: buildings that aren't perfect rectangles.
+      </div>
+
+      <h3><span class="num">1</span>Buildings are not rectangles</h3>
+      <p>The planner works in rectangles: it finds the stretch of a building with a straight front wall and enough depth,
+        and plans flats or offices in that box. Real buildings have Ls, steps, notches and walls that lean a few degrees,
+        and the box didn't always stay inside the walls. Small cases poked 10 to 25 cm out at an L's inside corner. The
+        worst were L-shaped houses, whose rooms filled the whole bounding rectangle, notch included: a bedroom 4 m out in
+        the garden. Now a section stops exactly at the corner, the box is fitted inside walls that lean, and an L-shaped
+        house takes the biggest rectangle that really fits and leaves the corner of the L solid.</p>
+
+      <h3><span class="num">2</span>The block that lost a metre</h3>
+      <p>One real Warsaw block, 42 m long and 12 m deep, was being planned 10.8 m deep along its whole length, because
+        the very first measurement caught its slightly leaning end wall. Its back balcony doors were then a metre behind
+        the back wall as far as the planner knew. It has its full depth back, and the walls between its flats are now
+        chosen by trying a few places and planning the flats beside each one.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">18 → 0</div><div class="l">plans that fail their own check</div></div>
+        <div class="stat"><div class="n">1,333 → 1,306</div><div class="l">walls into windows, buildings that passed before</div></div>
+        <div class="stat"><div class="n">48</div><div class="l">test buildings changed, inside only</div></div>
+        <div class="stat"><div class="n">438</div><div class="l">tests, all green (166 + 272)</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">📝</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Zero, for the wrong reason</h4>
+          <p>Three window tests proudly showed real Warsaw blocks with zero walls running into windows. The checker stops
+            looking once a box is outside the building, and those three boxes were. It had never looked at their windows
+            at all. Fixed properly, they have 8, 20 and 22, out of 100 to 452 rooms.</p>
+          <p class="verdict">The tests now hold those honest numbers as limits. Lesson: a perfect score from a test that
+            gave up halfway is no score.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Shops, industrial halls and churches</b>.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. The generator now hands its homework in to the checker before anyone else sees it.
+          Nobody is pretending this was the plan all along.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 029 ============================== -->
     <article class="entry" id="entry-029">
       <div class="meta">

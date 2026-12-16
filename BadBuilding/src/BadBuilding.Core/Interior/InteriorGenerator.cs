@@ -217,8 +217,33 @@ public static partial class InteriorGenerator
                 // the ends: the outline's own ends when the run reaches them, else half a sample in
                 _uMin = ra == 0 ? uLo : Su(ra) - cell * 0.5f + 0.05f;
                 _uMax = rb == ns - 1 ? uHi : Su(rb) + cell * 0.5f - 0.05f;
-                _vF = Enumerable.Range(ra, rb - ra + 1).Max(k => lo[k]);
-                _depth = Enumerable.Range(ra, rb - ra + 1).Min(k => hi[k]);
+                // where the outline turns a corner between the last sample out and the first in (an L's inner corner,
+                // a step), the section ends at that corner, not half a sample on: past it the box was outside (D62)
+                {
+                    float a0 = Su(ra) - cell, a1 = Su(ra), b0 = Su(rb), b1 = Su(rb) + cell;
+                    if (ra > 0 && local.Where(p => p.U > a0 && p.U <= a1).Select(p => p.U).DefaultIfEmpty(float.NaN).Max() is var ca && !float.IsNaN(ca)) _uMin = ca;
+                    if (rb < ns - 1 && local.Where(p => p.U >= b0 && p.U < b1).Select(p => p.U).DefaultIfEmpty(float.NaN).Min() is var cb && !float.IsNaN(cb)) _uMax = cb;
+                }
+                // (its front and back from the samples inside its ends: an end sample can catch a leaning end wall and
+                // cost the whole section its depth; the fit below sees to the ends, D62)
+                int ka = rb - ra >= 4 ? ra + 1 : ra, kb = rb - ra >= 4 ? rb - 1 : rb;
+                _vF = Enumerable.Range(ka, kb - ka + 1).Max(k => lo[k]);
+                _depth = Enumerable.Range(ka, kb - ka + 1).Min(k => hi[k]);
+                // a real outline's walls are seldom square: the box fitted inside it, each side pulled in to where the
+                // wall is all along it (the samples only saw the walls at their own lines) (D62)
+                FitInside(yards.Prepend(local).ToList(), ref _uMin, ref _vF, ref _uMax, ref _depth);
+                // an end that cuts through the building (at an L's inner corner the back wall runs on past it) moves in,
+                // 1.5 m at most, to miss the windows of the front and back walls it meets (D62)
+                {
+                    var spans = s.Openings.Select(o => (A: _f.Local(o.A), B: _f.Local(o.B)))
+                        .Where(x => MathF.Abs((x.A.V + x.B.V) * 0.5f - _vF) < 0.7f || MathF.Abs((x.A.V + x.B.V) * 0.5f - _depth) < 0.7f)
+                        .Select(x => (Lo: MathF.Min(x.A.U, x.B.U), Hi: MathF.Max(x.A.U, x.B.U))).ToList();
+                    bool Hit(float line) => spans.Any(o => line > o.Lo - 0.15f && line < o.Hi + 0.15f);
+                    if (ra > 0 && Hit(_uMin + OuterT))
+                        for (float g = 0.05f; g <= 1.5f; g += 0.05f) if (!Hit(_uMin + g + OuterT)) { _uMin += g; break; }
+                    if (rb < ns - 1 && Hit(_uMax - OuterT))
+                        for (float g = 0.05f; g <= 1.5f; g += 0.05f) if (!Hit(_uMax - g - OuterT)) { _uMax -= g; break; }
+                }
                 if (_depth - _vF > 20f || _uMax - _uMin < 8f) { whys.Add($"a section {_uMax - _uMin:0.0} x {_depth - _vF:0.0} m"); continue; }
                 _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
                 _sv0 = _v0;
@@ -343,6 +368,45 @@ public static partial class InteriorGenerator
                 return null;
             }
             return plan;
+        }
+
+        /// <summary>Pulls a box (in the frame) in until it stands inside the outline's rings: across it at a few
+        /// heights and along it at a few places, the stretch of floor through its middle bounds each side (D62).</summary>
+        private static void FitInside(List<List<(float U, float V)>> rings, ref float u0, ref float v0, ref float u1, ref float v1)
+        {
+            // where the rings cross a line (along u at v = at, or along v at u = at): the span holding mid
+            (float Lo, float Hi)? Span(bool alongU, float at, float mid)
+            {
+                var xs = new List<float>();
+                foreach (var rg in rings)
+                    for (int i = 0; i < rg.Count; i++)
+                    {
+                        var (pa, pb) = (rg[i], rg[(i + 1) % rg.Count]);
+                        float ca = alongU ? pa.V : pa.U, cb = alongU ? pb.V : pb.U;
+                        if ((ca <= at) == (cb <= at)) continue;
+                        float t = (at - ca) / (cb - ca);
+                        xs.Add(alongU ? pa.U + t * (pb.U - pa.U) : pa.V + t * (pb.V - pa.V));
+                    }
+                xs.Sort();
+                for (int i = 0; i + 1 < xs.Count; i += 2)
+                    if (xs[i] <= mid && mid <= xs[i + 1]) return (xs[i], xs[i + 1]);
+                return null;
+            }
+            const int n = 12;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float um = (u0 + u1) * 0.5f, vm = (v0 + v1) * 0.5f;
+                for (int k = 0; k <= n; k++)
+                {
+                    float v = v0 + (v1 - v0) * (0.002f + 0.996f * k / n);
+                    if (Span(true, v, um) is { } su) { u0 = MathF.Max(u0, su.Lo); u1 = MathF.Min(u1, su.Hi); }
+                }
+                for (int k = 0; k <= n; k++)
+                {
+                    float u = u0 + (u1 - u0) * (0.002f + 0.996f * k / n);
+                    if (Span(false, u, vm) is { } sv) { v0 = MathF.Max(v0, sv.Lo); v1 = MathF.Min(v1, sv.Hi); }
+                }
+            }
         }
 
         /// <summary>A section's openings (D33) as a block or a tenement reads them: by the side of the section they're
@@ -527,11 +591,32 @@ public static partial class InteriorGenerator
             var bounds = new List<float> { _u0 };
             for (int i = 1; i < _cores.Count; i++)
             {
-                // the wall between two staircases' flats runs front to back: clear of the windows of both walls (D58)
+                // the wall between two staircases' flats runs front to back: clear of the windows of both walls (D58).
+                // Where that leaves a flat whose own walls can't miss them, a few places are tried, each with the two
+                // flats beside it planned, and the one whose walls run into the fewest openings kept (D62)
                 float mid = (_cores[i - 1] + _cores[i]) * 0.5f, lo = _cores[i - 1] + CoreHalf + MinFlat, hi = _cores[i] - CoreHalf - MinFlat;
-                bounds.Add(lo < hi ? ClearCutBoth(mid, st, lo, hi) : mid);
+                if (lo >= hi) { bounds.Add(mid); continue; }
+                float first = ClearCutBoth(mid, st, lo, hi);
+                // (the first choice, then every quarter metre clear of the front's windows, nearest the middle first)
+                var tries = new List<float> { first };
+                for (float x = lo; x <= hi; x += 0.25f) if (!Blocked(x, 0)) tries.Add(ClearCut(x, 1, st, MathF.Max(lo, x - 0.2f), MathF.Min(hi, x + 0.2f)));
+                tries = tries.Take(1).Concat(tries.Skip(1).OrderBy(x => MathF.Abs(x - mid))).ToList();
+                float best = first; int bestHits = int.MaxValue;
+                foreach (float x in tries.Select(x => Math.Clamp(x, lo, hi)).Distinct())
+                {
+                    int r0 = _rooms.Count, d0 = _doors.Count;
+                    Flat(st, _coreBase + i - 1, _cores[i - 1], +1, x - (_cores[i - 1] + CoreHalf), "");
+                    Flat(st, _coreBase + i, _cores[i], -1, _cores[i] - CoreHalf - x, "");
+                    int hits = _rooms.Skip(r0).SelectMany(r => r.Rects).Sum(q => WallHits(q, st)) + (Blocked(x, 0) ? 1 : 0) + (Blocked(x, 1) ? 1 : 0);
+                    _rooms.RemoveRange(r0, _rooms.Count - r0);
+                    _doors.RemoveRange(d0, _doors.Count - d0);
+                    if (hits < bestHits) { bestHits = hits; best = x; }
+                    if (hits == 0) break;
+                }
+                bounds.Add(best);
             }
             bounds.Add(_u1);
+            bool Blocked(float x, int side) => _kamOpen.Any(o => o.Side == side && o.St == st && x > o.A0 - 0.15f && x < o.A1 + 0.15f);
             for (int i = 0; i < _cores.Count; i++)
             {
                 float e = _cores[i];
@@ -540,6 +625,20 @@ public static partial class InteriorGenerator
                 Flat(st, _coreBase + i, e, -1, e - CoreHalf - bounds[i], core);
                 Flat(st, _coreBase + i, e, +1, bounds[i + 1] - (e + CoreHalf), core);
             }
+        }
+
+        /// <summary>How many of a room rectangle's end walls (along v) run into an opening of the front or back wall
+        /// they meet, on storey <paramref name="st"/> (D62).</summary>
+        private int WallHits((Vector2 Min, Vector2 Max) q, int st)
+        {
+            int n = 0;
+            foreach (float x in new[] { q.Min.X, q.Max.X })
+            {
+                if (x <= _u0 + 0.01f || x >= _u1 - 0.01f) continue;
+                if (q.Min.Y <= _v0 + 0.01f && _kamOpen.Any(o => o.Side == 0 && o.St == st && x > o.A0 - 0.15f && x < o.A1 + 0.15f)) n++;
+                if (q.Max.Y >= _v1 - 0.01f && _kamOpen.Any(o => o.Side == 1 && o.St == st && x > o.A0 - 0.15f && x < o.A1 + 0.15f)) n++;
+            }
+            return n;
         }
 
         /// <summary>One flat beside a staircase: <paramref name="side"/> −1 left (it also takes the room behind the

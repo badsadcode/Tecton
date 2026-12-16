@@ -125,7 +125,8 @@ public static partial class InteriorGenerator
                 float t = Math.Clamp((depth - WcLanding - 3.3f) / (Roomy.Run + Roomy.Half - 3.3f), 0f, 1f);
                 (Landing, StairRun, HalfLanding) = (WcLanding, 2.1f + (Roomy.Run - 2.1f) * t, 1.2f + (Roomy.Half - 1.2f) * t);
             }
-            else if (depth < least) (Landing, StairRun, HalfLanding) = (1.2f, depth - 2.4f, 1.2f);
+            // (a landing of 1.3 m at least: its doors 1.1 m wide, the game's narrowest, D11; the flight still 2 m or more)
+            else if (depth < least) (Landing, StairRun, HalfLanding) = (1.3f, depth - 2.5f, 1.2f);
             else
             {
                 float t = Math.Clamp((depth - least) / (want - least), 0f, 1f);

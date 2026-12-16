@@ -26,6 +26,23 @@ public static partial class InteriorGenerator
         /// of the hall's walls, an open well over it upstairs with a rail round it. Ground floor: living room,
         /// kitchen, bathroom (and bedrooms in a one-storey house); upstairs: bedrooms and a bathroom.
         /// </summary>
+        /// <summary>Whether a rectangle (in the frame) stands inside the outline (in the frame): its corners and edges'
+        /// middles in it or on it, and none of the outline's corners inside the rectangle.</summary>
+        private static bool InsideOutline(List<(float U, float V)> local, float u0, float v0, float u1, float v1)
+        {
+            var poly = local.Select(p => new Vector2(p.U, p.V)).ToList();
+            bool In(float u, float v)
+            {
+                var q = new Vector2(u, v);
+                if (Polygon.Contains(poly, q)) return true;
+                for (int i = 0; i < poly.Count; i++) if (Polygon.DistanceToSegment(q, poly[i], poly[(i + 1) % poly.Count]) < 0.05f) return true;
+                return false;
+            }
+            float um = (u0 + u1) * 0.5f, vm = (v0 + v1) * 0.5f;
+            if (!In(u0, v0) || !In(u1, v0) || !In(u1, v1) || !In(u0, v1) || !In(um, v0) || !In(um, v1) || !In(u0, vm) || !In(u1, vm)) return false;
+            return !local.Any(p => p.U > u0 + 0.05f && p.U < u1 - 0.05f && p.V > v0 + 0.05f && p.V < v1 - 0.05f);
+        }
+
         private AuthoredPlan? PlanHouse()
         {
             _house = true;
@@ -54,6 +71,22 @@ public static partial class InteriorGenerator
             if (Polygon.Area(ring) < 0.9f * (uHi - uLo) * (vHi - vLo)) { Why = "not close to a rectangle"; return null; }
             if (uHi - uLo < 5.5f || vHi - vLo < 5.5f) { Why = $"too small ({uHi - uLo:0.0} x {vHi - vLo:0.0} m)"; return null; }
             _uMin = uLo; _uMax = uHi; _vF = vLo; _depth = vHi;
+            // an L with a small notch (D62): the bounding box reached outside the footprint, rooms and all. The biggest
+            // rectangle inside it instead, on the door wall's line and holding the door; the notch's corner stays solid
+            if (!InsideOutline(local, uLo, vLo, uHi, vHi))
+            {
+                var doorU = doors.Select(e => _f.Local(new Vector2(e.Position.X, e.Position.Z))).Where(x => MathF.Abs(x.V) < 0.6f).Select(x => x.U).ToList();
+                var us = local.Select(p => p.U).Distinct().OrderBy(x => x).ToList();
+                var vs = local.Select(p => p.V).Where(v => v > 0.01f).Distinct().ToList();
+                float best = 0;
+                foreach (float a0 in us) foreach (float a1 in us) foreach (float b1 in vs)
+                {
+                    float area = (a1 - a0) * b1;
+                    if (a1 - a0 < 5.5f || b1 < 5.5f || area <= best || !doorU.Any(u => u > a0 + 0.6f && u < a1 - 0.6f) || !InsideOutline(local, a0, 0, a1, b1)) continue;
+                    best = area; (_uMin, _vF, _uMax, _depth) = (a0, 0, a1, b1);
+                }
+                if (best < 0.8f * Polygon.Area(ring)) { Why = "not close to a rectangle"; return null; }
+            }
             _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
 
             var door = doors.FirstOrDefault(e =>

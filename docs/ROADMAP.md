@@ -138,8 +138,9 @@ them for Poland. Started 16 December 2026 (T42).
 - [x] Schools, kindergartens and fire stations (BadBuilding D61, T49, 16 December 2026): classrooms, playrooms, a
       garage with its fire engines and the village hall upstairs; buildings of one storey get an entrance hall. 8 of 15
       styles.
-- [ ] Next for interiors: shops, industrial halls, churches. Also: generated plans that their own check rejects
-      (six in the safety net, D61's finding), and the WC on the real half landing.
+- [x] Every generated plan passes its own check (BadBuilding D62, T50, 16 December 2026): 18 didn't; sections fitted
+      inside non-square outlines, L-shaped houses inside their notch, 1.1 m doors in shallow rear houses.
+- [ ] Next for interiors: shops, industrial halls, churches. Also the WC on the real half landing.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

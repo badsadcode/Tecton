@@ -1187,8 +1187,37 @@ Tom: "Schools and civic". The Civic style's buildings (D29) get interiors, arche
 * Not yet: a fire station with 16 m or so of front (three vehicle doors and no staff door) stays shut and says so; a
   school whose main door is in an arm under 8 m wide, likewise; walls the staircase fixes still meet windows now and
   then (warnings, not errors), and the corridor's walls meet the end walls' windows.
-* Found on the way, not fixed here: six of the safety net's buildings outside this style (two houses, one each of
+* Found on the way, not fixed here (D62 fixed them, and found there were 18): six of the safety net's buildings outside this style (two houses, one each of
   prl_block, kamienica and brutalism on the L footprint, and a kamienica's 1.0 m doorway) have generated plans that
   `Check` rejects; the generator doesn't check its own plans, so their interiors are built all the same.
 * Safety net (D56): 24 of its 368 buildings changed, all civic, all inside only (19 have interiors now, the other 5 say
   why not). Accepted with this decision.
+
+## D62 — Plans that pass their own check (Tecton, 16 Dec 2026)
+Tom: "Fix the six failing plans". D61 found generated plans that `Check` rejects; with the real Warsaw samples
+counted (D61's count left them out) there were **18**, not six. The generator builds its plans without checking
+them, so their interiors were built all the same, some with rooms outside the building. Now none:
+* **A section ends at the outline's corner.** A section's end, where its run of samples stops short of the outline's
+  own end (an L's inner corner, a step), was half a sample on: up to 0.25 m past an L's inner corner, outside. It now
+  ends at the outline's corner between the last sample out and the first in.
+* **The box is fitted inside the outline.** Real walls are seldom square: the box is pulled in, side by side, to where
+  the walls are all along it (crossings at a dozen lines each way, twice). And a section's front and back come from the
+  samples inside its ends: one end sample catching a leaning end wall cost a whole 42 m block 1.2 m of depth (a
+  Warsaw PRL block planned 10.8 m deep in 12.1 m, its back balcony doors then not on its back wall at all).
+* **An end that cuts through the building** (at an L's inner corner the back wall runs on) moves in up to 1.5 m to
+  miss the windows of the walls it meets, where it can.
+* **The wall between two staircases' flats** was placed clear of both walls' windows (D58), wherever that left the
+  flats. Now a few places are tried (that one, then every 0.25 m clear of the front's windows, nearest the middle
+  first), each with the two flats beside it planned, and the one whose walls meet the fewest openings is kept.
+* **An L-shaped house** with a small notch (it passes "close to a rectangle") planned its rooms over the notch,
+  outside. When the bounding box isn't inside, the house takes the biggest rectangle that is, on the door wall's line
+  and holding the door; the notch's corner stays solid.
+* **A courtyard's shallow rear house** (4.5 to 4.9 m) had a 1.2 m landing and so 1.0 m doors, under the game's 1.1 m
+  (D11). Its landing is 1.3 m now; the flight still 2 m or more.
+* **A new safety-net test**: every plan the corpus generates passes its own check.
+* The check stops at a box outside the footprint, so the 18 had never had their windows checked: three of the real
+  Warsaw blocks in `BlockWindowsTests` read 0 walls into windows only for that. They now read 22 (of 452 rooms), 20
+  (143) and 8 (100), kept as limits; the 18 together 169. On the 125 buildings whose plans passed before, walls into
+  windows went from 1,333 to 1,306.
+* Safety net (D56): 48 of its 368 buildings changed, all inside only (L, U and stepped footprints, the real Warsaw
+  blocks, courtyards; one more building has an interior, 144). Accepted with this decision.
