@@ -76,6 +76,8 @@ public partial class MainWindow : Window
             change(settings);
             Run(new SetInterior(b.Id, settings, what), $"{b.Name}: {what}.");
         };
+        FloorPlan.ChooseItem = catalogue => CataloguePicker.Choose(this, catalogue);
+        View.CatalogueSource = () => Tecton.Catalogue.Catalogue.For(_doc.Folder);
         _autosave.Tick += (_, _) => Autosave.Write(_doc);
         _autosave.Start();
         Closing += OnClosing;
@@ -267,7 +269,9 @@ public partial class MainWindow : Window
             var why = b.Interior == null
                 ? $"{b.Name} is an exterior only. Properties › Interior › generated gives it rooms, doors and furniture."
                 : m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message;
-            FloorPlan.Show(m.Plan, _storey, why, b.Interior != null ? b : null, _doc.Project.TotalRotation(b));
+            var project = _doc.Project;
+            FloorPlan.Show(m.Plan, _storey, why, b.Interior != null ? b : null, project.TotalRotation(b),
+                v => Interiors.ToBuilding(project, b, v), Tecton.Catalogue.Catalogue.For(_doc.Folder));
         }
         else FloorPlan.Show(null, 0, _doc.Selected is BuildingNode ? "Generating…" : null, null, 0);
     }

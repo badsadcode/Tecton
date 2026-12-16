@@ -85,6 +85,8 @@ public sealed class ViewportControl : Panel
     public string? GlInfo => _gl.GlInfo;
     public IReadOnlyDictionary<string, SceneMesh> Meshes => _cache;
     public bool Busy { get; private set; }
+    /// <summary>Where catalogue furniture comes from, asked before each generation (the project's folder can change).</summary>
+    public Func<Tecton.Catalogue.Catalogue>? CatalogueSource { get; set; }
 
     /// <summary>Something (or nothing) was clicked; true when Ctrl was held (add to or take from the selection).</summary>
     public event Action<string?, bool>? Picked;
@@ -143,6 +145,7 @@ public sealed class ViewportControl : Panel
         // Generate from a snapshot, off the UI thread; a newer refresh makes older results stale.
         var gen = ++_generation;
         var snapshot = ProjectFile.FromJson(ProjectFile.ToJson(project));
+        var catalogue = CatalogueSource?.Invoke();
         Busy = true;
         StatusChanged?.Invoke();
         Task.Run(() =>
@@ -152,7 +155,7 @@ public sealed class ViewportControl : Panel
                 if (snapshot.Find(id) is BuildingNode b)
                 {
                     SceneMesh m;
-                    try { m = Scene.Build(snapshot, b, key); }
+                    try { m = Scene.Build(snapshot, b, key, catalogue); }
                     catch (Exception e) { m = new SceneMesh { NodeId = id, Key = key, Vertices = [], Summary = "generator crashed: " + e.Message, Issues = [new(Validation.Severity.Error, "generate.crashed", id, e.Message)] }; }
                     built.Add(m);
                 }

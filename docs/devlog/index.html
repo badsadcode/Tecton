@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-007" class="current"><span class="date">16 Dec 2026</span>007 · Babcia gets her room</a></li>
+      <li><a href="#entry-008" class="current"><span class="date">16 Dec 2026</span>008 · Meblościanka has entered the chat</a></li>
+      <li><a href="#entry-007"><span class="date">16 Dec 2026</span>007 · Babcia gets her room</a></li>
       <li><a href="#entry-006"><span class="date">16 Dec 2026</span>006 · Knock knock</a></li>
       <li><a href="#entry-005"><span class="date">16 Dec 2026</span>005 · Maps and hills</a></li>
       <li><a href="#entry-004"><span class="date">16 Dec 2026</span>004 · Real places</a></li>
@@ -165,6 +166,93 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 008 ============================== -->
+    <article class="entry" id="entry-008">
+      <div class="meta">
+        <span class="pill green">Entry 008</span>
+        <span>16 December 2026, still the same day, somehow</span>
+        <span>·</span>
+        <span>Milestone 3b: furniture from a catalogue</span>
+      </div>
+      <h2>Meblościanka has entered the chat</h2>
+      <p class="dek">Until today you could only shuffle the furniture the generator gave you. Now you can go shopping.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        The floor plan has an “Add furniture…” button. It opens a catalogue of 37 pieces, from a double bed to a
+        Frania washing machine, with a little picture of each. Pick one, it appears in the room, and you drag and turn it
+        like anything else. Catalogues are simple files, so anyone can make more, and a project can carry its own.
+      </div>
+
+      <figure>
+        <img src="img/m6-picker.jpg" alt="Tecton with the Add furniture window open. The search box says meb, the list shows Wall unit (PRL), Meblościanka, and on the right a small drawing of a brown wall unit with a glass cabinet and a black shelf in the middle. It is 3.2 by 0.45 metres and 2 metres tall." loading="lazy">
+        <figcaption><b>The catalogue.</b> Search in English or Polish ("meb" finds the meblościanka), see what it looks
+          like and how big it is, press Add.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>What's in the shop</h3>
+      <p>37 pieces to start with, sorted into rooms: beds (double, single, bunk, a cot), wardrobes, a tapczan, sofas and
+        armchairs, a dining table and a kredens, a cooker, a fridge, a bath. Plus a few that every Polish flat in 1985 had
+        to have: the <b>meblościanka</b> (the wall unit that ate the living room), a <b>CRT telly</b>, and <b>Frania</b>,
+        the washing machine with a blue lid. There's also a Christmas tree, because it's December.</p>
+
+      <h3><span class="num">2</span>Put it in, push it around</h3>
+      <p>Click a room, press <b>Add furniture…</b>, pick something. It lands in the middle of the room, lined up with the
+        walls, and it's already selected, so you can drag it straight to where it belongs. <b>R</b> turns it a quarter,
+        the small ↺ and ↻ buttons turn it 15° at a time (a Christmas tree doesn't have to be square to the walls),
+        <b>Delete</b> takes it away. Pieces you added are blue in the plan, so you can tell them from the generator's.
+        Undo works for all of it, as always.</p>
+      <figure>
+        <img src="img/m6-babcia.jpg" alt="A cutaway of the dacha's ground floor from above. In the living room: a green Christmas tree in the corner, a brown wall unit along the front wall with a black CRT television in front of it. In the bathroom a small washing machine with a blue lid. In the bedroom, a black upright piano against the back wall." loading="lazy">
+        <figcaption><b>Babcia's dacha, furnished properly.</b> The tree in the corner, the meblościanka against the front
+          wall with the telly in front of it, Frania in the bathroom (blue lid, bottom right) and a piano in the bedroom,
+          because why not.</figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>Make your own</h3>
+      <p>A catalogue is just a small text file: a name, a size, and a handful of boxes ("a wooden box this big here, a
+        black one on top"). That's the same recipe BadBuilding uses for its own furniture, so added pieces look at home
+        next to the generated ones, and they even pick up each house's own wood and fabric colours. Drop a file into the
+        project's <code>catalogues</code> folder and that project gets the pieces, wherever you send it. A game that
+        wants something prettier than boxes is told exactly which catalogue piece stands where, and can put its own model
+        there instead.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">37</div><div class="l">pieces in the built-in catalogue</div></div>
+        <div class="stat"><div class="n">1</div><div class="l">Frania, the hardest working appliance in Poland</div></div>
+        <div class="stat"><div class="n">15°</div><div class="l">fine turning, for trees and moods</div></div>
+        <div class="stat"><div class="n">127</div><div class="l">automatic tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🚰</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>The tap that was taller than the sink</h4>
+          <p>I wrote a test that checks every piece in the catalogue fits inside its own size. It failed straight away.
+            Some of that was fine: handles and knobs stick out a couple of centimetres, as handles do. But the kitchen
+            sink was 90 cm tall with a tap reaching 1.2 m, the cooker's hob sat on top of the cooker, and Frania's
+            lid knob poked above Frania.</p>
+          <p class="verdict">Harmless in a picture, less so in a game, where "how tall is this" decides what you can put
+            on a shelf or squeeze under a window. Fixed the sizes, and the test now lets handles stick out by up to 5 cm
+            and nothing else.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>"Against the wall"</b>: a button that pushes a wardrobe to the nearest wall instead of making you drag it
+          there by hand.</li>
+        <li><b>Drawn walls</b>, once BadBuilding learns to build them from a plan (its session is on it).</li>
+        <li><b>Walking around inside</b> at eye level, to see if the meblościanka really is that big. (It is.)</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. The piano in the bedroom was a test. It's staying.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 007 ============================== -->
     <article class="entry" id="entry-007">
       <div class="meta">

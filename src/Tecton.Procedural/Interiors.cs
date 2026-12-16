@@ -20,6 +20,8 @@ public sealed record PlanItem(int Storey, string Kind, string Room, Vector2[] Qu
     public string Id { get; init; } = "";
     /// <summary>Moved or turned by the author.</summary>
     public bool Edited { get; init; }
+    /// <summary>Added by the author from the catalogue (its id is "added/&lt;id&gt;").</summary>
+    public bool Added => Id.StartsWith(Interiors.AddedPrefix, StringComparison.Ordinal);
 }
 
 /// <summary>A building's interior as a plan in project space, for the floor-plan panel, the CLI and exports.</summary>
@@ -28,6 +30,9 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
 {
     /// <summary>The project height of a storey's floor.</summary>
     public float FloorOf(int storey) => FirstFloor + storey * StoreyHeight;
+
+    /// <summary>The angle (degrees, building plan) that lines a new piece up with the rooms' walls.</summary>
+    public float SquareAngle { get; init; }
 }
 
 /// <summary>
@@ -45,16 +50,23 @@ public static class Interiors
     /// <summary>The room kinds BadBuilding furnishes; any other kind is allowed and stays empty.</summary>
     public static readonly string[] FurnishedKinds = ["living", "bedroom", "kitchen", "bathroom", "hall", "storage"];
 
+    /// <summary>Furniture added from the catalogue is known by this prefix and the piece's own id.</summary>
+    public const string AddedPrefix = "added/";
+
     /// <summary>The interior of a generated building, or why there is none.</summary>
     public static (BB.Interior.InteriorModel? Model, string? Why) Generate(BuildingNode node, BB.Model.Building exterior) =>
         Generate(node, exterior, out _, out _);
+
+    public static (BB.Interior.InteriorModel? Model, string? Why) Generate(BuildingNode node, BB.Model.Building exterior, out List<string> stale, out Dictionary<string, string> generatedKinds) =>
+        Generate(node, exterior, null, out stale, out generatedKinds);
 
     /// <summary>
     /// The interior with the author's edits applied (DECISIONS T26): room kinds first, then the furniture is placed for
     /// those kinds, then pieces are moved, turned or taken away. Edits whose room or piece no longer exists (another
     /// seed, a reshaped building) are reported in <paramref name="stale"/> and kept, never dropped.
     /// </summary>
-    public static (BB.Interior.InteriorModel? Model, string? Why) Generate(BuildingNode node, BB.Model.Building exterior, out List<string> stale, out Dictionary<string, string> generatedKinds)
+    public static (BB.Interior.InteriorModel? Model, string? Why) Generate(BuildingNode node, BB.Model.Building exterior, Catalogue.Catalogue? catalogue,
+        out List<string> stale, out Dictionary<string, string> generatedKinds)
     {
         stale = [];
         generatedKinds = [];
@@ -83,7 +95,77 @@ public static class Interiors
             if (e.Removed) { m.Furniture.RemoveAt(i); continue; }
             m.Furniture[i] = Move(m, m.Furniture[i], e.Turns, e.Offset);
         }
+        if (settings.Added.Count > 0)
+        {
+            catalogue ??= Catalogue.Catalogue.For(null);
+            foreach (var a in settings.Added)
+            {
+                if (catalogue.Find(a.Item) is not { } item) { stale.Add($"catalogue item {a.Item} isn't in any library (piece {a.Id})"); continue; }
+                if (a.Storey < 0 || a.Storey >= m.Levels) { stale.Add($"piece {a.Id} is on storey {a.Storey}, the interior has {m.Levels}"); continue; }
+                m.Furniture.Add(Place(m, a, item));
+            }
+        }
         return (m, null);
+    }
+
+    /// <summary>A project-space point (x, z) in a building's own plan, where added pieces and edits are kept.</summary>
+    public static Vector2 ToBuilding(Project p, BuildingNode b, Vector2 project)
+    {
+        var origin = p.ToProjectSpace(b)(Vector2.Zero);
+        return Geometry.Plan.Inverse(new Transform { Rotation = p.TotalRotation(b) }, project - origin);
+    }
+
+    /// <summary>A new piece from the catalogue, numbered after the building's others, squared up with its rooms
+    /// unless an angle is given.</summary>
+    public static AddedPiece NewPiece(InteriorSettings settings, string item, int storey, Vector2 position, float? angle, InteriorPlan? plan)
+    {
+        var n = settings.Added.Select(a => a.Id.StartsWith('a') && int.TryParse(a.Id[1..], out var k) ? k : 0).DefaultIfEmpty(0).Max() + 1;
+        var deg = angle ?? plan?.SquareAngle ?? 0;
+        return new AddedPiece { Id = $"a{n}", Item = item, Storey = storey, Position = position, Angle = ((deg % 360) + 360) % 360 };
+    }
+
+    /// <summary>A catalogue piece as a furniture item: its boxes turned and placed in building space, its footprint and
+    /// facing in the interior's frame, on its storey's floor (the room's own, where it stands in one).</summary>
+    private static BB.Interior.FurnitureItem Place(BB.Interior.InteriorModel m, AddedPiece a, Catalogue.Item item)
+    {
+        var floor = m.Floor + a.Storey * m.StoreyHeight;
+        var room = m.Rooms.FirstOrDefault(r => r.Storey == a.Storey && r.Rects.Any(q =>
+        {
+            var (u, v) = m.Frame.Local(a.Position);
+            return u >= q.Min.X && u <= q.Max.X && v >= q.Min.Y && v <= q.Max.Y;
+        }));
+        if (room != null) floor = room.Floor;
+        var t = Matrix4x4.CreateTranslation(-item.Width / 2, 0, -item.Depth / 2) * Matrix4x4.CreateRotationY(a.Angle * MathF.PI / 180) *
+                Matrix4x4.CreateTranslation(a.Position.X, floor, a.Position.Y);
+        Vector2 Frame(Vector3 p) { var (u, v) = m.Frame.Local(new Vector2(p.X, p.Z)); return new Vector2(u, v); }
+        var corners = new[] { new Vector3(0, 0, 0), new Vector3(item.Width, 0, 0), new Vector3(item.Width, 0, item.Depth), new Vector3(0, 0, item.Depth) }
+            .Select(c => Frame(Vector3.Transform(c, t))).ToList();
+        var front = Vector3.TransformNormal(Vector3.UnitZ, t);
+        var facing = new Vector2(Vector2.Dot(new Vector2(front.X, front.Z), m.Frame.U), Vector2.Dot(new Vector2(front.X, front.Z), m.Frame.In));
+        var f = new BB.Interior.FurnitureItem(AddedPrefix + a.Id, item.Id, room?.Id ?? "", corners.Aggregate(Vector2.Min), corners.Aggregate(Vector2.Max),
+            item.Height, facing, floor) { AgainstWall = item.AgainstWall };
+        foreach (var part in item.Parts)
+        {
+            var role = part.Role;
+            if (!m.Materials.ContainsKey(role))
+                m.Materials[role] = new BB.Model.MaterialDef(role, Catalogue.Catalogue.Linear(Catalogue.Catalogue.ColorOf(part)), 0.8f, role.Contains("metal") ? 0.6f : 0f);
+            Box(f.Shape, role, part.Box, t);
+        }
+        return f;
+    }
+
+    /// <summary>A box [a0, a1, d0, d1, y0, y1] of a piece, five faces (no bottom), through a placement.</summary>
+    private static void Box(BB.Geometry.Mesh mesh, string role, float[] b, Matrix4x4 t)
+    {
+        float a0 = b[0], a1 = b[1], d0 = b[2], d1 = b[3], y0 = b[4], y1 = b[5];
+        if (a1 - a0 < 1e-4f || d1 - d0 < 1e-4f || y1 - y0 < 1e-4f) return;
+        Vector3 P(float x, float y, float z) => Vector3.Transform(new Vector3(x, y, z), t);
+        Vector3 N(Vector3 n) => Vector3.Normalize(Vector3.TransformNormal(n, t));
+        mesh.AddQuad(role, P(a0, y1, d0), P(a1, y1, d0), P(a1, y1, d1), P(a0, y1, d1), N(Vector3.UnitY));
+        mesh.AddQuad(role, P(a0, y0, d0), P(a1, y0, d0), P(a1, y1, d0), P(a0, y1, d0), N(-Vector3.UnitZ));
+        mesh.AddQuad(role, P(a0, y0, d1), P(a1, y0, d1), P(a1, y1, d1), P(a0, y1, d1), N(Vector3.UnitZ));
+        mesh.AddQuad(role, P(a0, y0, d0), P(a0, y0, d1), P(a0, y1, d1), P(a0, y1, d0), N(-Vector3.UnitX));
+        mesh.AddQuad(role, P(a1, y0, d0), P(a1, y0, d1), P(a1, y1, d1), P(a1, y1, d0), N(Vector3.UnitX));
     }
 
     /// <summary>Turns a piece about its centre by quarter turns, then moves it (building plan, metres).</summary>
@@ -160,7 +242,8 @@ public static class Interiors
         var doors = m.Doors.Select(d => new PlanDoor(m.StoreyAt(d.Position.Y + 0.1f), P(new Vector2(d.Position.X, d.Position.Z)), D(new Vector2(d.Normal.X, d.Normal.Z)), d.Width, d.From, d.To)).ToList();
         var items = m.Furniture.Select(f => new PlanItem(m.StoreyAt(f.Floor + 0.1f), f.Kind, f.Room, Quad(f.Min, f.Max),
             D(m.Frame.U * f.Facing.X + m.Frame.In * f.Facing.Y)) { Id = f.Id, Edited = edits?.Furniture.Any(e => e.Id == f.Id && !e.Removed) == true }).ToList();
-        return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items);
+        return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items)
+            { SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI };
     }
 
     /// <summary>A building made of nothing but the interior, for writing it as its own GLB with the exterior's pivot.</summary>

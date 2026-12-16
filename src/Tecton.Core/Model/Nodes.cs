@@ -161,12 +161,15 @@ public sealed class InteriorSettings
     public List<RoomEdit> Rooms { get; set; } = [];
     /// <summary>The author's changes to furniture, by piece id.</summary>
     public List<FurnitureEdit> Furniture { get; set; } = [];
+    /// <summary>Pieces the author added from the catalogue (DECISIONS T27).</summary>
+    public List<AddedPiece> Added { get; set; } = [];
 
     public InteriorSettings Clone() => new()
     {
         Mode = Mode, Seed = Seed, Furnished = Furnished,
         Rooms = Rooms.Select(r => new RoomEdit { Id = r.Id, Kind = r.Kind, Name = r.Name }).ToList(),
         Furniture = Furniture.Select(f => new FurnitureEdit { Id = f.Id, Offset = f.Offset, Turns = f.Turns, Removed = f.Removed }).ToList(),
+        Added = Added.Select(a => new AddedPiece { Id = a.Id, Item = a.Item, Storey = a.Storey, Position = a.Position, Angle = a.Angle }).ToList(),
     };
 }
 
@@ -178,6 +181,19 @@ public sealed class RoomEdit
     public string? Kind { get; set; }
     /// <summary>The author's name for the room ("Babcia's room"). Null: none.</summary>
     public string? Name { get; set; }
+}
+
+/// <summary>A piece added from the catalogue: where its centre stands in the building's own plan, on which storey, and
+/// which way it faces (degrees, counter-clockwise from above; 0 = its front towards +Z, south in the building's plan).</summary>
+public sealed class AddedPiece
+{
+    /// <summary>Its own id within the building ("a1", "a2"…); as furniture it is known as "added/&lt;id&gt;".</summary>
+    public required string Id { get; set; }
+    /// <summary>The catalogue item, "&lt;library&gt;/&lt;item&gt;", e.g. "tecton/wardrobe".</summary>
+    public required string Item { get; set; }
+    public int Storey { get; set; }
+    public System.Numerics.Vector2 Position { get; set; }
+    public float Angle { get; set; }
 }
 
 /// <summary>A piece of furniture moved, turned or taken away. The offset is in the building's own plan (x, z, metres),

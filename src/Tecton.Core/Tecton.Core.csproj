@@ -9,4 +9,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tecton.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the built-in furniture catalogue (DECISIONS T27); user and project libraries are plain files beside it -->
+    <EmbeddedResource Include="Catalogue\tecton.json" LogicalName="Tecton.Catalogue.tecton.json" />
+  </ItemGroup>
 </Project>

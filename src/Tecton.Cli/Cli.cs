@@ -66,6 +66,7 @@ public static class Cli
             "Generate a building's interior (set interior=generated first) and list its rooms, storey by storey", InteriorCmd),
         new("plan", "tecton plan <file.tct> <building> room <room-id> [--kind <kind>] [--name <text>]\n" +
                     "       tecton plan <file.tct> <building> furniture <piece-id> [--move dx,dz] [--turn <quarter turns>] [--remove | --restore]\n" +
+                    "       tecton plan <file.tct> <building> add <library/item> --at x,z [--storey n] [--angle deg]\n" +
                     "       tecton plan <file.tct> <building> reset [room <id> | furniture <id>]",
             "Edit a generated floor plan: room kinds and names, furniture moved, turned or removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
@@ -78,6 +79,7 @@ public static class Cli
             "Download ground heights for the project's area (needs its place on Earth); buildings then stand on the slope", TerrainCmd),
         new("geo", "tecton geo <file.tct> (--latlon <lat,lon> | --xz <x,z>) [--json]", "Convert between latitude/longitude and project coordinates", GeoCmd),
         new("styles", "tecton styles [--json]", "List the building styles", Styles),
+        new("catalogue", "tecton catalogue [--project <file.tct>] [--json]", "List the furniture catalogue: built-in, yours, and a project's own catalogues folder", CatalogueCmd),
         new("properties", "tecton properties [--kind <site|group|building>] [--json]", "List the properties 'set' understands", PropertiesCmd),
     ];
 
@@ -149,6 +151,9 @@ public static class Cli
     // ----- helpers -----
 
     private static Project Load(string path) => ProjectFile.Load(path);
+
+    /// <summary>The catalogue a project sees: built-in, the user's, and the project's own catalogues folder.</summary>
+    private static Catalogue.Catalogue CatalogueFor(string path) => Catalogue.Catalogue.For(Path.GetDirectoryName(Path.GetFullPath(path)));
 
     private static Node Resolve(Project p, string idOrName) =>
         p.Resolve(idOrName, out var err) ?? throw new NodeNotFound(err!);
@@ -416,7 +421,8 @@ public static class Cli
 
     private static int ExportCmd(Args a, Ctx c)
     {
-        var p = Load(a.At(0, "the project file"));
+        var file = a.At(0, "the project file");
+        var p = Load(file);
         var outDir = a.Required("out");
         var nodeArg = a.Option("node");
         a.RejectUnknown();
@@ -428,7 +434,7 @@ public static class Cli
             foreach (var i in errors) c.Err.WriteLine($"tecton: {i.Message}");
             return Exit.Failed;
         }
-        var (manifest, assets, _) = Exporter.Export(p, outDir, under);
+        var (manifest, assets, _) = Exporter.Export(p, outDir, under, CatalogueFor(file));
         var ok = assets.All(x => x.Status != "error");
         c.Emit(new { Ok = ok, Manifest = manifest, Assets = assets.Select(x => new { x.NodeId, x.Name, x.Status, x.Model, x.Triangles }) });
         foreach (var x in assets) c.Line($"{x.Status,-6} {x.Name} -> {(x.Model == "" ? "(nothing)" : x.Model)}");
@@ -438,7 +444,8 @@ public static class Cli
 
     private static int RenderCmd(Args a, Ctx c)
     {
-        var p = Load(a.At(0, "the project file"));
+        var file = a.At(0, "the project file");
+        var p = Load(file);
         var outPath = a.Required("out");
         int Int(string name, int def, int min, int max)
         {
@@ -454,6 +461,7 @@ public static class Cli
             Width = Int("width", 1600, 16, 8192), Height = Int("height", 900, 16, 8192), Top = a.Flag("top"),
             Yaw = Float("yaw", a.Flag("top") ? 0 : 35), Pitch = Float("pitch", 28),   // a plan faces north unless asked
             Frame = a.Option("node") is { } n ? Resolve(p, n).Id : null,
+            Catalogue = CatalogueFor(file),
             Cut = a.Option("cut") is { } cut ? (int.TryParse(cut, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ci) && ci >= 0 ? ci : throw new UsageException("--cut must be a storey number, 0 for the ground floor")) : null,
         };
         a.RejectUnknown();
@@ -601,14 +609,15 @@ public static class Cli
 
     private static int InteriorCmd(Args a, Ctx c)
     {
-        var p = Load(a.At(0, "the project file"));
+        var file = a.At(0, "the project file");
+        var p = Load(file);
         var node = Resolve(p, a.At(1, "the building"));
         var storeyText = a.Option("storey");
         a.RejectUnknown();
         if (node is not BuildingNode b) throw new OperationException($"'{node.Name}' is a {node.Kind}, not a building");
         if (b.Interior == null) throw new OperationException($"'{b.Name}' is an exterior only: tecton set <file> \"{b.Name}\" interior=generated");
         int? only = storeyText == null ? null : int.TryParse(storeyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var st) ? st : throw new UsageException("--storey must be a number");
-        var m = Scene.Build(p, b, "");
+        var m = Scene.Build(p, b, "", CatalogueFor(file));
         if (m.Plan is not { } plan)
         {
             var why = m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message ?? "the building couldn't be generated";
@@ -625,7 +634,7 @@ public static class Cli
                 Storey = s, Floor = Math.Round(plan.FloorOf(s), 2),
                 Rooms = plan.Rooms.Where(r => r.Storey == s).Select(r => new { r.Id, r.Kind, r.Name, r.GeneratedKind, r.Flat, Area = Math.Round(r.Area, 1) }),
                 Doors = plan.Doors.Count(d => d.Storey == s),
-                Furniture = plan.Furniture.Where(f => f.Storey == s).Select(f => new { f.Id, f.Kind, f.Room, f.Edited }),
+                Furniture = plan.Furniture.Where(f => f.Storey == s).Select(f => new { f.Id, f.Kind, f.Room, f.Edited, f.Added }),
             }),
         });
         c.Line($"{b.Name}: {m.Summary}");
@@ -660,7 +669,8 @@ public static class Cli
         var node = Resolve(p, a.At(1, "the building"));
         var what = a.At(2, "room, furniture or reset");
         if (node is not BuildingNode b || b.Interior == null) throw new OperationException($"'{node.Name}' has no interior: tecton set <file> \"{node.Name}\" interior=generated");
-        var scene = Scene.Build(p, b, "");
+        var catalogue = CatalogueFor(path);
+        var scene = Scene.Build(p, b, "", catalogue);
         if (scene.Plan is not { } plan) throw new OperationException(scene.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message ?? "no interior could be generated");
         var settings = b.Interior.Clone();
         string done;
@@ -686,6 +696,21 @@ public static class Cli
                 var id = PlanId(plan.Furniture.Select(f => f.Id).Concat(settings.Furniture.Where(f => f.Removed).Select(f => f.Id)), a.At(3, "the piece id"), "piece of furniture");
                 var move = a.Option("move"); var turn = a.Option("turn"); var remove = a.Flag("remove"); var restore = a.Flag("restore");
                 a.RejectUnknown();
+                if (id.StartsWith(Interiors.AddedPrefix, StringComparison.Ordinal))
+                {
+                    // a piece the author added: edits change the piece itself, and removing it deletes it
+                    var piece = settings.Added.First(x => Interiors.AddedPrefix + x.Id == id);
+                    if (restore) throw new OperationException("an added piece that was removed is gone: add it again");
+                    if (move != null)
+                    {
+                        var d = Properties.ParsePosition(move, Vector3.Zero);
+                        piece.Position += Geometry.Plan.Inverse(new Model.Transform { Rotation = p.TotalRotation(b) }, new Vector2(d.X, d.Z));
+                    }
+                    if (turn != null) piece.Angle = Turned(piece.Angle, int.TryParse(turn, NumberStyles.Integer, CultureInfo.InvariantCulture, out var qt) ? qt : throw new UsageException("--turn must be a whole number of quarter turns"));
+                    if (remove) settings.Added.Remove(piece);
+                    done = remove ? $"{id} removed" : $"{id}: at {piece.Position.X:0.##},{piece.Position.Y:0.##}, facing {piece.Angle:0.#}°";
+                    break;
+                }
                 var e = settings.Furniture.FirstOrDefault(f => f.Id == id) ?? new FurnitureEdit { Id = id };
                 if (!settings.Furniture.Contains(e)) settings.Furniture.Add(e);
                 if (move != null)
@@ -702,23 +727,61 @@ public static class Cli
                 done = $"furniture {id}: {(e.Removed ? "removed" : $"moved {e.Offset.X:0.##},{e.Offset.Y:0.##} m, {e.Turns} quarter turn(s)")}";
                 break;
             }
+            case "add":
+            {
+                var itemId = a.At(3, "the catalogue item (tecton catalogue lists them)");
+                var storeyText = a.Option("storey"); var at = a.Option("at"); var angleText = a.Option("angle");
+                a.RejectUnknown();
+                var item = catalogue.Find(itemId) ?? catalogue.Find("tecton/" + itemId) ?? throw new NodeNotFound($"no catalogue item '{itemId}' (see tecton catalogue)");
+                var fullId = catalogue.Items.First(x => x.Item == item).Id;
+                var storey = storeyText == null ? 0 : int.TryParse(storeyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv) && sv >= 0 && sv < plan.Levels ? sv : throw new UsageException($"--storey must be 0 to {plan.Levels - 1}");
+                if (at == null) throw new UsageException("give --at x,z (project metres, where the piece's middle goes)");
+                var pos = Properties.ParsePosition(at, Vector3.Zero);
+                float? angle = angleText == null ? null : float.TryParse(angleText, NumberStyles.Float, CultureInfo.InvariantCulture, out var av) ? av : throw new UsageException("--angle must be degrees");
+                var piece = Interiors.NewPiece(settings, fullId, storey, Interiors.ToBuilding(p, b, new Vector2(pos.X, pos.Z)), angle, scene.Plan);
+                settings.Added.Add(piece);
+                done = $"added {item.Name} as {Interiors.AddedPrefix}{piece.Id} on storey {storey}";
+                break;
+            }
             case "reset":
             {
                 var kindOf = a.Positional.Count > 3 ? a.Positional[3] : null;
                 var target = a.Positional.Count > 4 ? a.Positional[4] : null;
                 a.RejectUnknown();
-                if (kindOf == null) { settings.Rooms.Clear(); settings.Furniture.Clear(); done = "every plan edit cleared"; }
+                if (kindOf == null) { settings.Rooms.Clear(); settings.Furniture.Clear(); settings.Added.Clear(); done = "every plan edit cleared, added furniture too"; }
                 else if (kindOf == "room" && target != null) { var id = PlanId(settings.Rooms.Select(r => r.Id), target, "edited room"); settings.Rooms.RemoveAll(r => r.Id == id); done = $"room {id} as generated"; }
                 else if (kindOf == "furniture" && target != null) { var id = PlanId(settings.Furniture.Select(f => f.Id), target, "edited piece"); settings.Furniture.RemoveAll(f => f.Id == id); done = $"{id} as generated"; }
                 else throw new UsageException("reset, reset room <id> or reset furniture <id>");
                 break;
             }
-            default: throw new UsageException($"'{what}' is not room, furniture or reset");
+            default: throw new UsageException($"'{what}' is not room, furniture, add or reset");
         }
         Change(p, path, new SetInterior(b.Id, settings, "edit the floor plan"));
-        c.Emit(new { Ok = true, b.Id, Done = done, Edits = new { Rooms = settings.Rooms.Count, Furniture = settings.Furniture.Count } });
+        c.Emit(new { Ok = true, b.Id, Done = done, Edits = new { Rooms = settings.Rooms.Count, Furniture = settings.Furniture.Count, Added = settings.Added.Count } });
         c.Line($"{b.Name}: {done}.");
         return Exit.Ok;
+    }
+
+    private static float Turned(float angle, int quarters) => ((angle + quarters * 90) % 360 + 360) % 360;
+
+    private static int CatalogueCmd(Args a, Ctx c)
+    {
+        var folder = a.Option("project") is { } f ? Path.GetDirectoryName(Path.GetFullPath(f)) : null;
+        a.RejectUnknown();
+        var cat = Catalogue.Catalogue.For(folder);
+        c.Emit(new
+        {
+            Ok = cat.Problems.Count == 0, Libraries = cat.Libraries.Select(l => new { l.Name, l.Description, Items = l.Items.Count }),
+            Items = cat.Items.Select(x => new { x.Id, x.Item.Name, x.Item.NamePl, x.Item.Category, x.Item.Size, x.Item.AgainstWall }),
+            cat.Problems,
+        });
+        foreach (var g in cat.Items.GroupBy(x => x.Item.Category))
+        {
+            c.Line($"{g.Key}:");
+            foreach (var (id, item) in g) c.Line($"  {id,-28} {item.Name}{(item.NamePl != null ? $" ({item.NamePl})" : "")}, {item.Width:0.##}×{item.Depth:0.##}×{item.Height:0.##} m");
+        }
+        foreach (var pr in cat.Problems) c.Err.WriteLine($"tecton: {pr}");
+        return cat.Problems.Count == 0 ? Exit.Ok : Exit.Failed;
     }
 
     private static int Styles(Args a, Ctx c)

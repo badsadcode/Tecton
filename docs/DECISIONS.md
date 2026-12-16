@@ -220,3 +220,23 @@ moves or turns. Edits whose room or piece no longer exists (another interior see
 Moving walls, merging or splitting rooms and adding doors are not here: BadBuilding builds the interior's geometry
 from its own internal room plan and has no way to take an authored one. That is a BadBuilding change (an authored
 plan as input to its geometry stage), proposed for its own session, not something to imitate in Tecton.
+
+## T27 — Furniture from a catalogue
+The author can add pieces of furniture from a catalogue to any storey of a building with an interior. A catalogue is
+plain JSON (`tecton.catalogue`, docs/CATALOGUE.md): libraries of items, each a size and a few boxes with a material
+role, which is all BadBuilding's own pieces are made of (D39). Libraries come from three places, read at run time so a
+new one needs no new Tecton: the built-in `tecton` library (37 pieces, from the double bed to the Frania washing
+machine and the meblościanka), the user's (Tecton's data folder, `catalogues/`) and the project's own (`catalogues/`
+beside the .tct, so a project carries the pieces it uses). A later library replaces an item of the same
+`library/item` id. Libraries that can't be read are reported, never fatal.
+An added piece is stored on the building's `interior.added` as an edit like T26's: which item, which storey, where
+(the building's own plan) and which way it faces (degrees, counter-clockwise from above; 0 faces +z). Never a copy of
+the mesh: the piece is rebuilt from the catalogue every time, after the generated furniture is placed, moved, turned
+or removed. It becomes a furniture item like the generated ones (`added/<id>`, kind = the item id, the room it stands
+in, its footprint and facing), so the plan, the cutaway, renders and exports treat it the same; the interior plan
+export adds `item` (`library/item`) so a game can put its own model there. BadBuilding's roles (`f_wood`, `f_fabric`…)
+take the building's own furniture look; other roles use the part's colour. An item missing from every library is an
+`interior.stale_edit` warning and the piece is kept, as T26's edits are.
+New pieces go in the middle of the picked room (else the storey's biggest proper room) squared up with its walls;
+the author drags them from there. No automatic fitting against walls or other furniture yet: that is NoorFengShui's
+job, and the right place for "put it against a wall" is BadBuilding, which knows where the walls are.

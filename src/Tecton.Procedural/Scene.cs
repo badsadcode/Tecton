@@ -106,7 +106,7 @@ public static class Scene
         return outp;
     }
 
-    public static SceneMesh Build(Project p, BuildingNode b, string key)
+    public static SceneMesh Build(Project p, BuildingNode b, string key, Catalogue.Catalogue? catalogue = null)
     {
         Generated g;
         try { g = Bridge.Generate(p, b); }
@@ -134,7 +134,7 @@ public static class Scene
         var summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated";
         if (b.Interior != null && g.Ok)
         {
-            var (model, why) = Interiors.Generate(b, g.Building, out var stale, out var generatedKinds);
+            var (model, why) = Interiors.Generate(b, g.Building, catalogue, out var stale, out var generatedKinds);
             foreach (var st in stale) issues.Add(new(Tecton.Validation.Severity.Warning, "interior.stale_edit", b.Id, $"{b.Name}: an edit no longer applies: {st} (kept; Reset plan edits clears it)"));
             if (model == null)
                 issues.Add(new(Tecton.Validation.Severity.Warning, "interior.unavailable", b.Id, $"{b.Name}: no interior: {why}"));

@@ -49,7 +49,9 @@ dotnet run --project src/Tecton.Cli -- help
 | `interior <file> <node> [--storey <n>]` | generate the building's interior (`set … interior=generated` first) and list its rooms storey by storey (`--json` has the room and furniture ids) |
 | `plan <file> <node> room <id> [--kind <kind>] [--name <text>]` | change a room's kind (it is furnished again for it) or name it; ids can be shortened to a unique ending (`living0`) |
 | `plan <file> <node> furniture <id> [--move dx,dz] [--turn <n>] [--remove \| --restore]` | move (project metres), turn (quarter turns) or remove a piece |
-| `plan <file> <node> reset [room <id> \| furniture <id>]` | back to the generated plan, all of it or one room or piece |
+| `plan <file> <node> add <library/item> --at x,z [--storey <n>] [--angle <deg>]` | add a piece from the catalogue, its middle at a project position (the library can be left out for built-in pieces: `piano`); without `--angle` it is squared up with the rooms. It is then `added/a1`…: `plan … furniture added/a1 --move/--turn/--remove` |
+| `plan <file> <node> reset [room <id> \| furniture <id>]` | back to the generated plan, all of it or one room or piece (`reset` alone also removes added pieces) |
+| `catalogue [--project <file>]` | the furniture catalogue by category: built-in, yours, and a project's own `catalogues/` folder |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |
 

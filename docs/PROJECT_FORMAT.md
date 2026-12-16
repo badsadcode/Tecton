@@ -51,7 +51,7 @@ Every node has:
 | `generator` | `engine` (`"badbuilding"`), `seed`, `style` (see `tecton styles`; unset = chosen from the facts), `preset`, `stage_seeds` (`{"facade": 7}` rerolls one stage) |
 | `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
 | `shops` | `[[x, z], …]` shops mapped in or at the building; absent = unknown (the generator guesses), `[]` = none |
-| `interior` | absent = an exterior only; `{ "mode": "generated", "seed"?, "furnished": true, "rooms"?, "furniture"? }` = rooms, doorways and furniture from BadBuilding (`seed` rerolls them without touching the facade). `rooms`: the author's edits, `[{ "id", "kind"?, "name"? }]`; `furniture`: `[{ "id", "offset": [x, z], "turns", "removed" }]`, the offset in the building's own plan (DECISIONS T26) |
+| `interior` | absent = an exterior only; `{ "mode": "generated", "seed"?, "furnished": true, "rooms"?, "furniture"? }` = rooms, doorways and furniture from BadBuilding (`seed` rerolls them without touching the facade). `rooms`: the author's edits, `[{ "id", "kind"?, "name"? }]`; `furniture`: `[{ "id", "offset": [x, z], "turns", "removed" }]`, the offset in the building's own plan (DECISIONS T26); `added`: pieces from the catalogue, `[{ "id": "a1", "item": "tecton/piano", "storey", "position": [x, z], "angle" }]`, the position (the piece's middle) in the building's own plan, the angle in degrees counter-clockwise from above, 0 = its front faces +z (T27, docs/CATALOGUE.md) |
 
 The geometry is **not** in the file: it is generated from the above, the same every time.
 
@@ -148,7 +148,8 @@ saying why there is none): `<name>.interior.glb` has the same origin as the exte
 `position` and `rotation`. `<name>.interior.json` (`format: "tecton.interior"`) lists, in that same space (x east,
 y up, z south, metres): `levels`, `storey_height`, `first_floor`; `rooms` (`id`, `kind`, `storey`, `flat`, `area`,
 `floor`, `polygons`: `[[[x, z], …], …]`); `doorways` (`storey`, `position`, `normal`, `width`, `from`, `to` room ids or
-"outside"); `furniture` (`storey`, `kind`, `room`, `footprint`, `facing`).
+"outside"); `furniture` (`storey`, `kind`, `room`, `footprint`, `facing`; pieces added from the catalogue have the id
+`added/<id>` and `item`, the catalogue's `library/item`).
 
 ### Placing exports in a game's world
 `geo.projection` and `geo.origin` say where project space is: a point `(x, z)` is projection coordinates

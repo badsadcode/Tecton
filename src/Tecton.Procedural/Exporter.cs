@@ -36,7 +36,7 @@ public static class Exporter
 
     /// <summary>Exports the visible buildings of the project (or under one node). Buildings that fail to generate are
     /// listed with status "error" and no files.</summary>
-    public static (string ManifestPath, List<ExportedAsset> Assets, List<Generated> Results) Export(Project p, string outDir, Node? under = null)
+    public static (string ManifestPath, List<ExportedAsset> Assets, List<Generated> Results) Export(Project p, string outDir, Node? under = null, Catalogue.Catalogue? catalogue = null)
     {
         Directory.CreateDirectory(outDir);
         var assets = new List<ExportedAsset>();
@@ -63,7 +63,7 @@ public static class Exporter
             var pivot = BB.Export.Noor.Pivot(g.Building);
             var xz = p.ToProjectSpace(b)(new Vector2(pivot.X, pivot.Z));
             var pos = new Vector3(xz.X, p.BaseHeight(b) + pivot.Y, xz.Y);
-            var (interiorModel, interiorPlan, note) = b.Interior != null ? WriteInterior(p, b, g.Building, folder, slug, pivot) : (null, null, null);
+            var (interiorModel, interiorPlan, note) = b.Interior != null ? WriteInterior(p, b, g.Building, folder, slug, pivot, catalogue) : (null, null, null);
             assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
                 pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles)
             { InteriorModel = interiorModel, InteriorPlan = interiorPlan, InteriorNote = note });
@@ -101,9 +101,9 @@ public static class Exporter
     /// The interior as its own GLB (the same origin as the exterior's, so both go at the same position) and a plan file:
     /// rooms, doorways and furniture in that same space (DECISIONS T24).
     /// </summary>
-    private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, string folder, string slug, Vector3 pivot)
+    private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, string folder, string slug, Vector3 pivot, Catalogue.Catalogue? catalogue)
     {
-        var (model, why) = Interiors.Generate(b, exterior, out _, out var generatedKinds);
+        var (model, why) = Interiors.Generate(b, exterior, catalogue, out _, out var generatedKinds);
         if (model == null) return (null, null, why);
         var id = Ids.UuidV5(Ids.Namespace, $"{p.Id:D}/{b.Id}/interior");
         File.WriteAllBytes(Path.Combine(folder, slug + ".interior.glb"), BB.Export.GlbWriter.Write(Interiors.AsBuilding(model, exterior), markers: false, assetId: id));
@@ -117,7 +117,7 @@ public static class Exporter
             plan.Levels, plan.StoreyHeight, plan.FirstFloor,
             Rooms = plan.Rooms.Select(r => new { r.Id, r.Kind, r.Name, r.Storey, r.Flat, Area = MathF.Round(r.Area, 2), Floor = MathF.Round(plan.FloorOf(r.Storey), 3), Polygons = r.Quads.Select(Q) }),
             Doorways = plan.Doors.Select(d => new { d.Storey, Position = R(d.Position), Normal = R(d.Normal), Width = MathF.Round(d.Width, 3), d.From, d.To }),
-            Furniture = plan.Furniture.Select(f => new { f.Id, f.Storey, f.Kind, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
+            Furniture = plan.Furniture.Select(f => new { f.Id, f.Storey, f.Kind, Item = f.Added ? b.Interior!.Added.FirstOrDefault(a => Interiors.AddedPrefix + a.Id == f.Id)?.Item : null, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
         };
         File.WriteAllText(Path.Combine(folder, slug + ".interior.json"), JsonSerializer.Serialize(json, Json) + "\n", new UTF8Encoding(false));
         return ($"{slug}/{slug}.interior.glb", $"{slug}/{slug}.interior.json", null);

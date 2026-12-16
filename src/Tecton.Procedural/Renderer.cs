@@ -9,6 +9,8 @@ public sealed record RenderOptions
 {
     public int Width { get; init; } = 1600;
     public int Height { get; init; } = 900;
+    /// <summary>Where catalogue furniture comes from (built-in and the user's when not given).</summary>
+    public Catalogue.Catalogue? Catalogue { get; init; }
     /// <summary>Plan view from above, orthographic.</summary>
     public bool Top { get; init; }
     public float Yaw { get; init; } = 35;
@@ -32,7 +34,7 @@ public static class Renderer
 
     public static (byte[] Png, List<SceneMesh> Meshes) Render(Project p, RenderOptions o)
     {
-        var meshes = Bridge.Buildings(p).Where(b => b.Footprint.Outer.Count >= 3).Select(b => Scene.Build(p, b, "")).ToList();
+        var meshes = Bridge.Buildings(p).Where(b => b.Footprint.Outer.Count >= 3).Select(b => Scene.Build(p, b, "", o.Catalogue)).ToList();
         var terrains = p.Walk().Select(e => e.Node).OfType<TerrainNode>().Where(p.IsShown).Select(t => Scene.Terrain(p, t)).ToList();
         int s = Math.Clamp(o.Samples, 1, 4), w = o.Width * s, h = o.Height * s;
         var aspect = (float)w / h;
