@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-005" class="current"><span class="date">16 Dec 2026</span>005 · Maps and hills</a></li>
+      <li><a href="#entry-006" class="current"><span class="date">16 Dec 2026</span>006 · Knock knock</a></li>
+      <li><a href="#entry-005"><span class="date">16 Dec 2026</span>005 · Maps and hills</a></li>
       <li><a href="#entry-004"><span class="date">16 Dec 2026</span>004 · Real places</a></li>
       <li><a href="#entry-003"><span class="date">16 Dec 2026</span>003 · Hands on</a></li>
       <li><a href="#entry-002"><span class="date">15 Dec 2026</span>002 · The window</a></li>
@@ -163,6 +164,108 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 006 ============================== -->
+    <article class="entry" id="entry-006">
+      <div class="meta">
+        <span class="pill green">Entry 006</span>
+        <span>16 December 2026, still going</span>
+        <span>·</span>
+        <span>Milestone 3a: interiors</span>
+      </div>
+      <h2>Knock knock</h2>
+      <p class="dek">Every building in Tecton so far was a very convincing cardboard box. Today some of them got furniture.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Buildings can now have insides: rooms, doors, stairs, kitchens, bathrooms and furniture. Flip a switch on a
+        building and Tecton plans it all. Press <b>C</b> to slice the buildings open like a doll's house and look in,
+        and open the <b>Floor plan</b> tab for a proper architect's drawing of each storey. It all exports for games, too.
+      </div>
+
+      <figure>
+        <img src="img/m4-cut.jpg" alt="A block of flats sliced open at the first floor, seen from above: a staircase in the middle, rooms with brown floors, beds, sofas, tables, bathtubs and kitchen counters." loading="lazy">
+        <figcaption><b>A panel block, sliced at the first floor.</b> The staircase in the middle, two flats either side,
+          and every room furnished: beds, sofas, tables, bathtubs, kitchen counters. Nobody drew any of it by hand.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>One switch per building</h3>
+      <p>Interiors are big, and a building you drive past at 90 km/h doesn't need a bathtub. So every building starts as
+        an exterior only, and you decide which ones get insides: select a building, <b>Properties › Interior ›
+        generated</b>. That's it. BadBuilding (our generator) looks at the building it already made, including every
+        window and door in the facade, and plans the inside to fit: staircases behind the entrances, flats with halls,
+        kitchens, living rooms and bedrooms, bathrooms, doors between them, and the furniture arranged sensibly.</p>
+      <p>Two more knobs: <b>Furnished</b> (or empty rooms, for a building that's just been sold or one that's about to be
+        haunted), and an <b>interior 🎲</b> for another arrangement without touching the outside.</p>
+
+      <h3><span class="num">2</span>Doll's house mode</h3>
+      <p>Press <b>C</b> and every building with an interior is sliced open just above the floor you choose, like an
+        architect's drawing come to life. Page Up and Page Down go up and down the storeys. Buildings without interiors
+        stay whole, so you can still see the street around them.</p>
+      <figure>
+        <img src="img/m4-dacha.jpg" alt="A small house sliced open: a long green-floored hall from the front door, a living room with a red sofa, a bedroom with a bed, a bathroom with a bathtub and a kitchen." loading="lazy">
+        <figcaption><b>The dacha, ground floor.</b> In through the front door, the hall, the living room with its red sofa,
+          a bedroom, the bathroom and the kitchen.</figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>The floor plan</h3>
+      <p>The new <b>Floor plan</b> tab draws the selected building's storey the way an architect would: every room in
+        its own colour with its name and size, the doorways in yellow, the furniture in outline, a scale bar. Click a room
+        and it tells you what it is and which flat it belongs to.</p>
+      <figure>
+        <img src="img/m4-plan.jpg" alt="A floor plan of one storey: bedrooms and living rooms along the top, two halls, a staircase in the middle, kitchens and bathrooms along the bottom, each labelled with its area in square metres." loading="lazy">
+        <figcaption><b>Storey 1 of the small panel block</b>: two flats around the staircase. The kitchens are a
+          generous 47 and 30 m², which in a real 1970s panel block would cause a riot of envy.</figcaption>
+      </figure>
+      <figure>
+        <img src="img/m4-app.jpg" alt="Tecton with the cutaway on: the 3D view shows the sliced block from above, the floor plan tab below shows the same storey, and the properties panel shows the new Interior settings." loading="lazy">
+        <figcaption><b>All together</b>: the cutaway above, the plan below, and the new <b>Interior</b> settings on the right.</figcaption>
+      </figure>
+
+      <h3><span class="num">4</span>Honest about what it can't do yet</h3>
+      <p>BadBuilding knows how to plan blocks of flats and houses. It doesn't (yet) know what goes inside a pre-war
+        tenement, a church or an office, nor buildings built around a courtyard. Ask for an interior there and Tecton
+        tells you exactly that, instead of filling a cathedral with flat-pack bedrooms. Teaching BadBuilding tenement
+        interiors is a job for BadBuilding itself, and it's next on my list to propose.</p>
+
+      <h3><span class="num">5</span>For games</h3>
+      <p>Export now writes each interior as its own 3D model, made to sit exactly inside the outside, plus a plan file
+        listing every room, door and piece of furniture. A game can use the rooms for whatever it likes: spawning
+        things, labelling flats, letting players get lost in a hallway.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">115</div><div class="l">rooms in the five-storey panel block, in 20 flats</div></div>
+        <div class="stat"><div class="n">422</div><div class="l">pieces of furniture in it, all placed by Noor's feng shui rules</div></div>
+        <div class="stat"><div class="n">114</div><div class="l">automatic tests, all green</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">cathedrals filled with flat-pack bedrooms</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🚪</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Every bathroom is a front door</h4>
+          <p>The quick way to export doorways would have been to put them in the 3D file as "entrance" markers, the same
+            way the real front doors are marked. Then I pictured a game reading the panel block's file: 105 doorways, all of
+            them announced as ways into the building. Every NPC in town would arrive through somebody's
+            bathroom.</p>
+          <p class="verdict">So doorways live in the plan file, clearly called doorways, and only the real front doors
+            are entrances. The bathrooms of the Mały blok can rest easy.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Change the plan by hand</b>: rename a room, move a wall, add a door, push the sofa where it belongs.</li>
+        <li><b>Tenement interiors</b>: the kamienica deserves its enfilade and its courtyard stairs. That's a BadBuilding job.</li>
+        <li><b>Walk around inside</b>, first person, to see how it feels at eye level.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Please wipe your feet. Especially on the bathroom doormat.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 005 ============================== -->
     <article class="entry" id="entry-005">
       <div class="meta">

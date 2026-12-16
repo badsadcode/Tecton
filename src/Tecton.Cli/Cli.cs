@@ -62,7 +62,9 @@ public static class Cli
         new("validate", "tecton validate <file.tct> [--generate] [--json]", "Check the project; --generate also runs the generator's own checks", ValidateCmd),
         new("generate", "tecton generate <file.tct> [<node>] [--json]", "Generate buildings and report what came out (writes nothing)", Generate),
         new("export", "tecton export <file.tct> --out <dir> [--node <node>] [--json]", "Write game-ready files: GLB + LODs + Noor manifests + placement manifest", ExportCmd),
-        new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--json]",
+        new("interior", "tecton interior <file.tct> <node> [--storey <n>] [--json]",
+            "Generate a building's interior (set interior=generated first) and list its rooms, storey by storey", InteriorCmd),
+        new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
             "Draw a picture of the project (no GPU or window needed)", RenderCmd),
         new("osm", "tecton osm import <file.tct> (--osm <data.osm> | --around <lat,lon> [--radius 150] | --bbox <minlon,minlat,maxlon,maxlat>)\n" +
                    "             [--name <site>] [--projection \"<PROJ>\" | --baltic-drive] [--no-streets] [--terrain] [--server osm|overpass|<url>] [--json]\n" +
@@ -448,6 +450,7 @@ public static class Cli
             Width = Int("width", 1600, 16, 8192), Height = Int("height", 900, 16, 8192), Top = a.Flag("top"),
             Yaw = Float("yaw", a.Flag("top") ? 0 : 35), Pitch = Float("pitch", 28),   // a plan faces north unless asked
             Frame = a.Option("node") is { } n ? Resolve(p, n).Id : null,
+            Cut = a.Option("cut") is { } cut ? (int.TryParse(cut, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ci) && ci >= 0 ? ci : throw new UsageException("--cut must be a storey number, 0 for the ground floor")) : null,
         };
         a.RejectUnknown();
         var (png, meshes) = Renderer.Render(p, o);
@@ -589,6 +592,46 @@ public static class Cli
             c.Line(string.Create(CultureInfo.InvariantCulture, $"x {q.X}, z {q.Z} → {lat:0.########}, {lon:0.########}"));
         }
         else throw new UsageException("give --latlon <lat,lon> or --xz <x,z>");
+        return Exit.Ok;
+    }
+
+    private static int InteriorCmd(Args a, Ctx c)
+    {
+        var p = Load(a.At(0, "the project file"));
+        var node = Resolve(p, a.At(1, "the building"));
+        var storeyText = a.Option("storey");
+        a.RejectUnknown();
+        if (node is not BuildingNode b) throw new OperationException($"'{node.Name}' is a {node.Kind}, not a building");
+        if (b.Interior == null) throw new OperationException($"'{b.Name}' is an exterior only: tecton set <file> \"{b.Name}\" interior=generated");
+        int? only = storeyText == null ? null : int.TryParse(storeyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var st) ? st : throw new UsageException("--storey must be a number");
+        var m = Scene.Build(p, b, "");
+        if (m.Plan is not { } plan)
+        {
+            var why = m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message ?? "the building couldn't be generated";
+            c.Emit(new { Ok = false, Error = new { Kind = "no_interior", ExitCode = Exit.Failed, Message = why } });
+            c.Err.WriteLine($"tecton: {why}");
+            return Exit.Failed;
+        }
+        var storeys = Enumerable.Range(0, plan.Levels).Where(s => only == null || s == only).ToList();
+        c.Emit(new
+        {
+            Ok = true, b.Id, plan.Levels, plan.StoreyHeight,
+            Storeys = storeys.Select(s => new
+            {
+                Storey = s, Floor = Math.Round(plan.FloorOf(s), 2),
+                Rooms = plan.Rooms.Where(r => r.Storey == s).Select(r => new { r.Id, r.Kind, r.Flat, Area = Math.Round(r.Area, 1) }),
+                Doors = plan.Doors.Count(d => d.Storey == s),
+                Furniture = plan.Furniture.Where(f => f.Storey == s).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()),
+            }),
+        });
+        c.Line($"{b.Name}: {m.Summary}");
+        foreach (var s in storeys)
+        {
+            var rooms = plan.Rooms.Where(r => r.Storey == s).ToList();
+            c.Line($"  storey {s} (floor at {plan.FloorOf(s):0.0} m): {rooms.Count} rooms, {plan.Doors.Count(d => d.Storey == s)} doorways, {plan.Furniture.Count(f => f.Storey == s)} pieces of furniture");
+            foreach (var g in rooms.GroupBy(r => r.Flat ?? "common"))
+                c.Line($"    {(g.Key == "common" ? "shared" : "flat " + string.Join("/", g.Key.Split('/').TakeLast(2)))}: {string.Join(", ", g.Select(r => $"{r.Kind} {r.Area:0.#} m²"))}");
+        }
         return Exit.Ok;
     }
 

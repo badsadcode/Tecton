@@ -271,6 +271,16 @@ public sealed class ViewportControl : Panel
         _gl.Redraw();
     }
 
+    /// <summary>The storey a cutaway shows, or null: no cutaway.</summary>
+    public int? Cutaway { get; private set; }
+
+    public void SetCutaway(int? storey)
+    {
+        Cutaway = storey;
+        _gl.SetCutaway(storey);
+        StatusChanged?.Invoke();
+    }
+
     public void SetTopView(bool top)
     {
         Camera.Pitch = top ? 90 : 30;

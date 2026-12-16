@@ -11,7 +11,14 @@ namespace Tecton.Procedural;
 /// <summary>One exported asset and where it goes in the project.</summary>
 public sealed record ExportedAsset(
     string NodeId, string Name, string Kind, Guid AssetId, string Origin, string? Replaces, string? PartOf,
-    string Folder, string Model, string Manifest, Vector3 Position, float Rotation, string Status, int Triangles);
+    string Folder, string Model, string Manifest, Vector3 Position, float Rotation, string Status, int Triangles)
+{
+    /// <summary>The interior's model and plan (relative paths), when the building has one.</summary>
+    public string? InteriorModel { get; init; }
+    public string? InteriorPlan { get; init; }
+    /// <summary>Why an interior was asked for but not made.</summary>
+    public string? InteriorNote { get; init; }
+}
 
 /// <summary>
 /// Writes game-ready files (T7). Each building goes out as BadBuilding's Noor Interchange set (GLB with LODs,
@@ -56,8 +63,10 @@ public static class Exporter
             var pivot = BB.Export.Noor.Pivot(g.Building);
             var xz = p.ToProjectSpace(b)(new Vector2(pivot.X, pivot.Z));
             var pos = new Vector3(xz.X, p.BaseHeight(b) + pivot.Y, xz.Y);
+            var (interiorModel, interiorPlan, note) = b.Interior != null ? WriteInterior(p, b, g.Building, folder, slug, pivot) : (null, null, null);
             assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
-                pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles));
+                pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles)
+            { InteriorModel = interiorModel, InteriorPlan = interiorPlan, InteriorNote = note });
         }
 
         var attribution = new List<string>(p.Geo?.Attribution ?? []);
@@ -79,12 +88,39 @@ public static class Exporter
             {
                 a.NodeId, a.Name, a.Kind, AssetId = a.AssetId.ToString("D"), a.Origin, a.Replaces, a.PartOf, a.Status,
                 Model = a.Model == "" ? null : a.Model, Manifest = a.Manifest == "" ? null : a.Manifest,
+                Interior = a.InteriorModel == null && a.InteriorNote == null ? null : new { Model = a.InteriorModel, Plan = a.InteriorPlan, Note = a.InteriorNote },
                 a.Position, a.Rotation, a.Triangles,
             }),
         };
         var path = Path.Combine(outDir, Slug(p.Name, "project") + ".tecton-export.json");
         File.WriteAllText(path, JsonSerializer.Serialize(manifest, Json) + "\n", new UTF8Encoding(false));
         return (path, assets, results);
+    }
+
+    /// <summary>
+    /// The interior as its own GLB (the same origin as the exterior's, so both go at the same position) and a plan file:
+    /// rooms, doorways and furniture in that same space (DECISIONS T24).
+    /// </summary>
+    private static (string? Model, string? Plan, string? Note) WriteInterior(Project p, BuildingNode b, BB.Model.Building exterior, string folder, string slug, Vector3 pivot)
+    {
+        var (model, why) = Interiors.Generate(b, exterior);
+        if (model == null) return (null, null, why);
+        var id = Ids.UuidV5(Ids.Namespace, $"{p.Id:D}/{b.Id}/interior");
+        File.WriteAllBytes(Path.Combine(folder, slug + ".interior.glb"), BB.Export.GlbWriter.Write(Interiors.AsBuilding(model, exterior), markers: false, assetId: id));
+        var plan = Interiors.Plan(model, Matrix4x4.CreateTranslation(-pivot));
+        static Vector2 R(Vector2 v) => new(MathF.Round(v.X, 3) + 0f, MathF.Round(v.Y, 3) + 0f);
+        static Vector2[] Q(Vector2[] q) => [.. q.Select(R)];
+        var json = new
+        {
+            Format = "tecton.interior", FormatVersion = 1, AssetId = id.ToString("D"),
+            Space = "the interior model's own space: x east, y up, z south, origin at the exterior's pivot",
+            plan.Levels, plan.StoreyHeight, plan.FirstFloor,
+            Rooms = plan.Rooms.Select(r => new { r.Id, r.Kind, r.Storey, r.Flat, Area = MathF.Round(r.Area, 2), Floor = MathF.Round(plan.FloorOf(r.Storey), 3), Polygons = r.Quads.Select(Q) }),
+            Doorways = plan.Doors.Select(d => new { d.Storey, Position = R(d.Position), Normal = R(d.Normal), Width = MathF.Round(d.Width, 3), d.From, d.To }),
+            Furniture = plan.Furniture.Select(f => new { f.Storey, f.Kind, f.Room, Footprint = Q(f.Quad), Facing = R(f.Facing) }),
+        };
+        File.WriteAllText(Path.Combine(folder, slug + ".interior.json"), JsonSerializer.Serialize(json, Json) + "\n", new UTF8Encoding(false));
+        return ($"{slug}/{slug}.interior.glb", $"{slug}/{slug}.interior.json", null);
     }
 
     public static string Version => typeof(Exporter).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";

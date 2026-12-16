@@ -15,6 +15,8 @@ public sealed record RenderOptions
     public float Pitch { get; init; } = 28;
     /// <summary>Frame this node (and what is under it) instead of everything.</summary>
     public string? Frame { get; init; }
+    /// <summary>Cutaway: slice buildings that have interiors just above this storey's floor (0 = ground floor).</summary>
+    public int? Cut { get; init; }
     /// <summary>Supersampling factor for smooth edges.</summary>
     public int Samples { get; init; } = 2;
 }
@@ -81,7 +83,7 @@ public static class Renderer
         var sun = Vector3.Normalize(new Vector3(0.45f, 0.82f, 0.36f));
 
         // Terrain first, then the streets on it (a little above, so they win the depth test), then the buildings.
-        foreach (var m in terrains) Shade(m, cam, sun, vp, w, h, color, depth);
+        foreach (var m in terrains) Shade(m.Vertices, cam, sun, vp, w, h, color, depth, float.MaxValue);
         var ground = p.GroundSampler();
         foreach (var (n, _) in p.Walk())
         {
@@ -97,7 +99,12 @@ public static class Renderer
                 Triangle(pts[i] + o3, pts[i + 1] + o3b, pts[i + 1] + o3, Road, vp, w, h, color, depth);
             }
         }
-        foreach (var m in meshes) Shade(m, cam, sun, vp, w, h, color, depth);
+        foreach (var m in meshes)
+        {
+            var clip = o.Cut is { } storey && m.CutHeight(storey) is { } y ? y : float.MaxValue;
+            Shade(m.Vertices, cam, sun, vp, w, h, color, depth, clip);
+            if (clip < float.MaxValue) Shade(m.Interior, cam, sun, vp, w, h, color, depth, clip);
+        }
 
         // Down-sample and encode.
         var rgb = new byte[o.Width * o.Height * 3];
@@ -113,24 +120,25 @@ public static class Renderer
         return (Png(o.Width, o.Height, rgb), meshes);
     }
 
-    private static void Shade(SceneMesh m, Camera cam, Vector3 sun, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth)
+    private static void Shade(float[] v, Camera cam, Vector3 sun, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth, float clipY)
     {
-        var v = m.Vertices;
         for (var t = 0; t + 26 < v.Length; t += 27)
         {
             var n = Vector3.Normalize(new Vector3(v[t + 3], v[t + 4], v[t + 5]));
             var p0 = new Vector3(v[t], v[t + 1], v[t + 2]); var p1 = new Vector3(v[t + 9], v[t + 10], v[t + 11]); var p2 = new Vector3(v[t + 18], v[t + 19], v[t + 20]);
+            if (p0.Y > clipY && p1.Y > clipY && p2.Y > clipY) continue;   // cut away
             if (Vector3.Dot(n, cam.Orthographic ? Vector3.Normalize(cam.Eye - cam.Target) : cam.Eye - p0) <= 0) continue;   // back face
             var col = new Vector3(v[t + 6], v[t + 7], v[t + 8]);
             var ambient = Vector3.Lerp(new Vector3(0.30f, 0.31f, 0.27f), new Vector3(0.78f, 0.84f, 0.80f), n.Y * 0.5f + 0.5f) * 0.55f;
             var lit = col * (ambient + new Vector3(1f, 0.96f, 0.88f) * MathF.Max(Vector3.Dot(n, sun), 0) * 0.85f);
             lit = new Vector3(MathF.Pow(lit.X, 1 / 2.2f), MathF.Pow(lit.Y, 1 / 2.2f), MathF.Pow(lit.Z, 1 / 2.2f));
-            Triangle(p0, p1, p2, lit, vp, w, h, color, depth);
+            Triangle(p0, p1, p2, lit, vp, w, h, color, depth, clipY);
         }
     }
 
-    private static void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 col, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth)
+    private static void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 col, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth, float clipY = float.MaxValue)
     {
+        var clipped = a.Y > clipY || b.Y > clipY || c.Y > clipY;
         Vector3? Screen(Vector3 p)
         {
             var q = Vector4.Transform(new Vector4(p, 1), vp);
@@ -151,6 +159,8 @@ public static class Renderer
             var w2 = 1 - w0 - w1;
             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
             var z = w0 * s0.Z + w1 * s1.Z + w2 * s2.Z;
+            // a triangle crossing the cut: drop the part above it (heights interpolated across the screen: close enough)
+            if (clipped && w0 * a.Y + w1 * b.Y + w2 * c.Y > clipY) continue;
             var i = y * w + x;
             if (z >= depth[i]) continue;
             depth[i] = z;

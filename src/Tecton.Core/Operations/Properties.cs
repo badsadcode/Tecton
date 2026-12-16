@@ -76,6 +76,18 @@ public static class Properties
         new("decay", "0..1", "0 kept, 1 a ruin", Building,
             n => F(B(n).Facts.Decay), (n, v) => B(n).Facts.Decay = ParseFloat(v, min: 0, max: 1)),
 
+        new("interior", "none|generated", "What's inside: nothing (an exterior), or rooms, doors and furniture planned by the generator", Building,
+            n => B(n).Interior == null ? "none" : B(n).Interior!.Mode.ToString().ToLowerInvariant(),
+            (n, v) => B(n).Interior = Text(v) is null or "none" ? null : new InteriorSettings
+            {
+                Mode = ParseEnum<InteriorMode>(v!), Seed = B(n).Interior?.Seed, Furnished = B(n).Interior?.Furnished ?? true,
+            }),
+        new("interior_seed", "integer", "Another layout for the same building (empty: the building's seed)", Building,
+            n => B(n).Interior?.Seed?.ToString(Inv),
+            (n, v) => { if (B(n).Interior is { } i) i.Seed = Text(v) is { } t ? ulong.Parse(t, Inv) : null; else if (Text(v) != null) throw new FormatException("set interior=generated first"); }),
+        new("furnished", "bool", "Furniture in the rooms, or empty rooms", Building,
+            n => B(n).Interior is { } i ? Bool(i.Furnished) : null,
+            (n, v) => { if (B(n).Interior is { } i) i.Furnished = ParseBool(v) ?? true; else if (Text(v) != null) throw new FormatException("set interior=generated first"); }),
         new("half_width", "metres", "Half the street's width: buildings within reach of it face the street", ["street"],
             n => F(((StreetNode)n).HalfWidth), (n, v) => ((StreetNode)n).HalfWidth = ParseFloat(v, min: 0.5f) ?? 4),
         new("image", "path", "The picture: relative to the project file's folder, or absolute", Reference,

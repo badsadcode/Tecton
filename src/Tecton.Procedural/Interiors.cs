@@ -1,0 +1,104 @@
+using System.Numerics;
+using BB = BadBuilding;
+using Tecton.Model;
+
+namespace Tecton.Procedural;
+
+/// <summary>A room on a storey: its rectangles as quads in project space (plan x, z), its kind and size.</summary>
+public sealed record PlanRoom(string Id, string Kind, int Storey, string? Flat, IReadOnlyList<Vector2[]> Quads, float Area, Vector2 Centre);
+/// <summary>A doorway: the middle of its sill (project plan), the way it is passed, its width.</summary>
+public sealed record PlanDoor(int Storey, Vector2 Position, Vector2 Normal, float Width, string From, string To);
+/// <summary>A piece of furniture: its footprint as a quad in project space, and which way its front faces.</summary>
+public sealed record PlanItem(int Storey, string Kind, string Room, Vector2[] Quad, Vector2 Facing);
+
+/// <summary>A building's interior as a plan in project space, for the floor-plan panel, the CLI and exports.</summary>
+public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFloor, IReadOnlyList<Vector2> Outline,
+    IReadOnlyList<PlanRoom> Rooms, IReadOnlyList<PlanDoor> Doors, IReadOnlyList<PlanItem> Furniture)
+{
+    /// <summary>The project height of a storey's floor.</summary>
+    public float FloorOf(int storey) => FirstFloor + storey * StoreyHeight;
+}
+
+/// <summary>
+/// Interiors from BadBuilding (DECISIONS T24): the building's generated exterior gives the shell (outline, storeys,
+/// doors, every window), BadBuilding plans the rooms, doorways and furniture, and the result comes back in project
+/// space. What BadBuilding can't furnish yet (other styles, courtyards) is reported, not faked.
+/// </summary>
+public static class Interiors
+{
+    // InteriorGenerator.Furnish is a static switch: generations that change it take turns
+    private static readonly object Gate = new();
+
+    public static IReadOnlyCollection<string> Styles => BB.Interior.Shell.Styles;
+
+    /// <summary>The interior of a generated building, or why there is none.</summary>
+    public static (BB.Interior.InteriorModel? Model, string? Why) Generate(BuildingNode node, BB.Model.Building exterior)
+    {
+        if (node.Interior == null) return (null, null);
+        var shell = BB.Interior.Shell.Of(exterior);
+        if (shell == null)
+        {
+            var style = exterior.Plan?.Style ?? "?";
+            var why = !Styles.Contains(style)
+                ? $"interiors aren't available for the {style} style yet (BadBuilding plans them for {string.Join(", ", Styles)})"
+                : exterior.Request.Holes.Count > 0 ? "buildings with courtyards don't get interiors yet"
+                : exterior.Request.Raised ? "a part standing in the air doesn't get an interior"
+                : "the building has no entrance or too few storeys for an interior";
+            return (null, why);
+        }
+        if (node.Interior.Seed is { } seed) shell = shell with { Seed = seed };
+        lock (Gate)
+        {
+            var before = BB.Interior.InteriorGenerator.Furnish;
+            BB.Interior.InteriorGenerator.Furnish = node.Interior.Furnished;
+            try
+            {
+                var m = BB.Interior.InteriorGenerator.Generate(shell, out var why);
+                return m == null ? (null, string.IsNullOrEmpty(why) ? "the footprint doesn't suit a floor plan" : why) : (m, null);
+            }
+            finally { BB.Interior.InteriorGenerator.Furnish = before; }
+        }
+    }
+
+    /// <summary>The plan in project space: <paramref name="toProject"/> maps building space to project space.</summary>
+    public static InteriorPlan Plan(BB.Interior.InteriorModel m, Matrix4x4 toProject)
+    {
+        Vector2 P(Vector2 buildingPlan) { var q = Vector3.Transform(new Vector3(buildingPlan.X, 0, buildingPlan.Y), toProject); return new Vector2(q.X, q.Z); }
+        Vector2 D(Vector2 dir) { var q = Vector3.TransformNormal(new Vector3(dir.X, 0, dir.Y), toProject); return Vector2.Normalize(new Vector2(q.X, q.Z)); }
+        Vector2[] Quad(Vector2 min, Vector2 max) =>
+            [P(m.Frame.Plan(min.X, min.Y)), P(m.Frame.Plan(max.X, min.Y)), P(m.Frame.Plan(max.X, max.Y)), P(m.Frame.Plan(min.X, max.Y))];
+        var floor0 = Vector3.Transform(new Vector3(0, m.Floor, 0), toProject).Y;
+        var rooms = m.Rooms.Select(r =>
+        {
+            var quads = r.Rects.Select(q => Quad(q.Min, q.Max)).ToList();
+            var c = quads.SelectMany(q => q).Aggregate(Vector2.Zero, (a, b) => a + b) / (quads.Count * 4);
+            // the label goes in the biggest rectangle, not between two
+            var big = r.Rects.OrderByDescending(q => (q.Max.X - q.Min.X) * (q.Max.Y - q.Min.Y)).First();
+            c = P(m.Frame.Plan((big.Min.X + big.Max.X) / 2, (big.Min.Y + big.Max.Y) / 2));
+            return new PlanRoom(r.Id, r.Kind, r.Storey, r.Flat, quads, r.Area, c);
+        }).ToList();
+        var doors = m.Doors.Select(d => new PlanDoor(m.StoreyAt(d.Position.Y + 0.1f), P(new Vector2(d.Position.X, d.Position.Z)), D(new Vector2(d.Normal.X, d.Normal.Z)), d.Width, d.From, d.To)).ToList();
+        var items = m.Furniture.Select(f => new PlanItem(m.StoreyAt(f.Floor + 0.1f), f.Kind, f.Room, Quad(f.Min, f.Max),
+            D(m.Frame.U * f.Facing.X + m.Frame.In * f.Facing.Y))).ToList();
+        return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items);
+    }
+
+    /// <summary>A building made of nothing but the interior, for writing it as its own GLB with the exterior's pivot.</summary>
+    public static BB.Model.Building AsBuilding(BB.Interior.InteriorModel m, BB.Model.Building exterior)
+    {
+        var b = new BB.Model.Building { Request = exterior.Request, Plan = exterior.Plan };
+        var module = b.Add($"{exterior.Request.Id}/interior", "interior", BB.Model.ModuleTier.Primary, lods: 0b001);
+        module.Mesh.AppendFrom(m.Mesh, 0);
+        foreach (var f in m.Furniture)
+        {
+            var piece = b.Add($"{exterior.Request.Id}/interior/{f.Id}", "furniture", BB.Model.ModuleTier.Tertiary, module.Id, lods: 0b001);
+            piece.Mesh.AppendFrom(f.Shape, 0);
+            piece.Extras = new Dictionary<string, object> { ["kind"] = f.Kind, ["room"] = f.Room };
+        }
+        foreach (var (k, v) in m.Materials) b.Materials[k] = v;
+        foreach (var (k, v) in exterior.Materials) b.Materials.TryAdd(k, v);
+        // doorways go in the plan file, not as GLB markers: Noor Interchange has no doorway marker, and calling them
+        // entrances would send a game's players through every bathroom door
+        return b;
+    }
+}

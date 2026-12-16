@@ -45,7 +45,8 @@ dotnet run --project src/Tecton.Cli -- help
 | `terrain <file> [--spacing 20] [--margin 30] [--server <url>] [--datasets eudem25m,srtm30m]` | download ground heights under the project's buildings; they then stand on the slope |
 | `osm refresh <file> (--osm <data.osm> \| --download) [--add-new]` | update OSM buildings from newer data; edits are kept, conflicts reported |
 | `geo <file> (--latlon <lat,lon> \| --xz <x,z>)` | convert between latitude/longitude and project coordinates |
-| `render <file> --out <png> [--width] [--height] [--top] [--yaw] [--pitch] [--node]` | a picture of the project (or one node), no GPU needed; `--top` is a plan facing north |
+| `render <file> --out <png> [--width] [--height] [--top] [--yaw] [--pitch] [--node] [--cut <storey>]` | a picture of the project (or one node), no GPU needed; `--top` is a plan facing north; `--cut` slices buildings with interiors to show a storey |
+| `interior <file> <node> [--storey <n>]` | generate the building's interior (`set … interior=generated` first) and list its rooms storey by storey |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |
 

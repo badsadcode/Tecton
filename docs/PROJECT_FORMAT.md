@@ -51,6 +51,7 @@ Every node has:
 | `generator` | `engine` (`"badbuilding"`), `seed`, `style` (see `tecton styles`; unset = chosen from the facts), `preset`, `stage_seeds` (`{"facade": 7}` rerolls one stage) |
 | `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
 | `shops` | `[[x, z], …]` shops mapped in or at the building; absent = unknown (the generator guesses), `[]` = none |
+| `interior` | absent = an exterior only; `{ "mode": "generated", "seed"?, "furnished": true }` = rooms, doorways and furniture from BadBuilding (`seed` rerolls them without touching the facade) |
 
 The geometry is **not** in the file: it is generated from the above, the same every time.
 
@@ -140,6 +141,14 @@ Written by `tecton export` beside one folder per building (Noor Interchange file
 (`"osm:way/123"` for a building:part: the OSM building it belongs to), `status`
 (`pass`/`warn`/`error`), `model` and `manifest` (relative paths), `position` (where the model's origin goes, project
 space), `rotation` (degrees about +Y), `triangles`.
+
+### Interiors in exports
+A building with an interior also gets `interior: { "model", "plan" }` in its asset entry (or `interior: { "note" }`
+saying why there is none): `<name>.interior.glb` has the same origin as the exterior's model, so it goes at the same
+`position` and `rotation`. `<name>.interior.json` (`format: "tecton.interior"`) lists, in that same space (x east,
+y up, z south, metres): `levels`, `storey_height`, `first_floor`; `rooms` (`id`, `kind`, `storey`, `flat`, `area`,
+`floor`, `polygons`: `[[[x, z], …], …]`); `doorways` (`storey`, `position`, `normal`, `width`, `from`, `to` room ids or
+"outside"); `furniture` (`storey`, `kind`, `room`, `footprint`, `facing`).
 
 ### Placing exports in a game's world
 `geo.projection` and `geo.origin` say where project space is: a point `(x, z)` is projection coordinates

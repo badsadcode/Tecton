@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         View.Picked += (id, toggle) => { if (toggle && id != null) _doc.Toggle(id); else if (!toggle) _doc.Select(id); };
         View.Edit += (op, message) => Run(op, message);
         View.FootprintDrawn += AddDrawnBuilding;
-        View.StatusChanged += () => { UpdateStatus(); RefreshProblems(); Props.Show(_doc, View.Meshes); ToolSelect.IsChecked = View.Tool == Tool.Select; ToolDraw.IsChecked = View.Tool == Tool.DrawFootprint; };
+        View.StatusChanged += () => { UpdateStatus(); RefreshProblems(); Props.Show(_doc, View.Meshes); ToolSelect.IsChecked = View.Tool == Tool.Select; ToolDraw.IsChecked = View.Tool == Tool.DrawFootprint; RefreshStoreys(); };
 
         GridBox.ItemsSource = new[] { "0.1 m", "0.25 m", "0.5 m", "1 m", "5 m" };
         GridBox.SelectedItem = "0.5 m";
@@ -129,6 +129,15 @@ public partial class MainWindow : Window
         ViewPersp.Click += (_, _) => SetView(top: false);
         ViewTop.Click += (_, _) => SetView(top: true);
         BtnFrame.Click += (_, _) => View.FrameSelection();
+        ViewCut.Click += (_, _) => SetCutaway(ViewCut.IsChecked == true);
+        MenuCutaway.Click += (_, _) => SetCutaway(View.Cutaway == null);
+        StoreyBox.SelectionChanged += (_, _) =>
+        {
+            if (_fillingStoreys || StoreyBox.SelectedIndex < 0) return;
+            _storey = StoreyBox.SelectedIndex;
+            if (View.Cutaway != null) View.SetCutaway(_storey);
+            RefreshPlan();
+        };
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -163,6 +172,9 @@ public partial class MainWindow : Window
             (false, false, Key.P) when !typing => () => SetView(top: false),
             (false, false, Key.F) when !typing => View.FrameSelection,
             (false, false, Key.Home) when !typing => View.FrameAll,
+            (false, false, Key.C) when !typing => () => SetCutaway(View.Cutaway == null),
+            (false, false, Key.PageUp) when !typing => () => StepStorey(+1),
+            (false, false, Key.PageDown) when !typing => () => StepStorey(-1),
             (false, false, Key.Escape) when !typing => () => { if (View.Tool != Tool.Select) View.SetTool(Tool.Select); else _doc.Select(null); },
             _ => null,
         };
@@ -191,11 +203,67 @@ public partial class MainWindow : Window
         SelectInTree(_doc.SelectedIds);
         View.SetSelection(_doc.SelectedIds);
         Props.Show(_doc, View.Meshes);
+        RefreshStoreys();
         var any = _doc.SelectedIds.Count > 0;
         BtnDelete.IsEnabled = MenuDelete.IsEnabled = MenuCut.IsEnabled = MenuCopy.IsEnabled = any;
         BtnDuplicate.IsEnabled = MenuDuplicate.IsEnabled = MenuVariants.IsEnabled = any;
         BtnReroll.IsEnabled = MenuReroll.IsEnabled = _doc.SelectedNodes.Any(n => n is BuildingNode);
         UpdateStatus();
+    }
+
+    // ----- interiors: cutaway and floor plan -----
+
+    private int _storey;
+    private bool _fillingStoreys;
+
+    /// <summary>The most storeys among the buildings that have an interior plan (the selected one first).</summary>
+    private int PlanLevels()
+    {
+        if (_doc.SelectedId is { } id && View.Meshes.TryGetValue(id, out var m) && m.Plan is { } p) return p.Levels;
+        return View.Meshes.Values.Select(x => x.Plan?.Levels ?? 0).DefaultIfEmpty(0).Max();
+    }
+
+    private void SetCutaway(bool on)
+    {
+        ViewCut.IsChecked = on;
+        StoreyBox.IsVisible = on;
+        if (on && PlanLevels() == 0) Say("No building has an interior yet: select one, then Properties › Interior › generated.");
+        View.SetCutaway(on ? _storey : null);
+        if (on) BottomTabs.SelectedItem = PlanTab;
+        RefreshStoreys();
+    }
+
+    private void StepStorey(int d)
+    {
+        var levels = PlanLevels();
+        if (levels == 0) return;
+        _storey = Math.Clamp(_storey + d, 0, levels - 1);
+        if (View.Cutaway != null) View.SetCutaway(_storey);
+        RefreshStoreys();
+    }
+
+    private void RefreshStoreys()
+    {
+        var levels = Math.Max(1, PlanLevels());
+        _storey = Math.Clamp(_storey, 0, levels - 1);
+        _fillingStoreys = true;
+        var items = Enumerable.Range(0, levels).Select(i => i == 0 ? "Ground floor" : $"Storey {i}").ToList();
+        if (StoreyBox.ItemsSource is not List<string> old || !old.SequenceEqual(items)) StoreyBox.ItemsSource = items;
+        StoreyBox.SelectedIndex = _storey;
+        _fillingStoreys = false;
+        RefreshPlan();
+    }
+
+    private void RefreshPlan()
+    {
+        if (_doc.Selected is BuildingNode b && View.Meshes.TryGetValue(b.Id, out var m))
+        {
+            var why = b.Interior == null
+                ? $"{b.Name} is an exterior only. Properties › Interior › generated gives it rooms, doors and furniture."
+                : m.Issues.FirstOrDefault(i => i.Code == "interior.unavailable")?.Message;
+            FloorPlan.Show(m.Plan, _storey, why);
+        }
+        else FloorPlan.Show(null, 0, _doc.Selected is BuildingNode ? "Generating…" : null);
     }
 
     private void UpdateTitle() => Title = $"{_doc.Title} — Tecton";
@@ -269,7 +337,7 @@ public partial class MainWindow : Window
         var shown = issues.Where(i => i.Severity != Severity.Info).OrderByDescending(i => i.Severity).Select(i => new ProblemItem(i)).ToList();
         Problems.ItemsSource = shown;
         int e = shown.Count(p => p.Issue.Severity == Severity.Error), w = shown.Count - e;
-        ProblemsTitle.Text = shown.Count == 0 ? "PROBLEMS · none" : $"PROBLEMS · {e} error{(e == 1 ? "" : "s")}, {w} warning{(w == 1 ? "" : "s")}";
+        ProblemsTab.Header = shown.Count == 0 ? "Problems" : $"Problems · {e + w}";
     }
 
     // ----- editing -----

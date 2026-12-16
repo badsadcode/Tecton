@@ -19,6 +19,14 @@ public sealed class SceneMesh
     public bool Ok { get; init; }
     public List<Tecton.Validation.Issue> Issues { get; init; } = [];
     public int TriangleCount => Vertices.Length / 27;
+
+    /// <summary>The generated interior's triangles (same layout), empty when the building has none.</summary>
+    public float[] Interior { get; init; } = [];
+    /// <summary>The interior as a plan, for the floor-plan panel.</summary>
+    public InteriorPlan? Plan { get; init; }
+
+    /// <summary>The height a cutaway of a storey slices at: a little above its floor, like an architect's plan cut.</summary>
+    public float? CutHeight(int storey) => Plan == null || storey >= Plan.Levels ? null : Plan.FloorOf(Math.Max(storey, 0)) + 1.4f;
 }
 
 /// <summary>
@@ -117,29 +125,57 @@ public static class Scene
         var verts = new List<float>();
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
         foreach (var module in g.Building.Modules)
+            if ((module.Lods & 1) != 0)   // LOD0 only: the bare mass (collision, LOD2) is not drawn
+                Flatten(module.Mesh, g.Building.Materials, m, verts, ref min, ref max);
+
+        var issues = g.Issues.ToList();
+        float[] inside = [];
+        InteriorPlan? plan = null;
+        var summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated";
+        if (b.Interior != null && g.Ok)
         {
-            if ((module.Lods & 1) == 0) continue;   // LOD0 only: the bare mass (collision, LOD2) is not drawn
-            var mesh = module.Mesh;
-            foreach (var (role, idx) in mesh.Groups)
+            var (model, why) = Interiors.Generate(b, g.Building);
+            if (model == null)
+                issues.Add(new(Tecton.Validation.Severity.Warning, "interior.unavailable", b.Id, $"{b.Name}: no interior: {why}"));
+            else
             {
-                var color = g.Building.Materials.TryGetValue(role, out var mat) ? mat.Color : new Vector3(0.6f);
-                if (g.Building.Materials.TryGetValue(role, out var gm) && gm.Alpha < 0.99f) color = Vector3.Lerp(color, new Vector3(0.55f, 0.65f, 0.7f), 0.5f);
-                foreach (var i in idx)
-                {
-                    var pos = Vector3.Transform(mesh.Positions[i], m);
-                    var nrm = Vector3.Normalize(Vector3.TransformNormal(mesh.Normals[i], m));
-                    verts.Add(pos.X); verts.Add(pos.Y); verts.Add(pos.Z);
-                    verts.Add(nrm.X); verts.Add(nrm.Y); verts.Add(nrm.Z);
-                    verts.Add(color.X); verts.Add(color.Y); verts.Add(color.Z);
-                    min = Vector3.Min(min, pos); max = Vector3.Max(max, pos);
-                }
+                var iv = new List<float>();
+                Vector3 imin = min, imax = max;
+                Flatten(model.Mesh, model.Materials, m, iv, ref imin, ref imax);
+                // furniture keeps its own shapes (stand-ins a game may swap for its own models, BadBuilding D39)
+                foreach (var f in model.Furniture) Flatten(f.Shape, model.Materials, m, iv, ref imin, ref imax);
+                inside = [.. iv];
+                plan = Interiors.Plan(model, m);
+                var flats = plan.Rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
+                summary += $"; inside: {plan.Rooms.Count} rooms{(flats > 0 ? $" in {flats} flats" : "")}, {plan.Furniture.Count} pieces of furniture";
+                issues.AddRange(model.Report.Issues.Where(i => i.Severity != BB.Validation.Severity.Info).Select(i => new Tecton.Validation.Issue(
+                    i.Severity == BB.Validation.Severity.Error ? Tecton.Validation.Severity.Error : Tecton.Validation.Severity.Warning,
+                    "interior." + i.Code, b.Id, $"{b.Name} (inside): {i.Message}")));
             }
         }
         return new SceneMesh
         {
             NodeId = b.Id, Key = key, Vertices = verts.ToArray(), Min = min, Max = max, Ok = g.Ok,
-            Summary = g.Ok ? $"{g.Style}, {g.Levels} storeys, {g.Height:0.#} m, {g.Roof} roof, {g.Triangles:N0} triangles" : "could not be generated",
-            Issues = g.Issues.ToList(),
+            Summary = summary, Issues = issues, Interior = inside, Plan = plan,
         };
+    }
+
+    /// <summary>A BadBuilding mesh as flat triangles in project space, coloured by material.</summary>
+    private static void Flatten(BB.Geometry.Mesh mesh, IReadOnlyDictionary<string, BB.Model.MaterialDef> materials, Matrix4x4 m, List<float> verts, ref Vector3 min, ref Vector3 max)
+    {
+        foreach (var (role, idx) in mesh.Groups)
+        {
+            var color = materials.TryGetValue(role, out var mat) ? mat.Color : new Vector3(0.6f);
+            if (mat != null && mat.Alpha < 0.99f) color = Vector3.Lerp(color, new Vector3(0.55f, 0.65f, 0.7f), 0.5f);
+            foreach (var i in idx)
+            {
+                var pos = Vector3.Transform(mesh.Positions[i], m);
+                var nrm = Vector3.Normalize(Vector3.TransformNormal(mesh.Normals[i], m));
+                verts.Add(pos.X); verts.Add(pos.Y); verts.Add(pos.Z);
+                verts.Add(nrm.X); verts.Add(nrm.Y); verts.Add(nrm.Z);
+                verts.Add(color.X); verts.Add(color.Y); verts.Add(color.Z);
+                min = Vector3.Min(min, pos); max = Vector3.Max(max, pos);
+            }
+        }
     }
 }

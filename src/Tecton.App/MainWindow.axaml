@@ -57,6 +57,8 @@
             <MenuItem x:Name="MenuTop" Header="_Top (plan)" InputGesture="T" />
             <MenuItem x:Name="MenuFrame" Header="_Frame selection" InputGesture="F" />
             <MenuItem x:Name="MenuFrameAll" Header="Frame _all" InputGesture="Home" />
+            <Separator />
+            <MenuItem x:Name="MenuCutaway" Header="_Cutaway (look inside)" InputGesture="C" />
           </MenuItem>
           <MenuItem Header="_Help">
             <MenuItem x:Name="MenuAbout" Header="_About Tecton" />
@@ -81,6 +83,8 @@
         <ToggleButton x:Name="ViewPersp" Classes="tool" Content="Perspective" IsChecked="True" ToolTip.Tip="(P)" />
         <ToggleButton x:Name="ViewTop" Classes="tool" Content="Top" ToolTip.Tip="Plan view from above (T)" />
         <Button x:Name="BtnFrame" Classes="tool" Content="⛶  Frame" ToolTip.Tip="Frame the selection (F), or everything (Home)" />
+        <ToggleButton x:Name="ViewCut" Classes="tool" Content="▥  Cutaway" ToolTip.Tip="Slice buildings that have interiors and look inside (C); Page Up/Down change the storey" />
+        <ComboBox x:Name="StoreyBox" Width="130" VerticalAlignment="Center" IsVisible="False" />
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
         <CheckBox x:Name="SnapBox" Content="Snap" IsChecked="True" Margin="6,0" VerticalAlignment="Center" />
         <TextBlock Text="Grid" Classes="label" Margin="6,0,6,0" />
@@ -97,7 +101,7 @@
     </Border>
 
     <!-- workspace -->
-    <Grid Margin="6" ColumnDefinitions="260,6,*,6,330" RowDefinitions="*,6,130">
+    <Grid Margin="6" ColumnDefinitions="260,6,*,6,330" RowDefinitions="*,6,220">
       <Border Classes="panel" Grid.RowSpan="3">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="PROJECT" Classes="panelTitle" />
@@ -110,11 +114,15 @@
         <vp:ViewportControl x:Name="View" />
       </Border>
       <GridSplitter Grid.Column="2" Grid.Row="1" ResizeDirection="Rows" />
-      <Border Classes="panel" Grid.Column="2" Grid.Row="2">
-        <DockPanel>
-          <TextBlock x:Name="ProblemsTitle" DockPanel.Dock="Top" Text="PROBLEMS" Classes="panelTitle" />
-          <ListBox x:Name="Problems" Background="Transparent" Margin="4,0,4,4" />
-        </DockPanel>
+      <Border Classes="panel" Grid.Column="2" Grid.Row="2" Padding="0">
+        <TabControl x:Name="BottomTabs" Padding="0" Margin="4,0,4,0">
+          <TabItem x:Name="ProblemsTab" Header="Problems" FontSize="13">
+            <ListBox x:Name="Problems" Background="Transparent" Margin="0,0,0,4" />
+          </TabItem>
+          <TabItem x:Name="PlanTab" Header="Floor plan" FontSize="13">
+            <panels:FloorPlanView x:Name="FloorPlan" Margin="0,0,0,4" />
+          </TabItem>
+        </TabControl>
       </Border>
 
       <GridSplitter Grid.Column="3" Grid.RowSpan="3" ResizeDirection="Columns" />

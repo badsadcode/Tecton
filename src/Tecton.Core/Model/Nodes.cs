@@ -141,6 +141,22 @@ public sealed class BuildingNode : Node
     /// <summary>Shops mapped in or at the building (plan points in its own space). Null: not known, the generator
     /// guesses; empty: known to have none.</summary>
     public List<System.Numerics.Vector2>? Shops { get; set; }
+    /// <summary>What's inside (concept §4). Null: nothing, an exterior only (the default: interiors are big, and a
+    /// street seen from a car doesn't need them).</summary>
+    public InteriorSettings? Interior { get; set; }
+}
+
+/// <summary>How a building's inside is made. Only <c>generated</c> exists so far: BadBuilding plans the rooms, doors and
+/// furniture (its D33, D38, D45); hand-made rooms come later and will live beside generated ones (concept §4).</summary>
+public enum InteriorMode { Generated }
+
+public sealed class InteriorSettings
+{
+    public InteriorMode Mode { get; set; } = InteriorMode.Generated;
+    /// <summary>Rolls the layout without touching the facade. Null: the building's own seed.</summary>
+    public ulong? Seed { get; set; }
+    /// <summary>Furniture in the flats (BadBuilding's NoorFengShui), or empty rooms.</summary>
+    public bool Furnished { get; set; } = true;
 }
 
 /// <summary>

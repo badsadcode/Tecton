@@ -9,7 +9,8 @@ environment, from the smallest shed to the deepest bunker. A [Bad Ideas Works](h
 - **Why things are the way they are:** [docs/DECISIONS.md](docs/DECISIONS.md)
 
 **Status: milestone 2, real places.** Import real buildings and streets from OpenStreetMap (File › Import, or
-`tecton osm import`), refresh them later without losing edits, in Baltic Drive's projection or a local one, on real terrain. A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
+`tecton osm import`), refresh them later without losing edits, in Baltic Drive's projection or a local one, on real terrain. Blocks of flats and houses can have generated interiors: rooms, doors and furniture, in a cutaway
+and a floor plan, exported beside the exterior. A desktop app (Tecton Studio) with a 3D viewport, footprint drawing,
 direct manipulation (corners, moving, turning), multi-selection, duplicate/copy/paste, reference pictures to trace,
 a properties panel, undo/redo and autosave, on top of the project model, the `.tct` file, generation through
 [BadBuilding](https://github.com/badsadcode/BadBuilding) (all 15 of its styles), game export and the `tecton`
@@ -51,6 +52,7 @@ dotnet run --project src/Tecton.App -- samples/ulica_prozna.tct
 | **T** / **P** / **F** | top view / perspective / frame the selection |
 | Ctrl+D / Ctrl+Shift+D | duplicate / duplicate as variants (new seeds) |
 | Ctrl+C, X, V · Ctrl+Z, Y | clipboard · undo, redo |
+| **C** · Page Up/Down | cutaway: look inside buildings with interiors · change storey (the Floor plan tab follows) |
 
 Add › Reference image… lays a site plan or map screenshot on the ground to trace over. **Ctrl+I** imports a real
 area from OpenStreetMap: pick it on the map or search a place, and tick "ground heights" to stand it on real terrain. On a machine without a GPU,

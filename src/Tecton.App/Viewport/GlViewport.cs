@@ -43,6 +43,9 @@ public sealed class GlViewport : OpenGlControlBase
 
     public void SetReferences(IEnumerable<RefImage> refs) { lock (_sync) _refs = refs.ToArray(); RequestNextFrameRendering(); }
     public void SetLines(Line[] lines) { lock (_sync) _lines = lines; RequestNextFrameRendering(); }
+    private int? _cut;
+    /// <summary>Cutaway: slice buildings with interiors just above this storey's floor and show what's inside; null: off.</summary>
+    public void SetCutaway(int? storey) { lock (_sync) _cut = storey; RequestNextFrameRendering(); }
     public void SetHighlight(IEnumerable<string> ids) { lock (_sync) _highlight = [.. ids]; RequestNextFrameRendering(); }
     public void Redraw() => RequestNextFrameRendering();
 
@@ -78,9 +81,10 @@ public sealed class GlViewport : OpenGlControlBase
             """,
             """
             in vec3 vNrm; in vec3 vCol; in vec3 vPos;
-            uniform float uHighlight; uniform vec3 uEye;
+            uniform float uHighlight; uniform vec3 uEye; uniform float uClipY;
             out vec4 oColor;
             void main() {
+                if (vPos.y > uClipY) discard;   // cutaway: everything above the cut is gone
                 vec3 n = normalize(vNrm);
                 vec3 sun = normalize(vec3(0.45, 0.82, 0.36));
                 vec3 sky = vec3(0.78, 0.84, 0.80), ground = vec3(0.30, 0.31, 0.27);
@@ -180,22 +184,31 @@ public sealed class GlViewport : OpenGlControlBase
         Dictionary<string, SceneMesh> meshes; Line[] lines; HashSet<string> highlight; RefImage[] refs;
         lock (_sync) { meshes = _meshes; lines = _lines; highlight = _highlight; refs = _refs; }
 
-        // Upload new or changed meshes, drop removed ones.
-        foreach (var id in _gpu.Keys.Where(k => !meshes.ContainsKey(k)).ToList()) { Free(id); }
-        foreach (var m in meshes.Values)
+        int? cut;
+        lock (_sync) cut = _cut;
+
+        // Upload new or changed meshes (a building's interior as "<id>#in"), drop removed ones.
+        var wanted = meshes.Values.SelectMany(m => m.Interior.Length > 0 ? new[] { m.NodeId, m.NodeId + "#in" } : [m.NodeId]).ToHashSet();
+        foreach (var id in _gpu.Keys.Where(k => !wanted.Contains(k)).ToList()) Free(id);
+        void Upload(string id, string key, float[] v)
         {
-            if (_gpu.TryGetValue(m.NodeId, out var g) && g.Key == m.Key) continue;
-            if (_gpu.ContainsKey(m.NodeId)) Free(m.NodeId);
+            if (_gpu.TryGetValue(id, out var g) && g.Key == key) return;
+            if (_gpu.ContainsKey(id)) Free(id);
             var vao = gl.GenVertexArray(); var vbo = gl.GenBuffer();
             gl.BindVertexArray(vao);
             gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
-            fixed (float* d = m.Vertices) gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(m.Vertices.Length * 4), d, BufferUsageARB.StaticDraw);
+            fixed (float* d = v) gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(v.Length * 4), d, BufferUsageARB.StaticDraw);
             for (uint i = 0; i < 3; i++)
             {
                 gl.EnableVertexAttribArray(i);
                 gl.VertexAttribPointer(i, 3, VertexAttribPointerType.Float, false, 36, (void*)(i * 12));
             }
-            _gpu[m.NodeId] = (vao, vbo, m.Vertices.Length / 9, m.Key);
+            _gpu[id] = (vao, vbo, v.Length / 9, key);
+        }
+        foreach (var m in meshes.Values)
+        {
+            Upload(m.NodeId, m.Key, m.Vertices);
+            if (m.Interior.Length > 0) Upload(m.NodeId + "#in", m.Key, m.Interior);
         }
 
         var vp = Camera.View * Camera.Projection((float)w / h);
@@ -205,9 +218,15 @@ public sealed class GlViewport : OpenGlControlBase
         var eye = Camera.Eye;
         gl.Uniform3(gl.GetUniformLocation(_litProgram, "uEye"), eye.X, eye.Y, eye.Z);
         var hl = gl.GetUniformLocation(_litProgram, "uHighlight");
+        var clip = gl.GetUniformLocation(_litProgram, "uClipY");
         foreach (var (id, g) in _gpu)
         {
-            gl.Uniform1(hl, highlight.Contains(id) ? 1f : 0f);
+            var inside = id.EndsWith("#in", StringComparison.Ordinal);
+            var owner = inside ? id[..^3] : id;
+            var cutAt = cut is { } c && meshes.TryGetValue(owner, out var sm) ? sm.CutHeight(c) : null;
+            if (inside && cutAt == null) continue;   // interiors only show in a cutaway
+            gl.Uniform1(hl, highlight.Contains(owner) && !inside ? 1f : 0f);
+            gl.Uniform1(clip, cutAt ?? 1e9f);
             gl.BindVertexArray(g.Vao);
             gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)g.Count);
         }

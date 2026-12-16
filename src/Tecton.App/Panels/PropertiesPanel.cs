@@ -30,7 +30,7 @@ public sealed class PropertiesPanel : UserControl
     private bool _refreshing;
     private StackPanel? _issues;
 
-    private static readonly string[] Groups = ["General", "Picture", "Street", "Generation", "Facts"];
+    private static readonly string[] Groups = ["General", "Picture", "Street", "Generation", "Interior", "Facts"];
     private static readonly HashSet<string> GenerationKeys = ["style", "preset", "seed", "footprint", "holes"];
     private static readonly HashSet<string> GeneralKeys = ["name", "visible", "locked", "position", "rotation", "origin"];
     private static readonly string[] RoofShapes = ["flat", "gabled", "hipped", "pyramidal", "skillion", "gambrel", "mansard", "half-hipped"];
@@ -145,6 +145,7 @@ public sealed class PropertiesPanel : UserControl
     }
 
     private static string GroupOf(PropertyDef d) =>
+        d.Key is "interior" or "interior_seed" or "furnished" ? "Interior" :
         GeneralKeys.Contains(d.Key) ? "General" : GenerationKeys.Contains(d.Key) ? "Generation" : d.Kinds.Contains("reference") ? "Picture" : d.Kinds.Contains("street") ? "Street" : "Facts";
 
     private static string Label(string key) => key switch
@@ -176,11 +177,12 @@ public sealed class PropertiesPanel : UserControl
             "style" => StyleCatalog.All.Select(s => s.Name),
             "roof" => RoofShapes,
             "origin" => Enum.GetNames<Origin>().Select(s => s.ToLowerInvariant()),
+            "interior" => ["none", "generated"],
             _ => null,
         };
         if (choices != null)
         {
-            var auto = def.Key != "origin";
+            var auto = def.Key is not ("origin" or "interior");
             var items = (auto ? new[] { "(auto)" } : []).Concat(choices).ToList();
             if (value != null && !items.Contains(value)) items.Add(value);
             if (mixed) items.Insert(0, "(mixed)");
@@ -208,7 +210,7 @@ public sealed class PropertiesPanel : UserControl
             if (e.Key == Key.Escape) { tb.Text = _doc != null ? Common(def).Value ?? "" : ""; error.IsVisible = false; e.Handled = true; }
         };
         tb.LostFocus += (_, _) => Apply();
-        if (def.Key != "seed") return tb;
+        if (def.Key is not ("seed" or "interior_seed")) return tb;
 
         var reroll = new Button { Content = "🎲", Padding = new Thickness(8, 2), Margin = new Thickness(4, 0, 0, 0) };
         ToolTip.SetTip(reroll, "Reroll: a new seed, a new variation of the same building (Ctrl+R)");
@@ -216,7 +218,7 @@ public sealed class PropertiesPanel : UserControl
         {
             if (_refreshing || _doc == null) return;
             // every target gets its own new seed
-            var ops = _targets.Select(id => (IOperation)new SetProperty(id, "seed", Random.Shared.Next(1, int.MaxValue).ToString())).ToList();
+            var ops = _targets.Select(id => (IOperation)new SetProperty(id, def.Key, Random.Shared.Next(1, int.MaxValue).ToString())).ToList();
             error.Text = _doc.Execute(new Batch("reroll", ops)) ?? "";
             error.IsVisible = error.Text.Length > 0;
         };

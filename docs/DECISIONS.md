@@ -182,3 +182,28 @@ Shop nodes (`shop=*` and shop-like amenities: cafés, pharmacies, banks, kantors
 become that building's `shops`, which BadBuilding uses to place shop fronts (its D10). Where an imported area has no
 shop nodes at all, `shops` stays unset and BadBuilding keeps guessing; where it has some, a building without one
 really has none.
+
+## T24 — Interiors come from BadBuilding, chosen per building
+A building is an exterior only unless its `interior` says otherwise (interiors are big, and a street seen from a car
+doesn't need them). `interior: generated` asks BadBuilding for rooms, doorways and furniture through its own `Shell`
+(the exterior's outline, storeys, doors and every window: the interior follows the facade, BadBuilding D33).
+`interior_seed` rerolls the interior without touching the facade; in a block of flats the walls follow the windows
+and the staircase, so it mostly rerolls the furniture and whatever the plan leaves free. `furnished: false` leaves the
+rooms empty. Where BadBuilding has no interior archetype yet (it has blocks of flats and houses; not tenements,
+churches or offices) or the building has a courtyard, the building says why instead of getting a fake one: those
+belong in BadBuilding, not in a Tecton workaround.
+The interior is turned into a plan in project space (`InteriorPlan`: rooms, doorways, furniture), so the app and the
+CLI never handle BadBuilding's own frames. Furniture keeps its separate shapes (BadBuilding D39: stand-ins a game may
+swap for its own models), drawn with the rest.
+Exports write `<name>.interior.glb` (the exterior's origin, so both models go at the same position; furniture as
+child nodes with their kind) and `<name>.interior.json` (`tecton.interior`: rooms as polygons, doorways, furniture,
+in that same space). Doorways are not GLB markers: Noor Interchange has no doorway marker, and calling them entrances
+would send a game's players through every bathroom door.
+
+## T25 — Looking inside: a cutaway, and a plan
+The view's cutaway (C, and the storey list; Page Up/Down) slices every building that has an interior 1.4 m above the
+chosen storey's floor, as an architect's plan cut does, and shows the interior there; buildings without one stay
+whole. The GPU does it with a discard above the cut; `tecton render --cut <storey>` does the same in software. The
+floor-plan tab draws the selected building's storey north up: rooms coloured by kind with names and areas, doorways,
+furniture, a scale bar; clicking a room names it. Editing rooms by hand (moving walls, changing kinds) is the next
+step, as edits layered on the generated plan like T4's.
