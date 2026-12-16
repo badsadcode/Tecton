@@ -34,9 +34,6 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
-The wings' shared WC needs BadBuilding's D55: until it is merged into BadBuilding's `main`, check out its branch
-`claude/shared-wc`.
-
 ## Try it
 
 The desktop app:
