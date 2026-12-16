@@ -379,7 +379,7 @@ Merging rooms (T29) now joins their rectangles where two make one (sharing a who
 BadBuilding wants a flight inside one rectangle of a room, and a merged room reads as the one room it is.
 
 ## T37 — Courtyard tenements: the front house
-BadBuilding's D52 (branch `claude/courtyard-kamienice` until merged) gives a kamienica built round a courtyard the
+BadBuilding's D52 (in its `main` since badsadcode/BadBuilding#4) gives a kamienica built round a courtyard the
 interior of its front house: the range along the street, ending at the yard, with the brama (the gate passage, its
 D7) kept clear on the ground floor and flats running over it upstairs. The wings (oficyny) stay closed: their
 staircases face the yard sideways, which BadBuilding's plans can't say yet (Noor's Q13). In Tecton:

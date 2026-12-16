@@ -34,9 +34,6 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
-Courtyard tenements need BadBuilding's D52: until it is merged into BadBuilding's `main`, check out its branch
-`claude/courtyard-kamienice`.
-
 ## Try it
 
 The desktop app:
