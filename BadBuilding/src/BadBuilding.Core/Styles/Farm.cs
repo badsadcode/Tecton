@@ -288,15 +288,25 @@ public sealed class Farm : IStyle
         {
             var f = Kit.Frame.Of(e);
             Kit.Wall(g.Mesh, "plinth", f, 0, e.Length, plan.GroundLow - 0.5f, datum);
-            Kit.Wall(g.Mesh, "greenhouse", f, 0, e.Length, datum, top);
+            // the door, in the middle of the longest wall (there was only its marker, D67)
+            bool way = e.Exposure is not (Exposure.Party or Exposure.Sliver) && e.Length > 4f && e == plan.Edges.Where(x => x.Ring == 0).MaxBy(x => x.Length);
+            float d0 = e.Length * 0.5f - 0.6f, d1 = d0 + 1.2f, dh = MathF.Min(2.05f, top - datum - 0.15f);
+            if (way)
+            {
+                Kit.Wall(g.Mesh, "greenhouse", f, 0, d0, datum, top);
+                Kit.WallWithOpening(g.Mesh, "greenhouse", "rib", "door", f, d0, d1, datum, top, d0, d1, datum, datum + dh, 0.08f);
+                Kit.Wall(g.Mesh, "greenhouse", f, d1, e.Length, datum, top);
+            }
+            else Kit.Wall(g.Mesh, "greenhouse", f, 0, e.Length, datum, top);
             int n = Math.Max(1, (int)MathF.Round(e.Length / 1.2f));
             for (int k = 0; k <= n; k++)
             {
                 float u = e.Length * k / n;
+                if (way && u > d0 - 0.02f && u < d1 + 0.02f) continue;
                 Kit.Box(g.Mesh, "rib", f, MathF.Max(0, u - 0.03f), MathF.Min(e.Length, u + 0.03f), datum, top, 0, 0.04f);
             }
             Kit.Box(g.Mesh, "rib", f, 0, e.Length, top - 0.05f, top, 0, 0.05f);
-            if (e.Exposure is not (Exposure.Party or Exposure.Sliver) && e.Length > 4f && e == plan.Edges.Where(x => x.Ring == 0).MaxBy(x => x.Length))
+            if (way)
                 b.Markers.Add(new Marker(c.Id("entrance"), "entrance", f.P(e.Length * 0.5f, datum, 0.05f), f.Out));
         }
         var roof = b.Add(c.Id("roof"), "roof", ModuleTier.Primary);

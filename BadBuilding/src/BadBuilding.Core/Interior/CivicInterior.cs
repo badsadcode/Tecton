@@ -25,7 +25,7 @@ public static partial class InteriorGenerator
         private void CivicRooms(int st, List<RoomPlan> planned)
         {
             static float Area(RoomPlan r) => r.Rects.Sum(q => (q.Max.X - q.Min.X) * (q.Max.Y - q.Min.Y));
-            bool school = _roomKind == "classroom";
+            bool school = _roomKind is "classroom" or "ward";   // (a hospital's small rooms are its doctors', D67)
             var rooms = planned.ToList();
             // (a small building keeps its biggest room for the children all the same)
             var biggest = rooms.OrderByDescending(Area).FirstOrDefault();

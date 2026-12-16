@@ -11,10 +11,10 @@ public static partial class InteriorGenerator
 {
     /// <summary>Room kinds a plan may use; others build but get no furniture (a warning).</summary>
     public static readonly IReadOnlySet<string> RoomKinds = new HashSet<string>
-        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor", "classroom", "playroom", "garage", "workshop", "warehouse", "changing", "nave", "porch", "sacristy", "sanctuary", "prayer_hall" };
+        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor", "classroom", "playroom", "garage", "workshop", "warehouse", "changing", "nave", "porch", "sacristy", "sanctuary", "prayer_hall", "barn", "stable", "greenhouse", "hut", "ward" };
 
     /// <summary>The archetypes a plan may name (<see cref="AuthoredPlan.Archetype"/>).</summary>
-    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic", "shop", "industrial", "worship" };
+    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office", "civic", "shop", "industrial", "worship", "outbuilding" };
 
     /// <summary>The smallest doorway at game scale (D11).</summary>
     public const float MinDoorWidth = 1.1f, MinDoorHeight = 2.2f;
@@ -162,7 +162,7 @@ public static partial class InteriorGenerator
                     _m.Entrances.Add(door);
                     used.Add(door.Id);
                     var (du, dv) = _f.Local(new Vector2(door.Position.X, door.Position.Z));
-                    _approach.Add((du, p.Archetype == "shop" && MathF.Abs(dv - _depth) < 0.6f));
+                    _approach.Add((du, p.Archetype is "shop" or "outbuilding" && MathF.Abs(dv - _depth) < 0.6f, p.Archetype == "outbuilding" ? HalfDoor(door, 0.8f) : 0.8f));
                 }
                 if (_house) HouseOpenings(mine[0]);
                 else BlockOpenings(mine, shops);
@@ -307,7 +307,7 @@ public static partial class InteriorGenerator
         void Warn(string code, string msg) => rep.Add(Severity.Warn, code, msg);
 
         if (p.Version != 1) Err("plan.version", $"version {p.Version}: this library reads version 1.");
-        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic, shop, industrial, worship).");
+        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica, office, civic, shop, industrial, worship, outbuilding).");
         if (p.Building != shell.Id) Warn("plan.building", $"made for '{p.Building}', built for '{shell.Id}'.");
         float ulen = MathF.Sqrt(p.Frame.UX * p.Frame.UX + p.Frame.UZ * p.Frame.UZ);
         if (!float.IsFinite(ulen) || MathF.Abs(ulen - 1) > 1e-3f) Err("plan.frame", "the frame's u axis must have unit length.");
@@ -317,6 +317,7 @@ public static partial class InteriorGenerator
 
         var f = FrameOf(p);
         bool house = p.Archetype == "house";
+        float least = p.Archetype == "outbuilding" ? 2.5f : 3f;   // (a garage may be under 3 m deep, D67)
         var allIds = new HashSet<string>();
         var doorsUsed = new HashSet<string>();
         // every rectangle by storey, for the overlap and reach checks across sections
@@ -331,7 +332,7 @@ public static partial class InteriorGenerator
             var sec = p.Sections[si];
             var b = sec.Box;
             string where = $"section {si}";
-            if (!Finite(b.U0, b.V0, b.U1, b.V1) || b.U1 - b.U0 < 3f || b.V1 - b.V0 < 3f) { Err("plan.box", $"{where}: its box must be at least 3 m each way."); continue; }
+            if (!Finite(b.U0, b.V0, b.U1, b.V1) || b.U1 - b.U0 < least || b.V1 - b.V0 < least) { Err("plan.box", $"{where}: its box must be at least {least} m each way."); continue; }
             if (sec.Turn is < 0 or > 3) { Err("plan.turn", $"{where}: turned {sec.Turn} quarters; 0 to 3."); continue; }
             if (sec.Turn != 0 && (house || sec.Stairs.Any(x => x.Kind != "dogleg"))) { Err("plan.turn", $"{where}: only a section with dogleg staircases can face another wall than the plan's front."); continue; }
             // the box inside the footprint: its corners and edge midpoints (within a few centimetres of the outline)
@@ -458,8 +459,8 @@ public static partial class InteriorGenerator
                 if (house && !shell.Entrances.Contains(door)) Err("plan.entrance", $"a house's way in is its front door, not '{door.Id}'.");
                 var (pu, pv) = f.Local(new Vector2(door.Position.X, door.Position.Z));
                 var (u, v) = sec.ToLocal(pu, pv);
-                // a shop's service door is in its back wall (D64)
-                if (p.Archetype == "shop" && MathF.Abs(v - b.V1) < 0.6f && u > b.U0 + OuterT && u < b.U1 - OuterT)
+                // a shop's service door is in its back wall (D64), and a barn may be driven through (D67)
+                if (p.Archetype is "shop" or "outbuilding" && MathF.Abs(v - b.V1) < 0.6f && u > b.U0 + OuterT && u < b.U1 - OuterT)
                 {
                     var (bu, bv) = sec.ToPlan(u, b.V1 - OuterT - 0.3f);
                     if (RoomAt(0, bu, bv) != en.Room) Err("plan.entrance", $"door '{door.Id}' opens into '{RoomAt(0, bu, bv) ?? "nothing"}', not '{en.Room}'.");

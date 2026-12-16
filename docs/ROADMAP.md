@@ -148,8 +148,11 @@ them for Poland. Started 16 December 2026 (T42).
       under a low ceiling of their own, beams and columns, stairs in works of several storeys. 10 of 16 styles.
 - [x] Churches, Orthodox churches and mosques (BadBuilding D66, T53, 16 December 2026): nave, altar and organ loft; sanctuary
       behind the iconostasis; prayer hall with its mihrab towards Mecca. 13 of 16 styles.
-- [ ] Next for interiors: farm buildings, garages, and the plain style's hospitals and town halls. Also the WC on the real half landing.
-- [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
+- [x] Farm buildings, garages and the plain style (BadBuilding D67, T54, 16 December 2026): barns, cowsheds, greenhouses,
+      garage rows, huts; plain hospitals, town halls and flats by what they're used for. 16 of 16 styles.
+- [ ] Next for interiors: the 46 of 372 test buildings still without one (odd shapes mostly: U-shaped hospitals, narrow wings). Also the WC on the real half landing.
+- [x] Interiors for every style.
+- [ ] More styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order
 External style and component libraries (concept §8), materials and texturing (§9), handcrafted geometry tools

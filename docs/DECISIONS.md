@@ -547,3 +547,10 @@ have their colours in the floor plan and can be picked for a room. 10 of 16 styl
 BadBuilding's D66: churches, Orthodox churches and mosques get interiors, so 13 of 16 styles have them. In Tecton the
 kinds `nave`, `porch`, `sacristy`, `sanctuary` and `prayer_hall` have their colours in the floor plan and can be picked for a
 room. Left without interiors: farm buildings, garages and the plain style.
+
+## T54 — Every style has interiors
+Tom: "Continue with farm buildings, garages and the plain style". BadBuilding's D67: 16 of 16. In Tecton the kinds `barn`,
+`stable`, `greenhouse`, `hut` and `ward` have their colours in the floor plan and can be picked for a room.
+* **Big doors are leaves.** A garage row's doors, a barn's board doors and a farm hall's rollers open and shut when
+  walking, as front doors do (T30): the panel is found by what each style makes its doors of.
+* The tests that needed a building without an interior use a shed too small to turn round in.

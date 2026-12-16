@@ -110,6 +110,38 @@ public class WalkTests
     }
 
     [Fact]
+    public void BigDoorsOpenAndABarnIsWalkedThrough()
+    {
+        // BadBuilding D67: a barn's board doors, a garage's and a farm hall's are leaves that shut, and let you in open
+        var through = false;
+        foreach (var (style, type, w, d, seed) in new[] { ("farm", "barn", 20f, 10f, 1ul), ("farm", "barn", 20f, 10f, 2ul), ("farm", "barn", 20f, 10f, 3ul), ("farm", "barn", 20f, 10f, 4ul), ("farm", "farm_auxiliary", 40f, 18f, 1ul), ("garages", "garages", 18f, 6f, 1ul) })
+        {
+            var b = Make.Building("b_1", w, d);
+            b.Generator.Style = style;
+            b.Generator.Seed = seed;
+            b.Facts.Type = type;
+            b.Interior = new InteriorSettings();
+            var world = World(new Project { Nodes = [b] });
+            Assert.NotEmpty(world.Doors);
+            Assert.True(world.Leaves.Count(l => l.Front) == world.Doors.Count, $"{type} {seed}: {world.Leaves.Count(l => l.Front)} leaves for {world.Doors.Count} doors");
+            var (door, @out, _, _) = world.Doors[0];
+            float In(Walker x) => -Vector2.Dot(new Vector2(x.Feet.X - door.X, x.Feet.Z - door.Z), @out);
+            var shut = new Walker();
+            shut.AtDoor(world, door, @out);
+            Walk(shut, world, 5);
+            Assert.True(In(shut) < 0.2f, $"{type} {seed}: walked through a shut door, to {In(shut)}");
+            world.AngleOf = l => l.Front ? 90 : l.Default;
+            var open = new Walker();
+            open.AtDoor(world, door, @out);
+            Walk(open, world, type == "barn" ? 14 : 5);
+            Assert.True(In(open) > 0.6f, $"{type} {seed}: stopped at {In(open)}");
+            Assert.True(type != "barn" || world.Doors.Count == 1 || In(open) > d, $"{type} {seed}: not through, stopped at {In(open)}");
+            through |= type == "barn" && In(open) > d;
+        }
+        Assert.True(through, "no barn to walk through");
+    }
+
+    [Fact]
     public void WallsStopYouAndStairsTakeYouUp()
     {
         var (p, _) = House();

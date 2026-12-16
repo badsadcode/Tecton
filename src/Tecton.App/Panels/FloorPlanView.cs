@@ -100,6 +100,7 @@ public sealed class FloorPlanView : Control
         ["shop"] = "#6a5a50", ["backroom"] = "#4d5248",
         ["workshop"] = "#5a5f58", ["warehouse"] = "#5f5a4e", ["changing"] = "#4b5a6b",
         ["nave"] = "#665c48", ["porch"] = "#4f585e", ["sacristy"] = "#5c5462", ["sanctuary"] = "#6e5a3c", ["prayer_hall"] = "#4c6352",
+        ["barn"] = "#6b5a3e", ["stable"] = "#5f5a44", ["greenhouse"] = "#4f6b45", ["hut"] = "#6b5f4a", ["ward"] = "#506468",
     };
 
     public void Show(InteriorPlan? plan, int storey, string? why = null)

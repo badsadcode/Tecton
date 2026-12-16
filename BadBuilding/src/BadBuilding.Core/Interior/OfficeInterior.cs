@@ -131,7 +131,7 @@ public static partial class InteriorGenerator
             static float Area(RoomPlan r) => (r.Rects[0].Max.X - r.Rects[0].Min.X) * (r.Rects[0].Max.Y - r.Rects[0].Min.Y);
             var big = offices.OrderByDescending(Area).FirstOrDefault();
             if (_roomKind == "office" && big != null && Area(big) >= 22f) Rename(big, "meeting");
-            if (_roomKind != "office") CivicRooms(st, offices);
+            if (_roomKind != "office") CivicRooms(st, offices);   // (a hospital's wards too, D67)
         }
 
         /// <summary>A room of the storey planned given another kind (its id follows, and its doorways).</summary>

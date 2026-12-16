@@ -15,7 +15,7 @@ public static partial class InteriorGenerator
             var holes = top ? RoofHolesLocal() : [];
             if (holes.Count == 0 || !holes.Any(h => h.U + h.R > u0 && h.U - h.R < u1 && h.V + h.R > v0 && h.V - h.R < v1))
             {
-                HQuad("ceiling", u0, u1, v0, v1, y, false);
+                HQuad(CeilingRole, u0, u1, v0, v1, y, false);
                 return;
             }
             const float tile = 0.5f;
@@ -24,7 +24,7 @@ public static partial class InteriorGenerator
             {
                 float a1 = MathF.Min(a + tile, u1), b1 = MathF.Min(b + tile, v1), am = (a + a1) * 0.5f, bm = (b + b1) * 0.5f;
                 if (holes.Any(h => (am - h.U) * (am - h.U) + (bm - h.V) * (bm - h.V) < h.R * h.R)) continue;
-                HQuad("ceiling", a, a1, b, b1, y, false);
+                HQuad(CeilingRole, a, a1, b, b1, y, false);
             }
         }
 

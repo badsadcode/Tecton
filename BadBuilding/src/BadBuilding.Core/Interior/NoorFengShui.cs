@@ -93,7 +93,7 @@ public static class NoorFengShui
                 case "kitchen": Kitchen(w); break;
                 case "bathroom": Bathroom(w); break;
                 case "hall": Hall(w); break;
-                case "storage": Storage(w); break;
+                case "storage": Storage(w, m.Plan?.Archetype == "outbuilding" ? Math.Clamp((int)(room.Area / 8f), 2, 12) : 3); break;
                 case "shop" when m.Plan?.Archetype == "shop": ShopFloor(w); break;   // D64: a free-standing shop
                 case "shop": Shop(w); break;          // D49: a tenement's shop and its back room
                 case "backroom" when m.Plan?.Archetype == "shop": Storage(w, Math.Clamp((int)(room.Area / 6f), 3, 12)); break;
@@ -104,7 +104,13 @@ public static class NoorFengShui
                 case "corridor": break;               // kept clear
                 case "classroom": Classroom(w); break; // D61: schools, kindergartens, fire stations
                 case "playroom": Playroom(w); break;
+                case "garage" when m.Plan?.Archetype == "outbuilding": CarGarage(w); break;   // D67
                 case "garage": Garage(w); break;
+                case "barn": Barn(w); break;
+                case "stable": Stable(w); break;
+                case "greenhouse": Beds(w); break;
+                case "hut": Hut(w); break;
+                case "ward": Ward(w); break;
                 case "changing": Changing(w); break;  // D65: works and warehouses
                 case "porch": Porch(w, m); break;     // D66: places of worship
                 case "sacristy": Sacristy(w); break;
@@ -798,6 +804,130 @@ public static class NoorFengShui
         AgainstWall(w, "altar_table", 1.0f, 0.7f, 1.0f, (e, r) => e == 1 ? 1f : 0f);
     }
 
+    /// <summary>Somebody's garage (D67): often a small car in it, shelves and a bench at the back.</summary>
+    private static void CarGarage(RoomWork w)
+    {
+        const float cw = 1.4f, cl = 3.05f;
+        float mid = w.Area.Centre.X;
+        if (w.Area.H >= cl + 1.25f && w.Area.W >= cw + 0.7f && w.Rng.Chance(0.6))
+            Place(w, new Spot("small_car", new Rect(mid - cw * 0.5f, w.Area.V0 + 1.1f, mid + cw * 0.5f, w.Area.V0 + 1.1f + cl), 1.3f, new Vector2(0, -1), -1, false));
+        else if (w.Rng.Chance(0.6)) AgainstWall(w, "workbench", 1.6f, 0.6f, 0.9f, (e, r) => e == 1 ? 2f : 0f, access: false);
+        for (int k = 0; k < 2; k++) AgainstWall(w, "shelves", 1.0f, 0.4f, 1.9f, (e, r) => (e == 1 ? 1f : 0f) + Corner(w, e, r), tall: true, access: false);
+    }
+
+    /// <summary>A barn (D67): the way in from the big doors stays clear right through; hay, bales, a cart and a tractor in
+    /// the bays either side of it.</summary>
+    private static void Barn(RoomWork w)
+    {
+        foreach (int e in new[] { 0, 1 })
+            foreach (var b in w.Edges[e].Where(b => b.Kind == Block.Door && b.A1 - b.A0 > 1.5f).ToList())
+                w.Keep.Add(new Rect(b.A0 - 0.1f, w.Area.V0, b.A1 + 0.1f, w.Area.V1));
+        // the bays: what's left of the length either side of the ways through
+        var bays = new List<(float A, float B)>();
+        float cur = w.Area.U0;
+        foreach (var k in w.Keep.Where(k => k.V0 <= w.Area.V0 + 0.01f && k.V1 >= w.Area.V1 - 0.01f).OrderBy(k => k.U0))
+        {
+            bays.Add((cur, k.U0));
+            cur = MathF.Max(cur, k.U1);
+        }
+        bays.Add((cur, w.Area.U1));
+        bool tractor = w.Room.Area > 60f;
+        foreach (var (a0, a1) in bays)
+        {
+            if (a1 - a0 < 1.3f) continue;
+            int nu = Math.Max(1, (int)((a1 - a0) / 3.4f)), nv = Math.Max(1, (int)(w.Area.H / 3.0f));
+            float cw = (a1 - a0) / nu, ch = w.Area.H / nv;
+            for (int i = 0; i < nu; i++)
+                for (int j = 0; j < nv; j++)
+                {
+                    float u = a0 + cw * (i + 0.5f), v = w.Area.V0 + ch * (j + 0.5f);
+                    bool Put(string kind, float a, float b, float h)
+                    {
+                        var r = new Rect(u - a * 0.5f, v - b * 0.5f, u + a * 0.5f, v + b * 0.5f);
+                        if (a > cw || b > ch || w.Keep.Any(k => k.Overlaps(r)) || w.Placed.Any(p => p.R.Overlaps(r, 0.05f))) return false;
+                        w.Placed.Add(new Spot(kind, r, h, new Vector2(0, -1), -1, false));
+                        return true;
+                    }
+                    double roll = w.Rng.NextDouble();
+                    if (tractor && roll < 0.3 && Put("tractor", 1.7f, 2.9f, 2.3f)) { tractor = false; continue; }
+                    if (roll < 0.65) Put("hay", MathF.Min(3.0f, cw - 0.2f), MathF.Min(2.6f, ch - 0.2f), 2.2f);
+                    else if (roll < 0.85) Put("bales", MathF.Min(2.4f, cw - 0.2f), 1.8f, 1.5f);
+                }
+        }
+        if (!Walkable(w)) w.Placed.Clear();
+        for (int k = 0; k < 2; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 1.9f, (e, r) => Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>A cowshed, a sty or a stable (D67): stalls along the long walls, a passage between them.</summary>
+    private static void Stable(RoomWork w)
+    {
+        int[] sides = w.Area.W >= w.Area.H ? [1, 0] : [3, 2];
+        float across = MathF.Min(w.Area.W, w.Area.H), deep = across >= 6f ? 2.2f : MathF.Min(2.2f, across - 1.4f);
+        if (deep < 1.2f) { Storage(w); return; }
+        foreach (int e in sides.Take(across >= 6f ? 2 : 1))
+        {
+            var (lo, hi) = w.EdgeSpan(e);
+            int n = (int)((hi - lo) / 1.7f);
+            float width = (hi - lo) / Math.Max(1, n);
+            for (int k = 0; k < n; k++)
+            {
+                float a = lo + k * width;
+                var r = e switch
+                {
+                    0 => new Rect(a, w.Area.V0, a + width, w.Area.V0 + deep),
+                    1 => new Rect(a, w.Area.V1 - deep, a + width, w.Area.V1),
+                    2 => new Rect(w.Area.U0, a, w.Area.U0 + deep, a + width),
+                    _ => new Rect(w.Area.U1 - deep, a, w.Area.U1, a + width),
+                };
+                if (w.Edges[e].Any(b => b.Kind == Block.Door && b.A1 > a && b.A0 < a + width) || w.Keep.Any(x => x.Overlaps(r)) || w.Placed.Any(p => p.R.Overlaps(r, -0.02f))) continue;
+                w.Placed.Add(new Spot("stall", r, 1.3f, RoomWork.Facing(e), e, false));
+            }
+        }
+        if (!Walkable(w)) w.Placed.Clear();
+        AgainstWall(w, "hay", 1.4f, 1.2f, 1.2f, (e, r) => Corner(w, e, r), access: false);
+    }
+
+    /// <summary>A greenhouse (D67): long beds of plants with paths between.</summary>
+    private static void Beds(RoomWork w)
+    {
+        bool alongU = w.Area.W >= w.Area.H;
+        float run = (alongU ? w.Area.W : w.Area.H) - 1.6f, span = alongU ? w.Area.H : w.Area.W;
+        int n = (int)((span + 0.2f) / 1.9f);
+        if (run < 1.5f) return;
+        for (int k = 0; k < n; k++)
+        {
+            float c = span * (k + 0.5f) / n;
+            int parts = Math.Max(1, (int)MathF.Round(run / 4f));
+            for (int j = 0; j < parts; j++)
+            {
+                float a = 0.8f + run * j / parts, b = a + run / parts - 0.15f;
+                var r = alongU ? new Rect(w.Area.U0 + a, w.Area.V0 + c - 0.5f, w.Area.U0 + b, w.Area.V0 + c + 0.5f) : new Rect(w.Area.U0 + c - 0.5f, w.Area.V0 + a, w.Area.U0 + c + 0.5f, w.Area.V0 + b);
+                if (w.Keep.Any(x => x.Overlaps(r))) continue;
+                w.Placed.Add(new Spot("plant_bed", r, 1.1f, new Vector2(0, 1), -1, false));
+            }
+        }
+        if (!Walkable(w)) w.Placed.Clear();
+    }
+
+    /// <summary>An allotment hut (D67): a bed for a nap, a table, a cupboard.</summary>
+    private static void Hut(RoomWork w)
+    {
+        AgainstWall(w, "bed_single", 0.9f, 1.9f, 0.6f, (e, r) => NearestDoor(w, r) * 0.5f + Corner(w, e, r), noWindow: true);
+        AgainstWall(w, "counter", 1.2f, 0.6f, 0.9f, (e, r) => Corner(w, e, r));
+        if (w.Room.Area >= 9f) FreeStanding(w, "kitchen_table", 0.8f, 1.8f, 0.76f, r => -NearestWall(w, r) * 0.5f);
+        AgainstWall(w, "shelves", 1.0f, 0.4f, 1.8f, (e, r) => Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>A hospital ward (D67): beds with their heads to the walls and a locker by each, a basin by the door.</summary>
+    private static void Ward(RoomWork w)
+    {
+        AgainstWall(w, "basin", 0.6f, 0.45f, 0.88f, (e, r) => -NearestDoor(w, r) * 0.3f);
+        int beds = Math.Clamp((int)(w.Room.Area / 7f), 1, 8);
+        for (int k = 0; k < beds; k++)
+            if (AgainstWall(w, "bed_single", 0.9f, 2.0f, 0.6f, (e, r) => (e >= 2 ? 1.5f : 0f) + NearestDoor(w, r) * 0.1f, noWindow: true) is { } bed)
+                AgainstWall(w, "nightstand", 0.45f, 0.4f, 0.75f, (e, r) => -Vector2.Distance(r.Centre, bed.R.Centre), access: false, onlyEdge: bed.Edge);
+    }
+
     /// <summary>The staff's changing room (D65): lockers along the walls, a bench in the middle.</summary>
     private static void Changing(RoomWork w)
     {
@@ -887,8 +1017,21 @@ public static class NoorFengShui
             m.Materials.TryAdd("f_carton", Kit.Mat("f_carton", "b08d5f", 0.9f));
             m.Materials.TryAdd("f_machine", Kit.Mat("f_machine", "5c7a66", 0.5f, 0.2f));
         }
+        // a farm's and a garage's colours (D67)
+        string paint = "";
+        if (p.Kind is "hay" or "bales" or "stall" or "tractor" or "small_car" or "plant_bed")
+        {
+            m.Materials.TryAdd("f_hay", Kit.Mat("f_hay", "c8a850", 1f));
+            m.Materials.TryAdd("f_leaf", Kit.Mat("f_leaf", "4f7a3a", 0.9f));
+            m.Materials.TryAdd("f_soil", Kit.Mat("f_soil", "4a3828", 1f));
+            // each car in its own colour
+            string[] colours = ["b03a2e", "d9c24a", "3f6fa8", "e6e2d8", "4d7a4a", "c86a2e"];
+            int pick = Rng.Stream(Rng.Fnv1a(id), "paint").Int(0, colours.Length - 1);
+            paint = $"f_paint{pick}";
+            if (p.Kind is "tractor" or "small_car") m.Materials.TryAdd(paint, Kit.Mat(paint, colours[pick], 0.4f, 0.2f));
+        }
         // a place of worship's colours (D66)
-        if (p.Kind is "altar" or "altar_table" or "iconostasis" or "pulpit" or "font" or "mihrab" or "minbar" or "confessional" or "icon_stand" or "candle_stand" or "pew")
+        if (p.Kind is "stall" or "altar" or "altar_table" or "iconostasis" or "pulpit" or "font" or "mihrab" or "minbar" or "confessional" or "icon_stand" or "candle_stand" or "pew")
         {
             m.Materials.TryAdd("f_gold", Kit.Mat("f_gold", "c9a03a", 0.35f, 0.7f));
             m.Materials.TryAdd("f_stone", Kit.Mat("f_stone", "cfc8b8", 0.8f));
@@ -897,6 +1040,55 @@ public static class NoorFengShui
         }
         switch (p.Kind)
         {
+            case "hay":
+                // a heap: three layers, each smaller
+                for (int k = 0; k < 3; k++) Part("f_hay", W * 0.08f * k, W * (1 - 0.08f * k), D * 0.08f * k, D * (1 - 0.08f * k), p.H * k / 3, p.H * (k + 1) / 3);
+                break;
+            case "bales":
+                for (int k = 0; k < 3; k++) for (int j = 0; j < 2; j++) Part("f_hay", W * k / 3 + 0.02f, W * (k + 1) / 3 - 0.02f, D * j / 2 + 0.02f, D * (j + 1) / 2 - 0.02f, 0, p.H * 0.5f);
+                for (int k = 0; k < 2; k++) Part("f_hay", W * (0.17f + k / 3f) + 0.02f, W * (0.5f + k / 3f) - 0.02f, D * 0.1f, D * 0.9f, p.H * 0.5f, p.H);
+                break;
+            case "stall":
+                // straw, a partition at one side, a trough at the wall, a rail across the front
+                Part("f_hay", 0.06f, W, 0.4f, D - 0.1f, 0, 0.1f);
+                Part("f_wood_dark", 0, 0.06f, 0, D, 0, p.H);
+                Part("f_stone", 0.1f, W - 0.04f, 0, 0.4f, 0, 0.6f);
+                Part("f_metal", 0.06f, W, D - 0.06f, D - 0.02f, 0.55f, 0.6f); Part("f_metal", 0.06f, W, D - 0.06f, D - 0.02f, 1.0f, 1.05f);
+                break;
+            case "tractor":
+                // the bonnet to the doors (d = 0), big wheels behind, a roof on four posts
+                foreach (float a in new[] { 0f, W - 0.4f }) { Part("f_black", a, a + 0.4f, D - 1.35f, D, 0, 1.35f); Part("f_black", a + 0.08f, a + 0.32f, 0.2f, 0.9f, 0, 0.7f); }
+                Part(paint, W * 0.3f, W * 0.7f, 0, D - 1.2f, 0.55f, 1.35f);
+                Part(paint, 0.35f, W - 0.35f, D - 1.3f, D - 0.1f, 0.6f, 1.1f);
+                Part("f_black", W * 0.35f, W * 0.65f, D - 0.75f, D - 0.3f, 1.1f, 1.25f);
+                foreach (float a in new[] { 0.4f, W - 0.45f }) foreach (float d in new[] { D - 1.25f, D - 0.15f }) Part("f_black", a, a + 0.05f, d, d + 0.05f, 1.1f, p.H - 0.06f);
+                Part(paint, 0.3f, W - 0.3f, D - 1.4f, D, p.H - 0.06f, p.H);
+                break;
+            case "small_car":
+                // the little one every street had: its nose to the door (d = 0)
+                foreach (float a in new[] { 0.02f, W - 0.17f }) foreach (float d in new[] { 0.4f, D - 0.95f }) Part("f_black", a, a + 0.15f, d, d + 0.52f, 0, 0.52f);
+                Part(paint, 0, W, 0, D, 0.22f, 0.78f);
+                Part("f_black", 0.12f, W - 0.12f, 0.85f, D - 0.35f, 0.78f, 1.2f);
+                Part(paint, 0.1f, W - 0.1f, 0.95f, D - 0.45f, 1.2f, p.H);
+                Part("f_metal", 0.02f, W - 0.02f, -0.04f, 0.02f, 0.3f, 0.4f); Part("f_metal", 0.02f, W - 0.02f, D - 0.02f, D + 0.04f, 0.3f, 0.4f);
+                Part("f_white", 0.1f, 0.3f, -0.015f, 0.01f, 0.5f, 0.65f); Part("f_white", W - 0.3f, W - 0.1f, -0.015f, 0.01f, 0.5f, 0.65f);
+                break;
+            case "plant_bed":
+            {
+                bool longU = W >= D;
+                float run = longU ? W : D, wide = longU ? D : W;
+                void P(string role, float x0, float x1, float c0, float c1, float y0, float y1) { if (longU) Part(role, x0, x1, c0, c1, y0, y1); else Part(role, c0, c1, x0, x1, y0, y1); }
+                P("f_wood", 0, run, 0, wide, 0, 0.25f);
+                P("f_soil", 0.04f, run - 0.04f, 0.04f, wide - 0.04f, 0.25f, 0.28f);
+                var dice = Rng.Stream(Rng.Fnv1a(id), "plants");
+                for (float x = 0.3f; x < run - 0.2f; x += 0.6f)
+                    foreach (float c1 in new[] { wide * 0.28f, wide * 0.72f })
+                    {
+                        float h = dice.Range(0.45f, p.H), s1 = dice.Range(0.1f, 0.18f);
+                        P("f_leaf", x - s1, x + s1, c1 - s1, c1 + s1, 0.35f, h);
+                    }
+                break;
+            }
             case "pew":
             {
                 // the seat, its back (at d = 0), an end at either side; a shelf for books behind

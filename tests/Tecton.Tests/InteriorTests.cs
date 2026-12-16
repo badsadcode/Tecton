@@ -70,13 +70,13 @@ public class InteriorTests
     }
 
     [Fact]
-    public void StylesWithoutInteriorsSaySo()
+    public void BuildingsWithoutInteriorsSaySo()
     {
-        // (offices have interiors since BadBuilding D60; industrial halls since D65; farm buildings don't yet)
-        var (p, b) = Block("farm", 22, 14, 1);
+        // (every style has interiors since BadBuilding D67; a shed you can't turn round in doesn't)
+        var (p, b) = Block("garages", 2.4f, 2.4f, 1);
         var m = Scene.Build(p, b, "");
         Assert.Null(m.Plan);
-        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("farm"));
+        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("too small"));
     }
 
     [Fact]
@@ -106,10 +106,12 @@ public class InteriorTests
         Assert.True(plan.RootElement.GetProperty("doorways").GetArrayLength() > 5);
         using var m = JsonDocument.Parse(File.ReadAllText(manifest));
         Assert.Equal("Blok/Blok.interior.json", m.RootElement.GetProperty("assets")[0].GetProperty("interior").GetProperty("plan").GetString());
-        // a style without interiors says why in the manifest, and exports its exterior as usual
-        b.Generator.Style = "farm";
+        // a building without an interior says why in the manifest, and exports its exterior as usual
+        b.Generator.Style = "garages";
+        b.Facts.Levels = 1;
+        b.Footprint = new Footprint { Outer = Geometry.Plan.Rectangle(2.4f, 2.4f) };
         var (_, again, _) = Exporter.Export(p, Directory.CreateTempSubdirectory().FullName);
-        Assert.Contains("farm", again[0].InteriorNote);
+        Assert.Contains("too small", again[0].InteriorNote);
         Assert.Null(again[0].InteriorModel);
     }
 
@@ -262,6 +264,22 @@ public class InteriorTests
                 Assert.Contains(plan!.Rooms, r => r.Kind == k);
                 Assert.Contains(k, Interiors.FurnishedKinds);
             }
+        }
+    }
+
+    [Fact]
+    public void FarmsGaragesAndHospitalsGetTheirRooms()
+    {
+        // BadBuilding D67
+        foreach (var (style, type, kind, w, d, levels) in new[] { ("farm", "barn", "barn", 20f, 10f, 1), ("farm", "cowshed", "stable", 24f, 9f, 1), ("farm", "greenhouse", "greenhouse", 16f, 7f, 1),
+                     ("garages", "allotment_house", "hut", 5f, 4f, 1), ("plain", "hospital", "ward", 40f, 13f, 2) })
+        {
+            var (p, b) = Block(style, w, d, levels);
+            b.Facts.Type = type;
+            var plan = Scene.Build(p, b, "").Plan;
+            Assert.True(plan != null, type);
+            Assert.Contains(plan!.Rooms, r => r.Kind == kind);
+            Assert.Contains(kind, Interiors.FurnishedKinds);
         }
     }
 

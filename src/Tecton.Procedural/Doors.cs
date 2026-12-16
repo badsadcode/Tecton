@@ -170,7 +170,7 @@ public static class DoorLeaves
         var frontBoxes = fronts.Select(f => f.Baked).ToList();
         return new DoorSet(leaves,
             (role, at) => role == "door_leaf" && baked.Any(bx => Contains(bx, at)),
-            (role, at) => role == "door" && frontBoxes.Any(bx => Contains(bx, at)));
+            (role, at) => Panel(exterior, role) && frontBoxes.Any(bx => Contains(bx, at)));
     }
 
     /// <summary>Takes a door's triangles out of a mesh (their vertices stay, unused).</summary>
@@ -189,6 +189,15 @@ public static class DoorLeaves
         }
     }
 
+    /// <summary>Whether a material is what the exterior's door panels are made of: a garage row's have a colour each, a
+    /// barn's are boards and a farm hall's rollers (BadBuilding D67).</summary>
+    private static bool Panel(BB.Model.Building ext, string role) => role == "door" || ext.Plan?.Style switch
+    {
+        "garages" => role.StartsWith("door", StringComparison.Ordinal),
+        "farm" => role is "boards" or "roller",
+        _ => false,
+    };
+
     /// <summary>The exterior's door panel at each way in (its "door" triangles just there), as a leaf hinged at one
     /// side that swings into the building; shut when nobody is walking. Ways in without a panel (a shop door drawn in
     /// front of its window) get none.</summary>
@@ -202,23 +211,37 @@ public static class DoorLeaves
             var along = new Vector2(-o.Y, o.X);
             float a0 = float.MaxValue, a1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue, d0 = float.MaxValue, d1 = float.MinValue;
             // a brama's gate leaves (D7) are its own: not a door panel, even in the door's colours
+            // (a farm's big doors reach further, and stand back from the wall, which may be boards too: only what's behind it)
+            var farm = ext.Plan?.Style == "farm";
+            var made = "door";
             foreach (var module in ext.Modules.Where(x => (x.Lods & 1) != 0 && x.Type is not ("gate" or "passage")))
-                if (module.Mesh.Groups.TryGetValue("door", out var idx))
-                    foreach (var i in idx)
+                foreach (var (role, idx) in module.Mesh.Groups)
+                {
+                    if (!Panel(ext, role)) continue;
+                    for (var k = 0; k + 2 < idx.Count; k += 3)
                     {
-                        var p = module.Mesh.Positions[i];
-                        var rel = new Vector2(p.X - e.Position.X, p.Z - e.Position.Z);
-                        float a = Vector2.Dot(rel, along), d = Vector2.Dot(rel, o);
-                        if (MathF.Abs(a) > 1.6f || MathF.Abs(d) > 0.7f || p.Y < e.Position.Y - 0.4f || p.Y > e.Position.Y + 3.5f) continue;
-                        a0 = MathF.Min(a0, a); a1 = MathF.Max(a1, a); y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y); d0 = MathF.Min(d0, d); d1 = MathF.Max(d1, d);
+                        var tri = new[] { idx[k], idx[k + 1], idx[k + 2] }.Select(i =>
+                        {
+                            var p = module.Mesh.Positions[i];
+                            var rel = new Vector2(p.X - e.Position.X, p.Z - e.Position.Z);
+                            return (A: Vector2.Dot(rel, along), D: Vector2.Dot(rel, o), p.Y);
+                        }).ToArray();
+                        if (farm && role != "door" && tri.Any(t => t.D > -0.1f)) continue;
+                        foreach (var t in tri)
+                        {
+                            if (MathF.Abs(t.A) > (farm ? 2.2f : 1.6f) || MathF.Abs(t.D) > 0.7f || t.Y < e.Position.Y - 0.4f || t.Y > e.Position.Y + (farm ? 4.5f : 3.5f)) continue;
+                            if (role != "door") made = role;
+                            a0 = MathF.Min(a0, t.A); a1 = MathF.Max(a1, t.A); y0 = MathF.Min(y0, t.Y); y1 = MathF.Max(y1, t.Y); d0 = MathF.Min(d0, t.D); d1 = MathF.Max(d1, t.D);
+                        }
                     }
+                }
             if (a1 - a0 < 0.5f || y1 - y0 < 1.5f) continue;   // no panel here
             var dm2 = (d0 + d1) / 2;
             var hinge = new Vector2(e.Position.X, e.Position.Z) + along * a0 + o * dm2;
             var leaf = new DoorLeaf
             {
                 Id = $"{id}/front/{e.Id}", Building = id, Front = true, Hinge = new Vector3(hinge.X, y0, hinge.Y),
-                Closed = along, Open = -o, Width = a1 - a0, Height = y1 - y0, Thickness = MathF.Max(0.05f, d1 - d0), Color = color, Default = 0,
+                Closed = along, Open = -o, Width = a1 - a0, Height = y1 - y0, Thickness = Math.Clamp(d1 - d0, 0.05f, farm ? 0.12f : 10f), Color = made == "door" ? color : ext.Materials.TryGetValue(made, out var pm) ? pm.Color : color, Default = 0,
             };
             var lo3 = new Vector3(float.MaxValue); var hi3 = new Vector3(float.MinValue);
             foreach (var (a, d) in new[] { (a0, d0), (a0, d1), (a1, d0), (a1, d1) })

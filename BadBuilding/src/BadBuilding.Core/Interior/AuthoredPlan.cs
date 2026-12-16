@@ -26,7 +26,7 @@ public sealed class AuthoredPlan
     /// "kamienica" (a tenement: staircase, enfilade flats, shops on the ground floor, D48), "office" (D60), "civic" (D61)
     /// or "shop" (a free-standing shop, which may have a way in at the back too, D64) or
     /// "industrial" (a hall with the staff's rooms built into it, D65) or "worship" (a church or a
-    /// mosque, D66). It decides which stairs a
+    /// mosque, D66) or "outbuilding" (a barn, a garage or a row of them: a room behind its doors, D67). It decides which stairs a
     /// plan may have and how the facade's doors are read.</summary>
     public string Archetype { get; set; } = "";
     /// <summary>The frame: its origin (x, z) and u axis (x, z, unit length) in building space; v is u turned a right

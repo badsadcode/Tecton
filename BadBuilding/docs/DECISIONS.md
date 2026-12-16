@@ -1323,3 +1323,26 @@ building's axis, one tall room. Archetype `worship` (`WorshipInterior.cs`); each
   tower or to the loft, a women's gallery, Lutheran churches without confessionals.
 * Safety net (D56): 60 of its 372 buildings changed, inside only: all 57 places of worship, which have interiors now, and
   the 3 abandoned halls, for their broken windows. 239 of 372 have interiors. Accepted with this decision.
+
+## D67 — Farm buildings, garages and the plain style inside: every style has interiors (Tecton, 16 Dec 2026)
+Tom: "Continue with farm buildings, garages and the plain style". `OutbuildingInterior.cs`:
+* **Farm buildings (D27) and garages (D28)**, archetype `outbuilding`: one room behind the doors, kept for what the
+  building is (`Shell.Use`, the first word of its palette): a `barn` with hay, bales and a tractor, clear right through
+  from its big doors; a `stable` with stalls along the long walls; a `greenhouse` with beds of plants; an allotment
+  `hut`; a store room in an outbuilding or a shack. **A row of garages** has a room behind each door, some with a small car.
+* **Big doors are read as doors.** A garage row's doors each have a material of their own (`door0` to `door7`), a barn's
+  are `boards`, as its walls may be, told apart by standing back in their reveal, and a farm hall's are rollers, which
+  open here (a fire station's and a factory's stay shut). The landing outside a door is as wide as the door in this archetype.
+  A barn may have a way in through its back wall, as a shop may (D64).
+* **An outbuilding may be 2.5 m deep inside its walls' lines** where other plans need 3 m: many garages are.
+* **The plain style** stands for whatever no other style does, so it has no plan of its own. Each building tries the plans
+  its use calls for, in order, and takes the first that fits and passes the check: hospitals, town halls, offices and the
+  like the corridor building (D60), a hospital with `ward`s of beds in place of offices; flats and unnamed buildings the
+  block (D33), then the house (D45); small houses the house first; tiny shops one room. A store room is the last resort
+  only up to 120 m² and two storeys: a hospital whose shape fits no plan says so instead.
+* **A greenhouse has a door.** It had a marker for one and an unbroken glass wall.
+* Not yet: U-shaped hospitals with the door in the recess and arms too narrow for a corridor; loading a barn's loft;
+  animals.
+* Safety net (D56): 95 of its 372 buildings changed, inside only (44 plain, 26 garages, 25 farm). 326 of 372 have interiors
+  now. The greenhouse's door changes greenhouses outside, but the set has none: that is covered by its own test.
+  Accepted with this decision.

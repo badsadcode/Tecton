@@ -39,6 +39,8 @@ public sealed record Shell
     public required ulong Seed { get; init; }
     public required string Style { get; init; }
     public string? Type { get; init; }
+    /// <summary>What a farm building or a garage is kept for (D67): "barn", "livestock", "garagerow"…; empty for others.</summary>
+    public string Use { get; init; } = "";
     public required IReadOnlyList<Vector2> Outer { get; init; }
     public required float Datum { get; init; }
     public required float GroundLow { get; init; }
@@ -62,8 +64,8 @@ public sealed record Shell
     /// hose-drying tower), as boxes in plan (min and max x, z): the rooms keep out of them.</summary>
     public IReadOnlyList<(Vector2 Min, Vector2 Max)> Shafts { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses; D66: places of worship).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial", "church", "orthodox_church", "mosque"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house; D60: offices; D61: schools, kindergartens, fire stations; D64: free-standing shops; D65: works and warehouses; D66: places of worship; D67: farm buildings, garages and whatever is plain, which makes every style).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office", "civic", "shop", "industrial", "church", "orthodox_church", "mosque", "farm", "garages", "plain"];
 
     /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
     public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
@@ -78,7 +80,7 @@ public sealed record Shell
         // a church is one room however many storeys the map counts in it (D66)
         bool worship = plan.Style is "church" or "orthodox_church" or "mosque";
         // a house may have one storey (D45), and so may a kindergarten or a village fire station (D61)
-        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop" or "industrial") && !worship) return null;
+        if (plan.Levels.Value < 2 && plan.Style is not ("house" or "civic" or "shop" or "industrial" or "farm" or "garages" or "plain") && !worship) return null;
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         // (a shop's way in may be its shop door alone, D64)
         if (doors.Count == 0 && !(plan.Style == "shop" && b.Markers.Any(m => m.Kind == "shop_entrance"))) return null;
@@ -89,6 +91,8 @@ public sealed record Shell
             Seed = b.Request.Seed,
             Style = plan.Style,
             Type = b.Request.Type,
+            // what a farm building or a garage is (D27, D28): its palette begins with it
+            Use = plan.Style is "farm" or "garages" ? plan.Palette.Split(',')[0] : "",
             Outer = plan.Edges.Where(e => e.Ring == 0).Select(e => e.A).ToList(),
             Datum = plan.Datum,
             GroundLow = plan.GroundLow,
@@ -195,9 +199,13 @@ public sealed record Shell
             var mesh = m.Mesh;
             foreach (var (role, idx) in mesh.Groups)
             {
-                if (!Fills.Contains(role)) continue;
+                // a garage row's doors each have a colour of their own, a barn's are boards (as its walls may be: told apart by
+                // standing back in their reveal), a farm hall's are rollers (D67)
+                string farm = b.Plan?.Style == "farm" && role is "boards" or "roller" ? "door" : b.Plan?.Style == "garages" && role.StartsWith("door", StringComparison.Ordinal) ? "door" : "";
+                bool boards = farm != "" && role == "boards";
+                if (!Fills.Contains(role) && farm == "") continue;
                 // a roller door (D61): the fire station's vehicle doors; a house's garage door isn't read (yet)
-                if (role == "roller" && b.Plan?.Style is not ("civic" or "shop" or "industrial")) continue;
+                if (role == "roller" && b.Plan?.Style is not ("civic" or "shop" or "industrial" or "farm")) continue;
                 // a quad is a fan from its first vertex: its two triangles share their smallest index
                 var quads = new Dictionary<int, (Vector3 Min, Vector3 Max, Vector3 N)>();
                 for (int t = 0; t + 2 < idx.Count; t += 3)
@@ -234,12 +242,13 @@ public sealed record Shell
                             break;
                         }
                     if (best == null) continue;
+                    if (boards && Vector2.Dot(best.A - mid, best.Out) < 0.08f) continue;
                     // its ends along the wall, put back on the wall line (or the set-back wall's)
                     float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);
                     float t0 = Math.Clamp(MathF.Min(ta, tb), 0, best.Length), t1 = Math.Clamp(MathF.Max(ta, tb), 0, best.Length);
                     if (t1 - t0 < 0.2f) continue;
                     // decay (D46): a void where a pane broke is an opening with no glass; where a door went, a doorway
-                    string kind = role != "void" ? role : max.Y - min.Y > 1.8f && b.Plan is { } pl && MathF.Abs((min.Y - pl.Datum) % pl.StoreyHeight) < 0.3f ? "door" : "broken";
+                    string kind = farm != "" ? farm : role != "void" ? role : max.Y - min.Y > 1.8f && b.Plan is { } pl && MathF.Abs((min.Y - pl.Datum) % pl.StoreyHeight) < 0.3f ? "door" : "broken";
                     res.Add(new Opening(best.A + best.Dir * t0 + back, best.A + best.Dir * t1 + back, min.Y, max.Y, kind));
                 }
             }
