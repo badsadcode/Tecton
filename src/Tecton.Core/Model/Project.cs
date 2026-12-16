@@ -15,6 +15,8 @@ public sealed class GeoReference
     /// <summary>The same point as latitude and longitude, for people and tools that don't speak PROJ.</summary>
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    /// <summary>Metres above sea level of the project's y = 0 (terrain heights are relative to it). Null: unknown.</summary>
+    public double? Elevation { get; set; }
     /// <summary>Attribution required by the data's licence, e.g. "© OpenStreetMap contributors, ODbL 1.0".</summary>
     public List<string> Attribution { get; set; } = [];
 }
@@ -68,6 +70,43 @@ public sealed class Project
             ? $"no node with id or name '{idOrName}'"
             : $"{named.Count} nodes are named '{idOrName}' ({string.Join(", ", named.Select(n => n.Id))}): use an id";
         return null;
+    }
+
+    /// <summary>
+    /// The ground height (project y) under a project-space point: the last visible terrain that covers it, else the
+    /// last visible terrain (its edge carries on), else null (no terrain: the ground is each node's own base).
+    /// </summary>
+    public float? GroundAt(Vector2 projectPoint) => GroundSampler()(projectPoint);
+
+    /// <summary>
+    /// <see cref="GroundAt"/> for many points: finds the terrain once, then samples cheaply. Take a new one after the
+    /// project changes.
+    /// </summary>
+    public Func<Vector2, float?> GroundSampler()
+    {
+        var terrains = Walk().Select(e => e.Node).OfType<TerrainNode>().Where(t => t.Columns >= 1 && t.Rows >= 1 && IsShown(t))
+            .Select(t => (T: t, Local: ToNodeSpace(t), Base: BaseHeight(t))).ToList();
+        if (terrains.Count == 0) return _ => null;
+        return q =>
+        {
+            var pick = terrains[^1];
+            var local = pick.Local(q);
+            for (var i = terrains.Count - 1; i >= 0; i--)
+            {
+                var (t, toLocal, _) = terrains[i];
+                var l = toLocal(q);
+                if (l.X >= t.Corner.X && l.Y >= t.Corner.Y && l.X <= t.Corner.X + (t.Columns - 1) * t.Spacing && l.Y <= t.Corner.Y + (t.Rows - 1) * t.Spacing)
+                { pick = terrains[i]; local = l; break; }
+            }
+            return pick.T.HeightAt(local) + pick.Base;
+        };
+    }
+
+    /// <summary>True when the node and all its ancestors are visible.</summary>
+    public bool IsShown(Node n)
+    {
+        for (Node? x = n; x != null; x = ParentOf(x.Id)) if (!x.Visible) return false;
+        return true;
     }
 
     /// <summary>A node's transform composed with its ancestors': plan point (x, z) in the node's space → project space.</summary>

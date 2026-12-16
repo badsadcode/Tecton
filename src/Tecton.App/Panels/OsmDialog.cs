@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Tecton.Geo;
 using Tecton.Model;
 using Tecton.Operations;
+using System.Text.Json;
 
 namespace Tecton.App.Panels;
 
@@ -27,18 +28,54 @@ public sealed class OsmDialog : Window
     private readonly ComboBox _projection = new() { ItemsSource = new[] { "Local, centred on this site", "Baltic Drive (Lambert conformal conic)", "Custom PROJ string" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBox _custom = new() { PlaceholderText = "+proj=tmerc +lat_0=… +lon_0=… +ellps=WGS84", IsVisible = false };
     private readonly CheckBox _streets = new() { Content = "Streets too (buildings face them; not exported)", IsChecked = true };
+    private readonly CheckBox _terrain = new() { Content = "Ground heights too (OpenTopoData: EU-DEM 25 m, SRTM 30 m)", IsChecked = true };
+    private readonly MapView _map = new() { MinHeight = 420 };
+    private readonly TextBox _search = new() { PlaceholderText = "Search a place: \"Próżna, Warszawa\", \"Kazimierz Dolny\"…" };
+    private readonly ComboBox _results = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = PropertiesPanel.Res("GreyBrush") };
     private readonly Button _go = new() { Content = "Import", MinWidth = 100, Classes = { "accent" }, HorizontalContentAlignment = HorizontalAlignment.Center };
 
     public (IOperation Op, OsmImportReport Report)? Result { get; private set; }
+    /// <summary>The user also wants terrain: download it once the import is applied (it needs the project's place).</summary>
+    public bool WantTerrain => _terrain.IsChecked == true;
 
     public OsmDialog(Project project, (double Lat, double Lon)? lookingAt)
     {
         _project = project;
         Title = "Import from OpenStreetMap";
-        Width = 520; SizeToContent = SizeToContent.Height; CanResize = false;
+        Width = 1060; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
-        if (lookingAt is { } ll) _latlon.Text = string.Create(CultureInfo.InvariantCulture, $"{ll.Lat:0.######}, {ll.Lon:0.######}");
+        if (lookingAt is { } ll)
+        {
+            _latlon.Text = string.Create(CultureInfo.InvariantCulture, $"{ll.Lat:0.######}, {ll.Lon:0.######}");
+            _map.Show(ll.Lat, ll.Lon, 16, select: true);
+        }
+        else _map.Show(52.2297, 21.0122, 13);
+        foreach (var site in project.Walk().Select(e => e.Node).OfType<SiteNode>())
+            if (site.Tags.TryGetValue("osm:bbox", out var bbox)) { try { _map.Existing.Add(GeoBox.ParseBbox(bbox)); } catch (FormatException) { } }
+
+        // the map and the fields follow each other
+        _map.SelectedChanged += () =>
+        {
+            if (_map.Selected is not { } sel) return;
+            _latlon.Text = string.Create(CultureInfo.InvariantCulture, $"{sel.Lat:0.######}, {sel.Lon:0.######}");
+            _download.IsChecked = true;
+        };
+        void FromText()
+        {
+            if (TryLatLon(_latlon.Text, out var lat, out var lon)) _map.Show(lat, lon, select: true);
+        }
+        _latlon.LostFocus += (_, _) => FromText();
+        _latlon.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { FromText(); e.Handled = true; } };
+        _radius.TextChanged += (_, _) =>
+        {
+            if (double.TryParse(_radius.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) && r > 0) { _map.Radius = r; _map.InvalidateVisual(); }
+        };
+        _search.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; await Search(); } };
+        _results.SelectionChanged += (_, _) =>
+        {
+            if (_results.SelectedItem is ComboBoxItem { Tag: PlaceSearch.Place pl }) _map.Show(pl.Lat, pl.Lon, 17, select: true);
+        };
 
         var browse = new Button { Content = "Browse…" };
         browse.Click += async (_, _) =>
@@ -56,7 +93,19 @@ public sealed class OsmDialog : Window
         cancel.Click += (_, _) => Close();
 
         var hasGeo = project.Geo?.Projection != null && project.Geo.Latitude != null;
-        Content = new StackPanel
+        var find = new Button { Content = "Find" };
+        find.Click += async (_, _) => await Search();
+        var mapPanel = new DockPanel { Margin = new Thickness(16, 16, 0, 16) };
+        var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6), Children = { Docked(find), _search } };
+        DockPanel.SetDock(searchRow, Dock.Top);
+        DockPanel.SetDock(_results, Dock.Top);
+        var hint = new TextBlock { Text = "Drag to move, wheel to zoom, click to choose the centre. The square is what gets imported.", FontSize = 11.5, Foreground = PropertiesPanel.Res("GreyBrush"), Margin = new Thickness(0, 6, 0, 0) };
+        DockPanel.SetDock(hint, Dock.Bottom);
+        mapPanel.Children.Add(searchRow);
+        mapPanel.Children.Add(_results);
+        mapPanel.Children.Add(hint);
+        mapPanel.Children.Add(new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, BorderBrush = PropertiesPanel.Res("Bg3Brush"), BorderThickness = new Thickness(1), Child = _map });
+        var form = new StackPanel
         {
             Margin = new Thickness(22), Spacing = 8,
             Children =
@@ -75,11 +124,46 @@ public sealed class OsmDialog : Window
                     : Row("Projection", _projection),
                 _custom,
                 _streets,
+                _terrain,
                 _status,
                 new TextBlock { Text = OsmImport.Attribution + ". Downloads ask the OpenStreetMap servers directly.", FontSize = 11, Foreground = PropertiesPanel.Res("GreyBrush"), TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), Children = { _go, cancel } },
             },
         };
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,500") };
+        Grid.SetColumn(form, 1);
+        layout.Children.Add(mapPanel);
+        layout.Children.Add(form);
+        Content = layout;
+    }
+
+    private static bool TryLatLon(string? text, out double lat, out double lon)
+    {
+        lat = lon = 0;
+        var parts = (text ?? "").Split(',', StringSplitOptions.TrimEntries);
+        return parts.Length == 2 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out lat) &&
+               double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lon) && Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180;
+    }
+
+    private async Task Search()
+    {
+        var q = _search.Text?.Trim();
+        if (string.IsNullOrEmpty(q)) return;
+        Say($"Looking for {q}…");
+        try
+        {
+            var found = await PlaceSearch.Find(q);
+            if (found.Count == 0) { Say($"Nothing called \"{q}\" found.", true); return; }
+            _results.ItemsSource = found.Select(f => new ComboBoxItem { Content = f.Name, Tag = f }).ToList();
+            _results.IsVisible = found.Count > 1;
+            _results.SelectedIndex = 0;
+            _map.Show(found[0].Lat, found[0].Lon, 17, select: true);
+            Say(found[0].Name);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or FormatException or KeyNotFoundException)
+        {
+            Say($"Search failed: {e.Message}", true);
+        }
     }
 
     private static Control Docked(Control c) { DockPanel.SetDock(c, Dock.Right); c.Margin = new Thickness(8, 0, 0, 0); return c; }
@@ -110,10 +194,8 @@ public sealed class OsmDialog : Window
             OsmData data;
             if (_download.IsChecked == true)
             {
-                var parts = (_latlon.Text ?? "").Split(',', StringSplitOptions.TrimEntries);
-                if (parts.Length != 2 || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
-                    !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
-                    throw new FormatException("the centre should be latitude, longitude, e.g. 52.2368, 21.0040 (right-click a spot on openstreetmap.org to copy one)");
+                if (!TryLatLon(_latlon.Text, out var lat, out var lon))
+                    throw new FormatException("click the map, or type latitude, longitude: e.g. 52.2368, 21.0040");
                 if (!double.TryParse(_radius.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) || r <= 0 || r > OsmDownload.MaxRadius)
                     throw new FormatException($"the radius should be 1 to {OsmDownload.MaxRadius} metres");
                 box = GeoBox.Around(lat, lon, r);

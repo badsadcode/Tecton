@@ -65,9 +65,11 @@ public static class Cli
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--json]",
             "Draw a picture of the project (no GPU or window needed)", RenderCmd),
         new("osm", "tecton osm import <file.tct> (--osm <data.osm> | --around <lat,lon> [--radius 150] | --bbox <minlon,minlat,maxlon,maxlat>)\n" +
-                   "             [--name <site>] [--projection \"<PROJ>\" | --baltic-drive] [--no-streets] [--server osm|overpass|<url>] [--json]\n" +
+                   "             [--name <site>] [--projection \"<PROJ>\" | --baltic-drive] [--no-streets] [--terrain] [--server osm|overpass|<url>] [--json]\n" +
                    "       tecton osm refresh <file.tct> (--osm <data.osm> | --download) [--add-new] [--server ...] [--json]",
             "Import real buildings and streets from OpenStreetMap, or bring imported ones up to date without losing edits", Osm),
+        new("terrain", "tecton terrain <file.tct> [--spacing 20] [--margin 30] [--server <opentopodata url>] [--datasets eudem25m,srtm30m] [--json]",
+            "Download ground heights for the project's area (needs its place on Earth); buildings then stand on the slope", TerrainCmd),
         new("geo", "tecton geo <file.tct> (--latlon <lat,lon> | --xz <x,z>) [--json]", "Convert between latitude/longitude and project coordinates", GeoCmd),
         new("styles", "tecton styles [--json]", "List the building styles", Styles),
         new("properties", "tecton properties [--kind <site|group|building>] [--json]", "List the properties 'set' understands", PropertiesCmd),
@@ -486,6 +488,7 @@ public static class Cli
         {
             var around = a.Option("around"); var bbox = a.Option("bbox"); var radiusText = a.Option("radius");
             var name = a.Option("name"); var projection = a.Option("projection"); var bd = a.Flag("baltic-drive"); var noStreets = a.Flag("no-streets");
+            var withTerrain = a.Flag("terrain");
             Geo.GeoBox? box = null;
             if (around != null)
             {
@@ -501,6 +504,7 @@ public static class Cli
             a.RejectUnknown();
             var (op, r) = Geo.OsmImport.Import(p, data, new Geo.OsmImportOptions { Name = name, Area = box, Projection = projection, Streets = !noStreets });
             Change(p, path, op);
+            if (withTerrain) DownloadTerrain(p, path, c, 20, 30, Geo.Elevation.DefaultServer, Geo.Elevation.DefaultDatasets);
             c.Emit(new { Ok = true, Site = r.SiteId, r.Buildings, r.Parts, r.Streets, r.Skipped, r.Projection, Geo = p.Geo });
             c.Line($"Imported {r.Buildings} building(s) ({r.Parts} part(s)) and {r.Streets} street(s) into site {r.SiteId}.");
             c.Line($"Projection: {r.Projection}");
@@ -532,6 +536,35 @@ public static class Cli
             return Exit.Ok;
         }
         throw new UsageException($"'{sub}' is not import or refresh");
+    }
+
+    private static Model.TerrainNode DownloadTerrain(Project p, string path, Ctx c, float spacing, float margin, string server, string datasets)
+    {
+        var extent = Geo.Elevation.Extent(p, margin) ?? throw new OperationException("nothing in the project to put terrain under");
+        var progress = new Progress<string>(m => c.Line(m));
+        try
+        {
+            var (op, t) = Geo.Elevation.DownloadAsync(p, extent.Min, extent.Max, spacing, server, datasets, progress).GetAwaiter().GetResult();
+            Change(p, path, op);
+            c.Line(string.Create(CultureInfo.InvariantCulture, $"Terrain {t.Id}: {t.Columns} × {t.Rows} heights every {t.Spacing:0.#} m, {t.Heights.Min():0.0} to {t.Heights.Max():0.0} m above the datum ({p.Geo!.Elevation:0} m above sea level)."));
+            return t;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new IOException($"elevation download failed: {e.Message}", e); }
+    }
+
+    private static int TerrainCmd(Args a, Ctx c)
+    {
+        var path = a.At(0, "the project file");
+        var p = Load(path);
+        float F(string name, float def) => a.Option(name) is { } v
+            ? (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) && f > 0 ? f : throw new UsageException($"--{name} must be a positive number"))
+            : def;
+        var spacing = F("spacing", 20); var margin = F("margin", 30);
+        var server = a.Option("server") ?? Geo.Elevation.DefaultServer; var datasets = a.Option("datasets") ?? Geo.Elevation.DefaultDatasets;
+        a.RejectUnknown();
+        var t = DownloadTerrain(p, path, c, spacing, margin, server, datasets);
+        c.Emit(new { Ok = true, t.Id, t.Columns, t.Rows, t.Spacing, Min = t.Heights.Min(), Max = t.Heights.Max(), Datum = p.Geo!.Elevation, t.Dataset });
+        return Exit.Ok;
     }
 
     private static int GeoCmd(Args a, Ctx c)

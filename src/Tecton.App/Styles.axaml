@@ -64,6 +64,18 @@
     <Setter Property="Foreground" Value="#2d353b" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <!-- Fluent's template sets its own text colour; an accent button's text must stay dark on green -->
+  <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="#2d353b" />
+    <Setter Property="Background" Value="{StaticResource GreenBrush}" />
+  </Style>
+  <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="#232a2e" />
+    <Setter Property="Background" Value="#b8d08f" />
+  </Style>
+  <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
   <Style Selector="GridSplitter">
     <Setter Property="Background" Value="Transparent" />
   </Style>

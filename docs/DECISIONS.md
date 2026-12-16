@@ -156,3 +156,29 @@ conflict. Buildings gone from OSM are reported, never deleted; new ones are repo
 sources are therefore implicit (a fact equal to what the tags said is "from OSM") rather than stored, which keeps
 the file simple. The fingerprint covers exactly what is stored (position and outline, bit for bit), so it never
 flickers on rounding. A refresh is one undo step, and the app shows the report before applying anything.
+
+## T21 — Terrain informs buildings; it isn't sculpted or exported
+A `terrain` node is a regular grid of heights (metres above the project's datum, `geo.elevation`, set to the lowest
+height rounded down when the first terrain arrives). Buildings sample it under every outline corner and pass the
+heights to BadBuilding (its D5: the ground floor on the high side, the plinth down to the low side); streets,
+outlines, handles and the drawing tool follow it; it is drawn in the viewport and in renders. It is never exported
+and Tecton has no tools to sculpt it (concept §5, §7, §16: terrain is the game's or another tool's). Heights live in
+the project file on one line, to the centimetre, so a project stays a single readable file.
+Heights are downloaded from OpenTopoData (EU-DEM 25 m in Europe, SRTM 30 m elsewhere; any compatible server can be
+named). The public service takes 100 points a request and one request a second, so Tecton paces its requests and caps
+a grid at 2,500 samples, widening the spacing when needed. The terrain covers the buildings plus a margin, not the
+streets: imported roads run on for kilometres. A footprint too small to build is now a warning, not an error: real
+map data always has a few kiosks, and they shouldn't block an export.
+
+## T22 — The map picker uses OSM tiles politely
+The import dialog shows an OpenStreetMap tile map to pick the centre (and a Nominatim search to find a place by
+name). Following the OSM tile and Nominatim usage policies: Tecton identifies itself, caches tiles on disk for a
+week, fetches only what is on screen (at most four at a time), never prefetches, and always shows "© OpenStreetMap
+contributors". `TECTON_TILE_URL` points it at another tile server (a company's own, or a commercial one) for heavier
+use. Drawn on Avalonia's own drawing context: no map library needed for a picker.
+
+## T23 — Shops where the map has them
+Shop nodes (`shop=*` and shop-like amenities: cafés, pharmacies, banks, kantors…) inside or within 4 m of an outline
+become that building's `shops`, which BadBuilding uses to place shop fronts (its D10). Where an imported area has no
+shop nodes at all, `shops` stays unset and BadBuilding keeps guessing; where it has some, a building without one
+really has none.

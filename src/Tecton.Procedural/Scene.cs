@@ -35,7 +35,67 @@ public static class Scene
         sb.Append(System.Text.Json.JsonSerializer.Serialize<Node>(b, Serialization.ProjectFile.Options));
         sb.Append('|').Append(p.BaseHeight(b)).Append('|').Append(p.TotalRotation(b)).Append('|').Append(p.ToProjectSpace(b)(Vector2.Zero));
         foreach (var n in req.Neighbours) { sb.Append('|'); foreach (var q in n.Points) sb.Append(q.X).Append(',').Append(q.Y).Append(';'); }
+        foreach (var s in req.Streets) { sb.Append("|s"); foreach (var q in s.Points) sb.Append(q.X).Append(',').Append(q.Y).Append(';'); }
+        sb.Append("|g"); foreach (var g in req.Ground) sb.Append(g).Append(';');
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    /// <summary>A terrain grid as triangles in project space, earth-coloured, a little darker in the hollows.</summary>
+    public static SceneMesh Terrain(Project p, TerrainNode t)
+    {
+        var toProject = p.ToProjectSpace(t);
+        var baseY = p.BaseHeight(t);
+        float lo = t.Heights.Length > 0 ? t.Heights.Min() : 0, hi = t.Heights.Length > 0 ? t.Heights.Max() : 1;
+        Vector3 P(int c, int r)
+        {
+            var q = toProject(t.Corner + new Vector2(c * t.Spacing, r * t.Spacing));
+            return new Vector3(q.X, t.Heights[r * t.Columns + c] + baseY, q.Y);
+        }
+        var low = new Vector3(0.075f, 0.10f, 0.065f); var high = new Vector3(0.13f, 0.15f, 0.10f);
+        var verts = new List<float>((t.Columns - 1) * (t.Rows - 1) * 54);
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        void Tri(Vector3 a, Vector3 b, Vector3 c)
+        {
+            // counter-clockwise seen from above, like every face Tecton draws (the viewport culls the other side)
+            var n = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            if (n.Y < 0) { n = -n; (b, c) = (c, b); }
+            foreach (var v in new[] { a, b, c })
+            {
+                var col = Vector3.Lerp(low, high, hi > lo ? (v.Y - baseY - lo) / (hi - lo) : 0.5f);
+                verts.AddRange([v.X, v.Y, v.Z, n.X, n.Y, n.Z, col.X, col.Y, col.Z]);
+                min = Vector3.Min(min, v); max = Vector3.Max(max, v);
+            }
+        }
+        if (t.Columns >= 2 && t.Rows >= 2 && t.Heights.Length >= t.Columns * t.Rows)
+            for (var r = 0; r + 1 < t.Rows; r++)
+                for (var c = 0; c + 1 < t.Columns; c++)
+                {
+                    Tri(P(c, r), P(c + 1, r), P(c + 1, r + 1));
+                    Tri(P(c, r), P(c + 1, r + 1), P(c, r + 1));
+                }
+        var key = string.Join(',', t.Corner.X, t.Corner.Y, t.Spacing, t.Columns, t.Rows, t.Heights.Length > 0 ? t.Heights.Sum() : 0, baseY, p.TotalRotation(t), toProject(Vector2.Zero));
+        return new SceneMesh { NodeId = t.Id, Key = key, Vertices = [.. verts], Min = min, Max = max, Ok = true, Summary = $"terrain {t.Columns} × {t.Rows}, every {t.Spacing:0.#} m" };
+    }
+
+    /// <summary>A street's centre line in project space, split every few metres and lifted onto the ground.</summary>
+    public static List<Vector3> StreetLine(Project p, StreetNode s, float step = 8, Func<Vector2, float?>? ground = null)
+    {
+        ground ??= p.GroundSampler();
+        var pts = s.Points.Select(p.ToProjectSpace(s)).ToList();
+        var y0 = p.BaseHeight(s);
+        var outp = new List<Vector3>();
+        for (var i = 0; i < pts.Count; i++)
+        {
+            var a = pts[i];
+            var steps = i + 1 < pts.Count ? Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(a, pts[i + 1]) / step)) : 1;
+            for (var k = 0; k < steps; k++)
+            {
+                if (i + 1 >= pts.Count && k > 0) break;
+                var q = i + 1 < pts.Count ? Vector2.Lerp(a, pts[i + 1], (float)k / steps) : a;
+                outp.Add(new Vector3(q.X, (ground(q) ?? y0) + 0.03f, q.Y));
+            }
+        }
+        return outp;
     }
 
     public static SceneMesh Build(Project p, BuildingNode b, string key)

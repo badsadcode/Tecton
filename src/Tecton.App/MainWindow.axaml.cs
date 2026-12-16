@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         MenuVariants.Click += (_, _) => Duplicate(variants: true);
         MenuSelectAll.Click += (_, _) => SelectAll();
         MenuAddReference.Click += async (_, _) => await AddReference();
+        MenuAddTerrain.Click += async (_, _) => await AddTerrain();
         BtnDuplicate.Click += (_, _) => Duplicate(variants: false);
         MenuReroll.Click += (_, _) => Reroll();
         MenuDraw.Click += (_, _) => View.SetTool(Tool.DrawFootprint);
@@ -423,6 +424,27 @@ public partial class MainWindow : Window
         {
             _doc.Select(null);
             View.FrameAll();
+            if (dlg.WantTerrain) await AddTerrain();
+        }
+    }
+
+    /// <summary>Downloads ground heights under everything in the project (a separate undo step from the import).</summary>
+    private async Task AddTerrain()
+    {
+        var p = _doc.Project;
+        if (Geo.Elevation.Extent(p) is not { } extent) { Say("Nothing to put terrain under yet."); return; }
+        var old = p.Walk().Select(e => e.Node).OfType<TerrainNode>().ToList();
+        try
+        {
+            var progress = new Progress<string>(m => Say($"Ground heights: {m}"));
+            var (op, t) = await Geo.Elevation.DownloadAsync(p, extent.Min, extent.Max, 15, progress: progress);
+            // a new terrain replaces the old one in the same step
+            IOperation step = old.Count == 0 ? op : new Batch("replace terrain", [.. old.Select(o => (IOperation)new RemoveNode(o.Id)), op]);
+            Run(step, string.Create(CultureInfo.InvariantCulture, $"Ground heights added: {t.Columns} × {t.Rows} every {t.Spacing:0.#} m, {t.Heights.Max() - t.Heights.Min():0.#} m from lowest to highest."));
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationException or System.Text.Json.JsonException or KeyNotFoundException)
+        {
+            Say($"Couldn't get ground heights: {e.Message}");
         }
     }
 

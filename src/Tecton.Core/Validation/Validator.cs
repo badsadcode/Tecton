@@ -25,6 +25,8 @@ public static class Validator
             else if (!seen.Add(n.Id)) issues.Add(new(Severity.Error, "node.duplicate_id", n.Id, $"id '{n.Id}' is used more than once"));
             if (parent != null && !parent.IsContainer) issues.Add(new(Severity.Error, "node.bad_parent", n.Id, $"a {parent.Kind} cannot hold other nodes"));
             if (n is BuildingNode b) CheckBuilding(b, issues);
+            if (n is TerrainNode tn && (tn.Columns < 2 || tn.Rows < 2 || tn.Heights.Length != tn.Columns * tn.Rows || tn.Spacing <= 0))
+                issues.Add(new(Severity.Error, "terrain.grid", tn.Id, $"{tn.Name}: the grid needs at least 2 × 2 heights, {tn.Columns} × {tn.Rows} = {tn.Columns * tn.Rows}, and a spacing above 0"));
             if (n is StreetNode st && st.Points.Count < 2)
                 issues.Add(new(Severity.Error, "street.too_few_points", st.Id, $"{st.Name}: a street needs at least 2 points"));
             if (n is ReferenceNode r)
@@ -81,7 +83,7 @@ public static class Validator
         if (outer.Count < 3) { Add(Severity.Error, "footprint.too_few_points", $"the footprint has {outer.Count} points, it needs at least 3"); return; }
         if (Plan.SelfIntersects(outer)) Add(Severity.Error, "footprint.self_intersecting", "the footprint crosses itself");
         var area = Plan.Area(outer);
-        if (area < 4f) Add(Severity.Error, "footprint.too_small", $"the footprint is {area:0.##} m², under 4 m²");
+        if (area < 4f) Add(Severity.Warning, "footprint.too_small", $"the footprint is {area:0.##} m², under 4 m²: too small to build, it will be skipped");
         for (var i = 0; i < b.Footprint.Holes.Count; i++)
         {
             var h = b.Footprint.Holes[i];

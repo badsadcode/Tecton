@@ -186,6 +186,18 @@ public static class OsmImport
             Tags = { ["osm:bbox"] = area.ToBbox() },
         };
         var toSite = newSite ? (Func<Vector2, Vector2>)(v => v) : p.ToNodeSpace(site);
+        // ---- shops: where the map has any, every building learns which it has (none counts too); where it has none,
+        // the generator keeps guessing (BadBuilding D10)
+        var shopPoints = d.Nodes.Values.Where(n => IsShop(n.Tags)).Select(n => plan(n.Lat, n.Lon)).ToList();
+        void AddShops(BuildingNode bn)
+        {
+            if (shopPoints.Count == 0) return;
+            var ring = bn.Footprint.Outer.Select(q => q + new Vector2(bn.Transform.Position.X, bn.Transform.Position.Z)).ToList();
+            bn.Shops = shopPoints.Select(toSite)
+                .Where(q => Geometry.Plan.Contains(ring, q) || Geometry.Plan.DistanceToRing(ring, q) < 4)
+                .Select(q => Round3(q - new Vector2(bn.Transform.Position.X, bn.Transform.Position.Z))).ToList();
+        }
+
         var add = new List<Node>();
         int buildings = 0, partCount = 0;
 
@@ -202,6 +214,7 @@ public static class OsmImport
                 foreach (var part in ps.OrderByDescending(x => Geometry.Plan.Area(x.Outers[0])))
                 {
                     var pb = MakeBuilding(part, NewId("building"), toSite, d, plan);
+                    AddShops(pb);
                     pb.Tags["osm:part_of"] = Key(f.Type, f.Id);
                     number++;
                     if (pb.Name.StartsWith("Part ")) pb.Name = $"{group.Name} · part {number}";
@@ -217,13 +230,14 @@ public static class OsmImport
                 {
                     var single = f with { Outers = [f.Outers[i]], Inners = f.Inners.Where(h => Geometry.Plan.Contains(f.Outers[i], h[0])).ToList() };
                     var bn = MakeBuilding(single, NewId("building"), toSite, d, plan);
+                    AddShops(bn);
                     if (f.Outers.Count > 1) { bn.Name += $" ({i + 1})"; if (i > 0) { bn.Source.Osm = null; bn.Source.Note = $"another part of {Key(f.Type, f.Id)}"; } }
                     add.Add(bn);
                 }
                 buildings++;
             }
         }
-        foreach (var part in loose) { add.Add(MakeBuilding(part, NewId("building"), toSite, d, plan)); partCount++; }
+        foreach (var part in loose) { var lb = MakeBuilding(part, NewId("building"), toSite, d, plan); AddShops(lb); add.Add(lb); partCount++; }
 
         // ---- streets, as context
         var streets = 0;
@@ -262,6 +276,12 @@ public static class OsmImport
 
     internal sealed record Feature(string Type, long Id, string Kind, IReadOnlyDictionary<string, string> Tags, int? Version,
         List<List<Vector2>> Outers, List<List<Vector2>> Inners, IReadOnlyList<long> WayNodes);
+
+    private static readonly HashSet<string> ShopAmenities = ["pharmacy", "cafe", "restaurant", "bank", "bar", "pub", "fast_food", "post_office", "bureau_de_change", "ice_cream"];
+
+    /// <summary>A shop on the map: shop=*, or a shop-like amenity (a café, a pharmacy, a bank, a kantor…).</summary>
+    internal static bool IsShop(IReadOnlyDictionary<string, string> t) =>
+        (t.TryGetValue("shop", out var s) && s != "no" && s != "vacant") || (t.TryGetValue("amenity", out var a) && ShopAmenities.Contains(a));
 
     /// <summary>"building", "part", or null for anything else (building=no is not a building).</summary>
     internal static string? Kind(IReadOnlyDictionary<string, string> t) =>

@@ -51,6 +51,7 @@ public sealed class Transform
 [JsonDerivedType(typeof(BuildingNode), "building")]
 [JsonDerivedType(typeof(ReferenceNode), "reference")]
 [JsonDerivedType(typeof(StreetNode), "street")]
+[JsonDerivedType(typeof(TerrainNode), "terrain")]
 public abstract class Node
 {
     [JsonPropertyOrder(-10)] public required string Id { get; set; }
@@ -64,7 +65,7 @@ public abstract class Node
     [JsonPropertyOrder(-4)] public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyOrder(100)] public List<Node> Children { get; set; } = [];
 
-    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", StreetNode => "street", _ => "node" };
+    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", StreetNode => "street", TerrainNode => "terrain", _ => "node" };
     /// <summary>Whether this kind may hold children (a building's parts are not nodes yet).</summary>
     [JsonIgnore] public bool IsContainer => this is SiteNode or GroupNode;
 }
@@ -137,6 +138,9 @@ public sealed class BuildingNode : Node
     public BuildingFacts Facts { get; set; } = new();
     public GeneratorSettings Generator { get; set; } = new();
     public List<EntranceDef> Entrances { get; set; } = [];
+    /// <summary>Shops mapped in or at the building (plan points in its own space). Null: not known, the generator
+    /// guesses; empty: known to have none.</summary>
+    public List<System.Numerics.Vector2>? Shops { get; set; }
 }
 
 /// <summary>
@@ -165,4 +169,38 @@ public sealed class StreetNode : Node
     public List<System.Numerics.Vector2> Points { get; set; } = [];
     /// <summary>Half the width of the carriageway, metres.</summary>
     public float HalfWidth { get; set; } = 4;
+}
+
+/// <summary>
+/// The ground's shape: a regular grid of heights (concept §5, §7: the studio authors on the ground, it doesn't
+/// sculpt it). Buildings stand on it (their outline corners are sampled), streets and outlines follow it. Heights are
+/// metres relative to the project's datum (<see cref="GeoReference.Elevation"/>). The grid is in the node's own space:
+/// <see cref="Corner"/> is the north-west (lowest x, lowest z) sample, rows run south (+z), columns east (+x).
+/// Not exported: terrain belongs to the game or another tool; it only informs the buildings.
+/// </summary>
+public sealed class TerrainNode : Node
+{
+    public System.Numerics.Vector2 Corner { get; set; }
+    /// <summary>Metres between samples.</summary>
+    public float Spacing { get; set; } = 20;
+    public int Columns { get; set; }
+    public int Rows { get; set; }
+    /// <summary>Row by row from the north, <see cref="Columns"/> × <see cref="Rows"/> values, centimetres precision.</summary>
+    [JsonConverter(typeof(Serialization.HeightsConverter))]
+    public float[] Heights { get; set; } = [];
+    /// <summary>Where the heights came from (dataset, date): shown to people, never interpreted.</summary>
+    public string? Dataset { get; set; }
+
+    /// <summary>The height at a point in the node's space: bilinear between samples, the edge value outside.</summary>
+    public float HeightAt(System.Numerics.Vector2 p)
+    {
+        if (Columns < 1 || Rows < 1 || Heights.Length < Columns * Rows) return 0;
+        var fx = Math.Clamp((p.X - Corner.X) / Spacing, 0, Columns - 1);
+        var fz = Math.Clamp((p.Y - Corner.Y) / Spacing, 0, Rows - 1);
+        int x0 = (int)MathF.Floor(fx), z0 = (int)MathF.Floor(fz);
+        int x1 = Math.Min(x0 + 1, Columns - 1), z1 = Math.Min(z0 + 1, Rows - 1);
+        float tx = fx - x0, tz = fz - z0;
+        float H(int x, int z) => Heights[z * Columns + x];
+        return (H(x0, z0) * (1 - tx) + H(x1, z0) * tx) * (1 - tz) + (H(x0, z1) * (1 - tx) + H(x1, z1) * tx) * tz;
+    }
 }

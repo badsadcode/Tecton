@@ -68,6 +68,17 @@ public static class Bridge
             streets.Add(new BB.Model.StreetLine(pts.Select(toLocal).ToList(), st.HalfWidth));
         }
 
+        // The ground under every outline corner, in the building's own height (BadBuilding D5: the ground floor sits on
+        // the high side, the plinth reaches down to the low side). No terrain: flat, as always.
+        var baseY = p.BaseHeight(b);
+        var ground = new List<float>();
+        var sample = p.GroundSampler();
+        foreach (var q in b.Footprint.Outer.Select(toProject))
+        {
+            if (sample(q) is not { } g) { ground.Clear(); break; }
+            ground.Add(MathF.Round(g - baseY, 3));
+        }
+
         return new BB.Model.BuildingRequest
         {
             Id = osm != null ? $"osm:{osm.Type[0]}{osm.Id}" : $"tecton:{b.Id}",
@@ -90,6 +101,8 @@ public static class Bridge
             Entrances = b.Entrances.Select(e => new BB.Model.Entrance(e.Position, e.Kind)).ToList(),
             Neighbours = neighbours,
             Streets = streets,
+            Ground = ground,
+            Shops = b.Shops?.ToList(),
             // Facts on an OSM building are mapped data unless the author changed them; until facts carry their own
             // source (roadmap), an OSM building's facts count as mapped, everything else as the author's request.
             FromOsm = b.Source.Origin == Origin.Osm,

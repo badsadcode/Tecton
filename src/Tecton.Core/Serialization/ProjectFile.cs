@@ -146,3 +146,22 @@ public static class ProjectFile
         return a;
     }
 }
+
+/// <summary>Terrain heights on one line, to the centimetre: a 50 × 50 grid stays one readable line, not 2,500.</summary>
+public sealed class HeightsConverter : JsonConverter<float[]>
+{
+    public override float[] Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o)
+    {
+        if (r.TokenType != JsonTokenType.StartArray) throw new JsonException("expected an array of heights");
+        var list = new List<float>();
+        while (r.Read() && r.TokenType != JsonTokenType.EndArray)
+        {
+            if (r.TokenType != JsonTokenType.Number) throw new JsonException("expected a number");
+            list.Add(r.GetSingle());
+        }
+        return [.. list];
+    }
+
+    public override void Write(Utf8JsonWriter w, float[] v, JsonSerializerOptions o) =>
+        w.WriteRawValue("[" + string.Join(", ", v.Select(h => MathF.Round(h, 2).ToString("0.##", CultureInfo.InvariantCulture))) + "]", skipInputValidation: true);
+}

@@ -50,6 +50,7 @@
             <MenuItem x:Name="MenuAddGroup" Header="_Group" />
             <Separator />
             <MenuItem x:Name="MenuAddReference" Header="_Reference image…" />
+            <MenuItem x:Name="MenuAddTerrain" Header="_Terrain from elevation data" />
           </MenuItem>
           <MenuItem Header="_View">
             <MenuItem x:Name="MenuPersp" Header="_Perspective" InputGesture="P" />

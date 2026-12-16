@@ -31,6 +31,7 @@ public static class Renderer
     public static (byte[] Png, List<SceneMesh> Meshes) Render(Project p, RenderOptions o)
     {
         var meshes = Bridge.Buildings(p).Where(b => b.Footprint.Outer.Count >= 3).Select(b => Scene.Build(p, b, "")).ToList();
+        var terrains = p.Walk().Select(e => e.Node).OfType<TerrainNode>().Where(p.IsShown).Select(t => Scene.Terrain(p, t)).ToList();
         int s = Math.Clamp(o.Samples, 1, 4), w = o.Width * s, h = o.Height * s;
         var aspect = (float)w / h;
 
@@ -77,39 +78,26 @@ public static class Renderer
             depth[i] = clip.Z / clip.W + 1e-4f;
         }
 
-        // Streets: flat ribbons on the ground, under the buildings.
+        var sun = Vector3.Normalize(new Vector3(0.45f, 0.82f, 0.36f));
+
+        // Terrain first, then the streets on it (a little above, so they win the depth test), then the buildings.
+        foreach (var m in terrains) Shade(m, cam, sun, vp, w, h, color, depth);
+        var ground = p.GroundSampler();
         foreach (var (n, _) in p.Walk())
         {
             if (n is not StreetNode st || st.Points.Count < 2 || !Bridge.Shown(p, st)) continue;
-            var pts = st.Points.Select(p.ToProjectSpace(st)).ToList();
-            var y = p.BaseHeight(st) + 0.02f;
+            var pts = Scene.StreetLine(p, st, ground: ground);
             for (var i = 0; i + 1 < pts.Count; i++)
             {
-                var d = pts[i + 1] - pts[i];
+                var d = new Vector2(pts[i + 1].X - pts[i].X, pts[i + 1].Z - pts[i].Z);
                 if (d.LengthSquared() < 1e-6f) continue;
-                var nrm = Vector2.Normalize(new Vector2(-d.Y, d.X)) * st.HalfWidth;
-                Vector3 V(Vector2 q) => new(q.X, y, q.Y);
-                Triangle(V(pts[i] + nrm), V(pts[i] - nrm), V(pts[i + 1] - nrm), Road, vp, w, h, color, depth);
-                Triangle(V(pts[i] + nrm), V(pts[i + 1] - nrm), V(pts[i + 1] + nrm), Road, vp, w, h, color, depth);
+                var off = Vector2.Normalize(new Vector2(-d.Y, d.X)) * st.HalfWidth;
+                var o3 = new Vector3(off.X, 0.05f, off.Y); var o3b = new Vector3(-off.X, 0.05f, -off.Y);
+                Triangle(pts[i] + o3, pts[i] + o3b, pts[i + 1] + o3b, Road, vp, w, h, color, depth);
+                Triangle(pts[i] + o3, pts[i + 1] + o3b, pts[i + 1] + o3, Road, vp, w, h, color, depth);
             }
         }
-
-        var sun = Vector3.Normalize(new Vector3(0.45f, 0.82f, 0.36f));
-        foreach (var m in meshes)
-        {
-            var v = m.Vertices;
-            for (var t = 0; t + 26 < v.Length; t += 27)
-            {
-                var n = Vector3.Normalize(new Vector3(v[t + 3], v[t + 4], v[t + 5]));
-                var p0 = new Vector3(v[t], v[t + 1], v[t + 2]); var p1 = new Vector3(v[t + 9], v[t + 10], v[t + 11]); var p2 = new Vector3(v[t + 18], v[t + 19], v[t + 20]);
-                if (Vector3.Dot(n, cam.Orthographic ? Vector3.Normalize(cam.Eye - cam.Target) : cam.Eye - p0) <= 0) continue;   // back face
-                var col = new Vector3(v[t + 6], v[t + 7], v[t + 8]);
-                var ambient = Vector3.Lerp(new Vector3(0.30f, 0.31f, 0.27f), new Vector3(0.78f, 0.84f, 0.80f), n.Y * 0.5f + 0.5f) * 0.55f;
-                var lit = col * (ambient + new Vector3(1f, 0.96f, 0.88f) * MathF.Max(Vector3.Dot(n, sun), 0) * 0.85f);
-                lit = new Vector3(MathF.Pow(lit.X, 1 / 2.2f), MathF.Pow(lit.Y, 1 / 2.2f), MathF.Pow(lit.Z, 1 / 2.2f));
-                Triangle(p0, p1, p2, lit, vp, w, h, color, depth);
-            }
-        }
+        foreach (var m in meshes) Shade(m, cam, sun, vp, w, h, color, depth);
 
         // Down-sample and encode.
         var rgb = new byte[o.Width * o.Height * 3];
@@ -123,6 +111,22 @@ public static class Renderer
             rgb[k] = ToByte(acc.X); rgb[k + 1] = ToByte(acc.Y); rgb[k + 2] = ToByte(acc.Z);
         }
         return (Png(o.Width, o.Height, rgb), meshes);
+    }
+
+    private static void Shade(SceneMesh m, Camera cam, Vector3 sun, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth)
+    {
+        var v = m.Vertices;
+        for (var t = 0; t + 26 < v.Length; t += 27)
+        {
+            var n = Vector3.Normalize(new Vector3(v[t + 3], v[t + 4], v[t + 5]));
+            var p0 = new Vector3(v[t], v[t + 1], v[t + 2]); var p1 = new Vector3(v[t + 9], v[t + 10], v[t + 11]); var p2 = new Vector3(v[t + 18], v[t + 19], v[t + 20]);
+            if (Vector3.Dot(n, cam.Orthographic ? Vector3.Normalize(cam.Eye - cam.Target) : cam.Eye - p0) <= 0) continue;   // back face
+            var col = new Vector3(v[t + 6], v[t + 7], v[t + 8]);
+            var ambient = Vector3.Lerp(new Vector3(0.30f, 0.31f, 0.27f), new Vector3(0.78f, 0.84f, 0.80f), n.Y * 0.5f + 0.5f) * 0.55f;
+            var lit = col * (ambient + new Vector3(1f, 0.96f, 0.88f) * MathF.Max(Vector3.Dot(n, sun), 0) * 0.85f);
+            lit = new Vector3(MathF.Pow(lit.X, 1 / 2.2f), MathF.Pow(lit.Y, 1 / 2.2f), MathF.Pow(lit.Z, 1 / 2.2f));
+            Triangle(p0, p1, p2, lit, vp, w, h, color, depth);
+        }
     }
 
     private static void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 col, Matrix4x4 vp, int w, int h, Vector3[] color, float[] depth)

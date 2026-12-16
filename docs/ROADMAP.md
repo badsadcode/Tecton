@@ -51,8 +51,12 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - [x] Refresh that keeps edits and reports conflicts, gone and new buildings (T20).
 - [x] Exports say which OSM feature each model replaces, and which building a part belongs to.
 - [x] App: File › Import from OpenStreetMap (Ctrl+I) and Refresh, with a report before applying. 97 tests.
-- [ ] Next: pick the area on an actual map in the app; `.osm.pbf` files; ground heights (terrain sampling from a
-      DEM or the game); shop nodes for shop fronts (BadBuilding D10); neighbours outside the imported area.
+- [x] Pick the area on a map in the app, with place search (T22).
+- [x] Terrain: heights downloaded (OpenTopoData: EU-DEM, SRTM), buildings standing on slopes, everything following
+      the ground in the viewport and renders (T21); `tecton terrain`, `osm import --terrain`, Add › Terrain.
+- [x] Shops from the map decide shop fronts (T23). 108 tests.
+- [ ] Next: `.osm.pbf` files; terrain from a local DEM (GeoTIFF/ASCII grid) or from Baltic Drive's own heights;
+      neighbours outside the imported area; picking streets in the viewport.
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.

@@ -127,6 +127,11 @@ public sealed class ViewportControl : Panel
         _folder = folder;
         _selection = [.. selection];
         RefreshReferences();
+        _ground = project.GroundSampler();
+        _terrainMeshes.Clear();
+        foreach (var t in project.Walk().Select(e => e.Node).OfType<TerrainNode>().Where(project.IsShown))
+            _terrainMeshes.Add(Scene.Terrain(project, t));
+        _hasTerrain = _terrainMeshes.Count > 0;
         var wanted = new Dictionary<string, string>();
         foreach (var b in Bridge.Buildings(project))
             if (b.Footprint.Outer.Count >= 3) wanted[b.Id] = Scene.Key(project, b);
@@ -166,12 +171,16 @@ public sealed class ViewportControl : Panel
     public void SetSelection(IReadOnlyList<string> ids)
     {
         _selection = [.. ids];
+        _static = null;
         Publish();
     }
 
+    private readonly List<SceneMesh> _terrainMeshes = [];
+
     private void Publish()
     {
-        _gl.SetMeshes(_cache.Values.ToList());
+        _static = null;
+        _gl.SetMeshes(_cache.Values.Concat(_terrainMeshes).ToList());
         _gl.SetHighlight(Highlighted());
         RebuildLines();
     }
@@ -310,6 +319,23 @@ public sealed class ViewportControl : Panel
         return Camera.Ray((float)(p.X / w), (float)(p.Y / h), w / h);
     }
 
+    /// <summary>Where a ray meets the ground: the terrain if there is one (a few steps of ray against the height under
+    /// the last guess: plenty for hills), else the plane y = 0.</summary>
+    private Vector2? GroundHit((Vector3 O, Vector3 D) r)
+    {
+        var p = Ground(r, 0);
+        if (!_hasTerrain || p == null) return p;
+        for (var i = 0; i < 6 && p is { } q; i++)
+        {
+            var y = _ground(q) ?? 0;
+            var next = Ground(r, y);
+            if (next == null) break;
+            if (Vector2.Distance(next.Value, q) < 0.01f) return next;
+            p = next;
+        }
+        return p;
+    }
+
     private static Vector2? Ground((Vector3 O, Vector3 D) r, float y = 0)
     {
         if (MathF.Abs(r.D.Y) < 1e-6f) return null;
@@ -339,7 +365,7 @@ public sealed class ViewportControl : Panel
     /// <summary>The snapped plan point under the mouse, and whether it closes the outline being drawn.</summary>
     private (Vector2 P, bool Closing)? SnapAt(Point screen, bool angle, Vector2? from, string? skipBuilding = null, int skipCorner = -1)
     {
-        if (Ground(RayAt(screen)) is not { } p) return null;
+        if (GroundHit(RayAt(screen)) is not { } p) return null;
         if (Tool == Tool.DrawFootprint && _draft.Count >= 3 && Vector2.Distance(p, _draft[0]) < SnapRadius) return (_draft[0], true);
         if (angle && from is { } f)
         {
@@ -380,16 +406,16 @@ public sealed class ViewportControl : Panel
     {
         var hs = new List<Handle>();
         if (HandleNode is not { } n || _project == null) return hs;
-        var y = _project.BaseHeight(n) + 0.05f;
+        var baseY = _project.BaseHeight(n);
         float extent = 10;
         if (n is BuildingNode b && b.Footprint.Outer.Count >= 3)
         {
             var ring = _ring ?? b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList();
             for (var i = 0; i < ring.Count; i++)
             {
-                hs.Add(new(HandleKind.Corner, i, new(ring[i].X, y, ring[i].Y)));
+                hs.Add(new(HandleKind.Corner, i, new(ring[i].X, Gy(ring[i], baseY) + 0.05f, ring[i].Y)));
                 var m = (ring[i] + ring[(i + 1) % ring.Count]) / 2;
-                if (_drag != Drag.Corner) hs.Add(new(HandleKind.Mid, i, new(m.X, y, m.Y)));
+                if (_drag != Drag.Corner) hs.Add(new(HandleKind.Mid, i, new(m.X, Gy(m, baseY) + 0.05f, m.Y)));
             }
             extent = b.Footprint.Outer.Max(q => q.Length());
         }
@@ -409,7 +435,7 @@ public sealed class ViewportControl : Panel
             var at = _project.ToProjectSpace(n)(new Vector2(0, -(extent + 3)));
             if (_drag == Drag.Rotate) at = Turn(at, _rotCentre, _rotDelta);
             if (_drag == Drag.Move) at += _moveDelta;
-            hs.Add(new(HandleKind.Rotate, 0, new(at.X, y, at.Y)));
+            hs.Add(new(HandleKind.Rotate, 0, new(at.X, Gy(at, baseY) + 0.05f, at.Y)));
         }
         return hs;
     }
@@ -494,7 +520,7 @@ public sealed class ViewportControl : Panel
 
         _pressHit = Pick(pt.Position);
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) && _pressHit != null && SelectedTarget(_pressHit) is { Locked: false } &&
-            Ground(RayAt(pt.Position)) is { } g)
+            GroundHit(RayAt(pt.Position)) is { } g)
         {
             _drag = Drag.Move;
             _moveFrom = g;
@@ -514,7 +540,7 @@ public sealed class ViewportControl : Panel
 
     /// <summary>Degrees counter-clockwise seen from above, from east.</summary>
     private float AngleAt(Point screen, Vector2 centre) =>
-        Ground(RayAt(screen)) is { } g ? MathF.Atan2(-(g.Y - centre.Y), g.X - centre.X) * 180 / MathF.PI : _rotFrom;
+        GroundHit(RayAt(screen)) is { } g ? MathF.Atan2(-(g.Y - centre.Y), g.X - centre.X) * 180 / MathF.PI : _rotFrom;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -538,7 +564,7 @@ public sealed class ViewportControl : Panel
                     else Camera.Pan((float)delta.X / w, (float)delta.Y / h, w / h);
                     _gl.Redraw();
                     break;
-                case Drag.Move when Ground(RayAt(p)) is { } g:
+                case Drag.Move when GroundHit(RayAt(p)) is { } g:
                     _moveDelta = SnapDelta(g - _moveFrom);
                     ShowLabel(p, Fmt($"move {_moveDelta.X:0.##}, {_moveDelta.Y:0.##} m"));
                     break;
@@ -763,6 +789,68 @@ public sealed class ViewportControl : Panel
         }
     }
 
+    /// <summary>The ground under a plan point: the terrain, or the fallback height where there is none.</summary>
+    private float Gy(Vector2 q, float fallback) => _ground(q) ?? fallback;
+
+    /// <summary>A polyline lifted onto the ground, split every few metres so it doesn't cut through slopes.</summary>
+    private void Draped(List<Line> lines, IReadOnlyList<Vector2> pts, bool closed, float fallback, float lift, Vector3 col)
+    {
+        var n = closed ? pts.Count : pts.Count - 1;
+        for (var i = 0; i < n; i++)
+        {
+            Vector2 a = pts[i], b = pts[(i + 1) % pts.Count];
+            var steps = _hasTerrain ? Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(a, b) / 6)) : 1;
+            var prev = new Vector3(a.X, Gy(a, fallback) + lift, a.Y);
+            for (var k = 1; k <= steps; k++)
+            {
+                var q = Vector2.Lerp(a, b, (float)k / steps);
+                var cur = new Vector3(q.X, Gy(q, fallback) + lift, q.Y);
+                lines.Add(new(prev, cur, col));
+                prev = cur;
+            }
+        }
+    }
+
+    /// <summary>Outlines, streets and picture frames: they change with the project and the selection, not the camera.</summary>
+    private List<Line> StaticLines()
+    {
+        if (_static != null) return _static;
+        var lines = new List<Line>();
+        if (_project == null) return _static = lines;
+        var hl = Highlighted();
+        foreach (var b in Bridge.Buildings(_project))
+            Draped(lines, b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList(), true, _project.BaseHeight(b), 0.05f, hl.Contains(b.Id) ? Selected : Outline);
+        foreach (var (node, _) in _project.Walk())
+        {
+            if (node is StreetNode st && st.Points.Count >= 2 && Bridge.Shown(_project, st))
+            {
+                // the street's two edges, so its width reads at a glance
+                var pts = Scene.StreetLine(_project, st, ground: _ground);
+                var col = hl.Contains(st.Id) ? Selected : StreetCol;
+                for (var i = 0; i + 1 < pts.Count; i++)
+                {
+                    var dd = new Vector2(pts[i + 1].X - pts[i].X, pts[i + 1].Z - pts[i].Z);
+                    if (dd.LengthSquared() < 1e-6f) continue;
+                    var off = Vector2.Normalize(new Vector2(-dd.Y, dd.X)) * st.HalfWidth;
+                    foreach (var sgn in new[] { 1f, -1f })
+                        lines.Add(new(pts[i] + new Vector3(off.X * sgn, 0.02f, off.Y * sgn), pts[i + 1] + new Vector3(off.X * sgn, 0.02f, off.Y * sgn), col));
+                }
+                continue;
+            }
+            if (node is not ReferenceNode r || !Bridge.Shown(_project, r)) continue;
+            var info = _refInfo.GetValueOrDefault(r.Id);
+            var corners = ReferenceCorners(r, info.Aspect == 0 ? 1 : info.Aspect).Select(c => new Vector2(c.X, c.Z)).ToList();
+            var y = _project.BaseHeight(r) + 0.03f;
+            Ring(lines, corners, y, hl.Contains(r.Id) ? Selected : RefLine);
+            if (info.Missing) { lines.Add(new(new(corners[0].X, y, corners[0].Y), new(corners[2].X, y, corners[2].Y), RefLine)); lines.Add(new(new(corners[1].X, y, corners[1].Y), new(corners[3].X, y, corners[3].Y), RefLine)); }
+        }
+        return _static = lines;
+    }
+
+    private List<Line>? _static;
+    private Func<Vector2, float?> _ground = _ => null;
+    private bool _hasTerrain;
+
     private void RebuildLines()
     {
         var lines = new List<Line>();
@@ -779,6 +867,7 @@ public sealed class ViewportControl : Panel
             lines.Add(new(new(x, 0, cz - extent), new(x, 0, cz + extent), cxCol));
             lines.Add(new(new(cx - extent, 0, z), new(cx + extent, 0, z), czCol));
         }
+        lines.AddRange(StaticLines());
 
         var dims = new List<(Vector2 A, Vector2 B, float Y)>();
         if (_project != null)
@@ -786,81 +875,60 @@ public sealed class ViewportControl : Panel
             var hl = Highlighted();
             var moving = _drag == Drag.Move && _moveDelta != Vector2.Zero;
             var turning = _drag == Drag.Rotate && _rotDelta != 0;
-            foreach (var b in Bridge.Buildings(_project))
+            if (moving || turning)
             {
-                var pts = b.Footprint.Outer.Select(_project.ToProjectSpace(b)).ToList();
-                var y = _project.BaseHeight(b) + 0.03f;
-                Ring(lines, pts, y, hl.Contains(b.Id) ? Selected : Outline);
-                // previews: where the selection goes, drawn as a ghost outline
-                if (hl.Contains(b.Id) && (moving || turning))
+                // previews: where the selection goes, drawn as ghost outlines
+                foreach (var b in Bridge.Buildings(_project).Where(b => hl.Contains(b.Id)))
                 {
-                    var ghost = pts.Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList();
-                    Ring(lines, ghost, y + 0.02f, Draft);
+                    var ghost = b.Footprint.Outer.Select(_project.ToProjectSpace(b)).Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList();
+                    var y = _project.BaseHeight(b);
+                    Draped(lines, ghost, true, y, 0.07f, Draft);
                     var top = _cache.TryGetValue(b.Id, out var m) && m.Vertices.Length > 0 ? m.Max.Y : y + 3;
                     Ring(lines, ghost, top, Draft);
-                    foreach (var q in ghost) lines.Add(new(new(q.X, y, q.Y), new(q.X, top, q.Y), Draft));
+                    foreach (var q in ghost) lines.Add(new(new(q.X, Gy(q, y), q.Y), new(q.X, top, q.Y), Draft));
                 }
-            }
-            foreach (var (node, _) in _project.Walk())
-            {
-                if (node is StreetNode st && st.Points.Count >= 2 && Bridge.Shown(_project, st))
+                foreach (var r in _project.Walk().Select(e => e.Node).OfType<ReferenceNode>().Where(r => hl.Contains(r.Id) && Bridge.Shown(_project, r)))
                 {
-                    // the street's two edges, so its width reads at a glance
-                    var pts = st.Points.Select(_project.ToProjectSpace(st)).ToList();
-                    var sy = _project.BaseHeight(st) + 0.02f;
-                    var col = hl.Contains(st.Id) ? Selected : StreetCol;
-                    for (var i = 0; i + 1 < pts.Count; i++)
-                    {
-                        var dd = pts[i + 1] - pts[i];
-                        if (dd.LengthSquared() < 1e-6f) continue;
-                        var off = Vector2.Normalize(new Vector2(-dd.Y, dd.X)) * st.HalfWidth;
-                        foreach (var sgn in new[] { 1f, -1f })
-                            lines.Add(new(new(pts[i].X + off.X * sgn, sy, pts[i].Y + off.Y * sgn), new(pts[i + 1].X + off.X * sgn, sy, pts[i + 1].Y + off.Y * sgn), col));
-                    }
-                    continue;
+                    var corners = ReferenceCorners(r, _refInfo.GetValueOrDefault(r.Id).Aspect is > 0 and var a ? a : 1).Select(c => new Vector2(c.X, c.Z));
+                    Ring(lines, corners.Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList(), _project.BaseHeight(r) + 0.05f, Draft);
                 }
-                if (node is not ReferenceNode r || !Bridge.Shown(_project, r)) continue;
-                var info = _refInfo.GetValueOrDefault(r.Id);
-                var corners = ReferenceCorners(r, info.Aspect == 0 ? 1 : info.Aspect).Select(c => new Vector2(c.X, c.Z)).ToList();
-                var y = _project.BaseHeight(r) + 0.03f;
-                Ring(lines, corners, y, hl.Contains(r.Id) ? Selected : RefLine);
-                if (info.Missing) { lines.Add(new(new(corners[0].X, y, corners[0].Y), new(corners[2].X, y, corners[2].Y), RefLine)); lines.Add(new(new(corners[1].X, y, corners[1].Y), new(corners[3].X, y, corners[3].Y), RefLine)); }
-                if (hl.Contains(r.Id) && (moving || turning))
-                    Ring(lines, corners.Select(q => Turn(q, _rotCentre, turning ? _rotDelta : 0) + (moving ? _moveDelta : Vector2.Zero)).ToList(), y + 0.02f, Draft);
             }
             // the footprint being reshaped
             if (_drag == Drag.Corner && _ring != null && HandleNode is BuildingNode eb)
-                Ring(lines, _ring, _project.BaseHeight(eb) + 0.08f, Draft);
-
-            // edge lengths: the reshaped outline, or the selected building in the top view
-            if (_drag == Drag.Corner && _ring != null && HandleNode is BuildingNode db)
-                for (var i = 0; i < _ring.Count; i++) dims.Add((_ring[i], _ring[(i + 1) % _ring.Count], _project.BaseHeight(db)));
+            {
+                Draped(lines, _ring, true, _project.BaseHeight(eb), 0.1f, Draft);
+                for (var i = 0; i < _ring.Count; i++) dims.Add((_ring[i], _ring[(i + 1) % _ring.Count], Gy((_ring[i] + _ring[(i + 1) % _ring.Count]) / 2, _project.BaseHeight(eb))));
+            }
+            // edge lengths of the selected building in the top view
             else if (Camera.Orthographic && Tool == Tool.Select && HandleNode is BuildingNode sb && _drag == Drag.None)
             {
                 var pts = sb.Footprint.Outer.Select(_project.ToProjectSpace(sb)).ToList();
-                for (var i = 0; i < pts.Count; i++) dims.Add((pts[i], pts[(i + 1) % pts.Count], _project.BaseHeight(sb)));
+                for (var i = 0; i < pts.Count; i++) dims.Add((pts[i], pts[(i + 1) % pts.Count], Gy((pts[i] + pts[(i + 1) % pts.Count]) / 2, _project.BaseHeight(sb))));
             }
         }
 
         if (Tool == Tool.DrawFootprint)
         {
-            const float y = 0.06f;
-            for (var i = 0; i + 1 < _draft.Count; i++) lines.Add(new(new(_draft[i].X, y, _draft[i].Y), new(_draft[i + 1].X, y, _draft[i + 1].Y), Draft));
-            for (var i = 0; i + 1 < _draft.Count; i++) dims.Add((_draft[i], _draft[i + 1], 0));
+            const float lift = 0.08f;
+            Vector3 At(Vector2 q) => new(q.X, Gy(q, 0) + lift, q.Y);
+            if (_draft.Count > 1) Draped(lines, _draft, false, 0, lift, Draft);
+            for (var i = 0; i + 1 < _draft.Count; i++) dims.Add((_draft[i], _draft[i + 1], Gy((_draft[i] + _draft[i + 1]) / 2, 0)));
             if (_cursor is { } c)
             {
-                if (_draft.Count > 0) lines.Add(new(new(_draft[^1].X, y, _draft[^1].Y), new(c.X, y, c.Y), _cursorClosing ? Closing : Draft));
-                if (_draft.Count >= 2 && !_cursorClosing) lines.Add(new(new(c.X, y, c.Y), new(_draft[0].X, y, _draft[0].Y), Minor * 1.6f));
+                if (_draft.Count > 0) Draped(lines, [_draft[^1], c], false, 0, lift, _cursorClosing ? Closing : Draft);
+                if (_draft.Count >= 2 && !_cursorClosing) Draped(lines, [c, _draft[0]], false, 0, lift, Minor * 1.6f);
                 var s = MathF.Max(0.25f, Camera.Distance * 0.01f);
-                lines.Add(new(new(c.X - s, y, c.Y), new(c.X + s, y, c.Y), Draft));
-                lines.Add(new(new(c.X, y, c.Y - s), new(c.X, y, c.Y + s), Draft));
-                lines.Add(new(new(c.X, y, c.Y), new(c.X, y + s * 2, c.Y), Draft));
+                var cc = At(c);
+                lines.Add(new(cc - new Vector3(s, 0, 0), cc + new Vector3(s, 0, 0), Draft));
+                lines.Add(new(cc - new Vector3(0, 0, s), cc + new Vector3(0, 0, s), Draft));
+                lines.Add(new(cc, cc + new Vector3(0, s * 2, 0), Draft));
             }
             foreach (var p in _draft)
             {
                 var s = MathF.Max(0.15f, Camera.Distance * 0.005f);
-                lines.Add(new(new(p.X - s, y, p.Y - s), new(p.X + s, y, p.Y + s), Draft));
-                lines.Add(new(new(p.X - s, y, p.Y + s), new(p.X + s, y, p.Y - s), Draft));
+                var q = At(p);
+                lines.Add(new(q + new Vector3(-s, 0, -s), q + new Vector3(s, 0, s), Draft));
+                lines.Add(new(q + new Vector3(-s, 0, s), q + new Vector3(s, 0, -s), Draft));
             }
         }
         _gl.SetLines(lines.ToArray());

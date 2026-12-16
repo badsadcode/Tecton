@@ -24,14 +24,15 @@ contract. Decisions behind it: [DECISIONS.md](DECISIONS.md) T3–T5.
 | `nodes` | list of nodes | the top level of the tree |
 
 `geo`: `projection` (PROJ string), `origin` (`[x, z]` in projection metres of the project's (0, 0), +Z south),
-`latitude`, `longitude` (of the same point), `attribution` (list of text).
+`latitude`, `longitude` (of the same point), `elevation` (metres above sea level of the project's y = 0; terrain
+heights are relative to it), `attribution` (list of text).
 
 ## Nodes
 Every node has:
 
 | key | type | meaning |
 |---|---|---|
-| `kind` | `site` \| `group` \| `building` \| `reference` \| `street` | must come first in the object |
+| `kind` | `site` \| `group` \| `building` \| `reference` \| `street` \| `terrain` | must come first in the object |
 | `id` | text | permanent and unique in the project. Tecton makes `b_` / `s_` / `g_` + 8 hex digits; any unique text works |
 | `name` | text | for people; not unique |
 | `transform` | `{ "position": [x, y, z], "rotation": degrees }` | relative to the parent; rotation about +Y, counter-clockwise from above |
@@ -49,6 +50,7 @@ Every node has:
 | `facts` | what is known: `type` (OSM building=*), `levels`, `height`, `min_height`, `roof` (OSM roof:shape), `roof_height`, `start_year`, `heritage`, `architecture`, `material`, `house_number`, `decay` (0–1). Unset = the generator infers it |
 | `generator` | `engine` (`"badbuilding"`), `seed`, `style` (see `tecton styles`; unset = chosen from the facts), `preset`, `stage_seeds` (`{"facade": 7}` rerolls one stage) |
 | `entrances` | `[{ "position": [x, z], "kind": "main" }]` doors on the outline |
+| `shops` | `[[x, z], …]` shops mapped in or at the building; absent = unknown (the generator guesses), `[]` = none |
 
 The geometry is **not** in the file: it is generated from the above, the same every time.
 
@@ -70,6 +72,19 @@ A street's centre line, as context for the buildings beside it (they face it); n
 |---|---|
 | `points` | `[[x, z], …]` in the node's own space, at least 2 |
 | `half_width` | metres |
+
+### `terrain`
+The ground's shape under the site: a grid of heights the buildings stand on. Never exported.
+
+| key | meaning |
+|---|---|
+| `corner` | `[x, z]` of the north-west sample, in the node's own space |
+| `spacing` | metres between samples |
+| `columns`, `rows` | grid size; columns run east, rows south |
+| `heights` | `columns × rows` heights in metres above `geo.elevation`, row by row from the north, on one line |
+| `dataset` | where the heights came from (informational) |
+
+Between samples heights are bilinear; outside the grid the edge value carries on.
 
 ### Tags Tecton itself uses
 | tag | on | meaning |
