@@ -257,3 +257,30 @@ behind for games to bump into. The furnished pieces' own boxes are recognised (N
 one box on its footprint) and rebuilt from the final pieces.
 Not yet: doors are always open (the exterior's front door panel is walked through), no jumping or crouching, no
 collision with neighbours' outlines beyond solid blocks.
+
+## T29 — Drawn floor plans: BadBuilding's plan, Tecton's edits
+The author can move walls, split and merge rooms, and add or remove doorways. The plan is BadBuilding's own (its D48,
+`AuthoredPlan`: rooms as rectangles in the interior's frame, doorways on the walls between them, stairs, the ways
+in), kept on the building's `interior.plan` as BadBuilding writes it, and `interior.mode` becomes `authored`. Until
+the first wall edit there is no plan in the file: the generator's is used, and edits start from it (so a reroll of
+the interior seed still changes the rooms until you draw). `interior=generated` (or "Back to the generated rooms")
+drops the drawn plan; room names, kinds and furniture edits stay, as edits by id.
+The edits (`PlanEdits`, Tecton.Procedural) only keep the plan tidy; whether it can be built is BadBuilding's call:
+every edit goes through `InteriorGenerator.Check` and a plan with errors is refused, with BadBuilding's reason in
+plain words (ids cut to `s0/living0`), and nothing changes. So Tecton never builds a broken interior, and the rules
+(game-scale doorways, stairs entered at their landing, every room reachable) live in one place.
+* **Moving a wall** moves the whole straight run of wall it is part of (a T-junction's far side too, so rooms stay
+  rectangles), the doorways in it, and a house's flight standing against it, with the same wall on every storey.
+  Outer walls stay where the facade is.
+* **Splitting** puts a new wall across the room's biggest rectangle (across the longer side by default), slid clear of
+  doorways in its walls, with a doorway between the parts; the old room's doorways and way in go to whichever part
+  they open into. The new room is `<id>+1`.
+* **Merging** joins the second room's rectangles to the first; doorways between them go.
+* **Doorways** are added on the longest wall two rooms share, 1.3 m wide where that fits, else 1.1 m (D11's least).
+BadBuilding's warnings that a wall runs into a window are shown only for walls the author made: the generator's own
+plans have many (its D33), and showing them the moment a plan is drawn would blame the author for walls they didn't
+draw. The floor plan shows the walls between rooms (hover: orange; drag: where it will go, in 5 cm steps) and
+doorways can be picked and deleted.
+Kamienice (street-front tenements without a courtyard) get interiors from the same BadBuilding work (its D49), so
+they can be drawn too. Courtyard buildings still get none.
+Not yet: drawing a room from nothing, moving a staircase, walls that aren't straight lines of the frame.

@@ -72,10 +72,21 @@ public class InteriorTests
     [Fact]
     public void StylesWithoutInteriorsSaySo()
     {
-        var (p, b) = Block("kamienica", 22, 14, 5);
+        var (p, b) = Block("office", 22, 14, 5);
         var m = Scene.Build(p, b, "");
         Assert.Null(m.Plan);
-        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("kamienica"));
+        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("office"));
+    }
+
+    [Fact]
+    public void KamieniceHaveInteriorsNow()
+    {
+        // BadBuilding D49: a street-front tenement, staircase behind the street door, flats either side of the landing
+        var (p, b) = Block("kamienica", 22, 14, 5);
+        var plan = Scene.Build(p, b, "").Plan;
+        Assert.NotNull(plan);
+        Assert.Contains(plan!.Rooms, r => r.Kind == "stair");
+        Assert.True(plan.Rooms.Select(r => r.Flat).OfType<string>().Distinct().Count() >= 4);
     }
 
     [Fact]
@@ -95,9 +106,9 @@ public class InteriorTests
         using var m = JsonDocument.Parse(File.ReadAllText(manifest));
         Assert.Equal("Blok/Blok.interior.json", m.RootElement.GetProperty("assets")[0].GetProperty("interior").GetProperty("plan").GetString());
         // a style without interiors says why in the manifest, and exports its exterior as usual
-        b.Generator.Style = "kamienica";
+        b.Generator.Style = "office";
         var (_, again, _) = Exporter.Export(p, Directory.CreateTempSubdirectory().FullName);
-        Assert.Contains("kamienica", again[0].InteriorNote);
+        Assert.Contains("office", again[0].InteriorNote);
         Assert.Null(again[0].InteriorModel);
     }
 

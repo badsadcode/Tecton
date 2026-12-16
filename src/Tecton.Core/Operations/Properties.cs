@@ -76,13 +76,14 @@ public static class Properties
         new("decay", "0..1", "0 kept, 1 a ruin", Building,
             n => F(B(n).Facts.Decay), (n, v) => B(n).Facts.Decay = ParseFloat(v, min: 0, max: 1)),
 
-        new("interior", "none|generated", "What's inside: nothing (an exterior), or rooms, doors and furniture planned by the generator", Building,
+        new("interior", "none|generated|authored", "What's inside: nothing (an exterior), rooms, doors and furniture planned by the generator, or a plan the author drew (walls moved, rooms split or merged, doorways added)", Building,
             n => B(n).Interior == null ? "none" : B(n).Interior!.Mode.ToString().ToLowerInvariant(),
             (n, v) =>
             {
                 if (Text(v) is null or "none") { B(n).Interior = null; return; }
                 var settings = B(n).Interior?.Clone() ?? new InteriorSettings();   // keeps the seed and the author's edits
                 settings.Mode = ParseEnum<InteriorMode>(v!);
+                if (settings.Mode == InteriorMode.Generated) settings.Plan = null;   // back to the generator's rooms
                 B(n).Interior = settings;
             }),
         new("interior_seed", "integer", "Another layout for the same building (empty: the building's seed)", Building,

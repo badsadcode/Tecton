@@ -51,6 +51,11 @@ dotnet run --project src/Tecton.Cli -- help
 | `plan <file> <node> furniture <id> [--move dx,dz] [--turn <n>] [--remove \| --restore]` | move (project metres), turn (quarter turns) or remove a piece |
 | `plan <file> <node> add <library/item> --at x,z [--storey <n>] [--angle <deg>]` | add a piece from the catalogue, its middle at a project position (the library can be left out for built-in pieces: `piano`); without `--angle` it is squared up with the rooms. It is then `added/a1`…: `plan … furniture added/a1 --move/--turn/--remove` |
 | `plan <file> <node> reset [room <id> \| furniture <id>]` | back to the generated plan, all of it or one room or piece (`reset` alone also removes added pieces) |
+| `plan <file> <node> wall <room> <room> --by <m>` | move the wall between two rooms (the whole straight wall, a flight against it too) by metres into the second room (negative: into the first) |
+| `plan <file> <node> split <room> [--at 0..1] [--other-way]` | a new wall across the room (across its longer side unless `--other-way`; clear of doorways), with a doorway between the two parts; the new room is `<room>+1` |
+| `plan <file> <node> merge <room> <room>` | the second room becomes part of the first |
+| `plan <file> <node> door add\|remove <room> <room>` | a doorway between two rooms on the wall they share (1.3 m, or 1.1 m where that's all there is), or none |
+| `plan <file> <node> generated` | back to the generator's rooms (the drawn plan is dropped; names, kinds and furniture edits stay) |
 | `catalogue [--project <file>]` | the furniture catalogue by category: built-in, yours, and a project's own `catalogues/` folder |
 | `styles` | the building styles |
 | `properties [--kind building]` | the keys `set` understands |

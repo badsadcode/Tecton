@@ -14,6 +14,10 @@ public sealed record PlanRoom(string Id, string Kind, int Storey, string? Flat, 
 }
 /// <summary>A doorway: the middle of its sill (project plan), the way it is passed, its width.</summary>
 public sealed record PlanDoor(int Storey, Vector2 Position, Vector2 Normal, float Width, string From, string To);
+
+/// <summary>A wall between two rooms (T29), project space: its ends, and which way is towards room <see cref="B"/>;
+/// dragging it moves it (and every room along its straight line).</summary>
+public sealed record PlanWall(int Storey, string A, string B, Vector2 P0, Vector2 P1, Vector2 TowardsB);
 /// <summary>A piece of furniture: its footprint as a quad in project space, and which way its front faces.</summary>
 public sealed record PlanItem(int Storey, string Kind, string Room, Vector2[] Quad, Vector2 Facing)
 {
@@ -33,6 +37,10 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
 
     /// <summary>The angle (degrees, building plan) that lines a new piece up with the rooms' walls.</summary>
     public float SquareAngle { get; init; }
+    /// <summary>The walls between rooms, to drag (T29).</summary>
+    public IReadOnlyList<PlanWall> Walls { get; init; } = [];
+    /// <summary>The rooms follow a plan the author drew (else the generator's).</summary>
+    public bool Drawn { get; init; }
 }
 
 /// <summary>
@@ -236,6 +244,7 @@ public static class Interiors
             return (null, why);
         }
         if (node.Interior.Seed is { } seed) shell = shell with { Seed = seed };
+        var drawn = DrawnPlan(node);
         lock (Gate)
         {
             var before = BB.Interior.InteriorGenerator.Furnish;
@@ -243,11 +252,64 @@ public static class Interiors
             BB.Interior.InteriorGenerator.Furnish = node.Interior.Furnished && !node.Interior.Rooms.Any(r => r.Kind != null);
             try
             {
+                if (drawn != null)
+                {
+                    var built = BB.Interior.InteriorGenerator.Generate(shell, drawn, out var problems);
+                    if (built == null) return (null, "the drawn plan can't be built: " + Plainly(problems));
+                    // the author answers for their own walls: warnings the generator's plan gives as well (its walls
+                    // behind windows, D33) aren't news, and each is said once
+                    var known = BB.Interior.InteriorGenerator.Plan(shell, out _) is { } own
+                        ? BB.Interior.InteriorGenerator.Check(shell, own).Issues.Select(i => i.Message).ToHashSet() : [];
+                    var seen = new HashSet<string>();
+                    built.Report.Issues.RemoveAll(i => i.Code.StartsWith("plan.", StringComparison.Ordinal) && (known.Contains(i.Message) || !seen.Add(i.Message)));
+                    return (built, null);
+                }
                 var m = BB.Interior.InteriorGenerator.Generate(shell, out var why);
                 return m == null ? (null, string.IsNullOrEmpty(why) ? "the footprint doesn't suit a floor plan" : why) : (m, null);
             }
             finally { BB.Interior.InteriorGenerator.Furnish = before; }
         }
+    }
+
+    /// <summary>The building's drawn plan (authored mode, T29), or null: the generator plans the rooms.</summary>
+    public static BB.Interior.AuthoredPlan? DrawnPlan(BuildingNode node) =>
+        node.Interior is { Mode: InteriorMode.Authored, Plan: { } json } ? BB.Interior.AuthoredPlan.FromJson(json.ToJsonString()) : null;
+
+    /// <summary>BadBuilding's messages with the long room ids cut to their ends ("s0/living0").</summary>
+    public static string Plainly(string why) =>
+        System.Text.RegularExpressions.Regex.Replace(why, @"[A-Za-z]+:[^\s'/]+/interior/", "").Replace("plan.", "");
+
+    /// <summary>What a plan edit can use: project-space points in the interior's frame (u, v), and where the building's
+    /// doors are in it, by id.</summary>
+    public sealed record PlanContext(Func<Vector2, Vector2> ToFrame, IReadOnlyDictionary<string, Vector2> Ways);
+
+    /// <summary>
+    /// Edits a building's floor plan (T29): the drawn plan, or the generator's when the author hasn't drawn one yet,
+    /// goes through <paramref name="edit"/> and then BadBuilding's check. The new plan, as the JSON to keep in
+    /// <see cref="InteriorSettings.Plan"/>, or null and why not (the edit's own reason, or the check's errors).
+    /// </summary>
+    public static string? EditPlan(Project p, BuildingNode b, Func<BB.Interior.AuthoredPlan, PlanContext, string?> edit, out System.Text.Json.Nodes.JsonObject? result)
+    {
+        result = null;
+        if (b.Interior == null) return "the building has no interior";
+        var exterior = Bridge.Generate(p, b).Building;
+        if (BB.Interior.Shell.Of(exterior) is not { } shell) return "this building can't have an interior yet";
+        if (b.Interior.Seed is { } seed) shell = shell with { Seed = seed };
+        var plan = DrawnPlan(b) ?? BB.Interior.InteriorGenerator.Plan(shell, out var why) ?? null;
+        if (plan == null) return "the generator has no plan for this building";
+        plan = plan.Clone();
+        var origin = new Vector2(plan.Frame.OriginX, plan.Frame.OriginZ);
+        var u = new Vector2(plan.Frame.UX, plan.Frame.UZ);
+        var v = new Vector2(u.Y, -u.X);
+        Vector2 Frame(Vector2 building) { var d = building - origin; return new Vector2(Vector2.Dot(d, u), Vector2.Dot(d, v)); }
+        var ways = shell.Entrances.Concat(shell.ShopDoors).ToDictionary(e => e.Id, e => Frame(new Vector2(e.Position.X, e.Position.Z)));
+        var ctx = new PlanContext(pt => Frame(ToBuilding(p, b, pt)), ways);
+        if (edit(plan, ctx) is { } refused) return refused;
+        var report = BB.Interior.InteriorGenerator.Check(shell, plan);
+        var errors = report.Issues.Where(i => i.Severity == BB.Validation.Severity.Error).ToList();
+        if (errors.Count > 0) return Plainly(errors[0].Message);
+        result = System.Text.Json.Nodes.JsonNode.Parse(plan.ToJson())!.AsObject();
+        return null;
     }
 
     /// <summary>The plan in project space: <paramref name="toProject"/> maps building space to project space.</summary>
@@ -271,8 +333,19 @@ public static class Interiors
         var doors = m.Doors.Select(d => new PlanDoor(m.StoreyAt(d.Position.Y + 0.1f), P(new Vector2(d.Position.X, d.Position.Z)), D(new Vector2(d.Normal.X, d.Normal.Z)), d.Width, d.From, d.To)).ToList();
         var items = m.Furniture.Select(f => new PlanItem(m.StoreyAt(f.Floor + 0.1f), f.Kind, f.Room, Quad(f.Min, f.Max),
             D(m.Frame.U * f.Facing.X + m.Frame.In * f.Facing.Y)) { Id = f.Id, Edited = edits?.Furniture.Any(e => e.Id == f.Id && !e.Removed) == true }).ToList();
+        var walls = new List<PlanWall>();
+        if (m.Plan is { } ap)
+            foreach (var st in ap.Sections.SelectMany(s => s.Storeys))
+                for (var i = 0; i < st.Rooms.Count; i++)
+                    for (var j = i + 1; j < st.Rooms.Count; j++)
+                        if (PlanEdits.SharedWall(st.Rooms[i], st.Rooms[j]) is { } w && w.To - w.From > 0.3f)
+                        {
+                            Vector2 F(float along) => w.AlongU ? P(m.Frame.Plan(along, w.Line)) : P(m.Frame.Plan(w.Line, along));
+                            var towards = D(w.AlongU ? m.Frame.In * w.BSide : m.Frame.U * w.BSide);
+                            walls.Add(new PlanWall(st.Storey, st.Rooms[i].Id, st.Rooms[j].Id, F(w.From), F(w.To), towards));
+                        }
         return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items)
-            { SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI };
+            { SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI, Walls = walls, Drawn = edits?.Mode == InteriorMode.Authored && edits.Plan != null };
     }
 
     /// <summary>A building made of nothing but the interior, for writing it as its own GLB with the exterior's pivot.</summary>

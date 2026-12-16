@@ -67,8 +67,13 @@ public static class Cli
         new("plan", "tecton plan <file.tct> <building> room <room-id> [--kind <kind>] [--name <text>]\n" +
                     "       tecton plan <file.tct> <building> furniture <piece-id> [--move dx,dz] [--turn <quarter turns>] [--remove | --restore]\n" +
                     "       tecton plan <file.tct> <building> add <library/item> --at x,z [--storey n] [--angle deg]\n" +
-                    "       tecton plan <file.tct> <building> reset [room <id> | furniture <id>]",
-            "Edit a generated floor plan: room kinds and names, furniture moved, turned or removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
+                    "       tecton plan <file.tct> <building> reset [room <id> | furniture <id>]\n" +
+                    "       tecton plan <file.tct> <building> wall <room> <room> --by <metres into the second>\n" +
+                    "       tecton plan <file.tct> <building> split <room> [--at 0..1] [--other-way]\n" +
+                    "       tecton plan <file.tct> <building> merge <room> <room>\n" +
+                    "       tecton plan <file.tct> <building> door add|remove <room> <room>\n" +
+                    "       tecton plan <file.tct> <building> generated",
+            "Edit a floor plan: room kinds and names, furniture moved, turned, removed or added; walls moved, rooms split and merged, doorways added and removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
             "Draw a picture of the project (no GPU or window needed)", RenderCmd),
         new("osm", "tecton osm import <file.tct> (--osm <data.osm> | --around <lat,lon> [--radius 150] | --bbox <minlon,minlat,maxlon,maxlat>)\n" +
@@ -743,6 +748,81 @@ public static class Cli
                 done = $"added {item.Name} as {Interiors.AddedPrefix}{piece.Id} on storey {storey}";
                 break;
             }
+            case "wall" or "split" or "merge" or "door":
+            {
+                // the drawn plan (T29): every change goes through BadBuilding's check, or nothing is saved
+                string Room(int i, string what) => PlanId(plan.Rooms.Select(r => r.Id), a.At(i, what), "room");
+                Func<BadBuilding.Interior.AuthoredPlan, Interiors.PlanContext, string?> edit;
+                Func<string>? later = null;
+                switch (what)
+                {
+                    case "wall":
+                    {
+                        var r1 = Room(3, "the first room"); var r2 = Room(4, "the second room");
+                        var by = a.Required("by");
+                        a.RejectUnknown();
+                        var m = float.TryParse(by, NumberStyles.Float, CultureInfo.InvariantCulture, out var mv) ? mv : throw new UsageException("--by must be metres");
+                        edit = (pl, _) => PlanEdits.MoveWall(pl, r1, r2, m);
+                        done = $"moved the wall between {Short(r1)} and {Short(r2)} {Math.Abs(m):0.##} m into {Short(m >= 0 ? r2 : r1)}";
+                        break;
+                    }
+                    case "split":
+                    {
+                        var r = Room(3, "the room");
+                        var atText = a.Option("at"); var other = a.Flag("other-way");
+                        a.RejectUnknown();
+                        var at = atText == null ? 0.5f : float.TryParse(atText, NumberStyles.Float, CultureInfo.InvariantCulture, out var av) && av > 0 && av < 1 ? av : throw new UsageException("--at is a fraction, between 0 and 1");
+                        var room = plan.Rooms.First(x => x.Id == r);
+                        var newId = "";
+                        edit = (pl, ctx) =>
+                        {
+                            // across the room's longer side (squarer halves), unless asked the other way
+                            var q = PlanEdits.Find(pl, r)?.Room.Rects.OrderByDescending(x => (x.U1 - x.U0) * (x.V1 - x.V0)).FirstOrDefault();
+                            var alongU = q != null && (q.V1 - q.V0 > q.U1 - q.U0) != other;
+                            return PlanEdits.Split(pl, r, alongU, at, ctx.Ways, out newId);
+                        };
+                        done = "";
+                        later = () => $"split {Short(r)} in two: the new room is {Short(newId)}";
+                        break;
+                    }
+                    case "merge":
+                    {
+                        var r1 = Room(3, "the first room"); var r2 = Room(4, "the second room");
+                        a.RejectUnknown();
+                        edit = (pl, _) => PlanEdits.Merge(pl, r1, r2);
+                        done = $"{Short(r2)} is part of {Short(r1)} now";
+                        break;
+                    }
+                    default:
+                    {
+                        var how = a.At(3, "add or remove");
+                        var r1 = Room(4, "the first room"); var r2 = Room(5, "the second room");
+                        a.RejectUnknown();
+                        edit = how switch
+                        {
+                            "add" => (pl, _) => PlanEdits.AddDoor(pl, r1, r2, null),
+                            "remove" => (pl, _) => PlanEdits.RemoveDoor(pl, r1, r2),
+                            _ => throw new UsageException("door add or door remove"),
+                        };
+                        done = $"{(how == "add" ? "a doorway between" : "no doorway between")} {Short(r1)} and {Short(r2)}";
+                        break;
+                    }
+                }
+                if (Interiors.EditPlan(p, b, edit, out var json) is { } refused)
+                    throw new OperationException($"can't: {refused}");
+                if (later != null) done = later();
+                settings.Mode = InteriorMode.Authored;
+                settings.Plan = json;
+                break;
+            }
+            case "generated":
+            {
+                a.RejectUnknown();
+                settings.Mode = InteriorMode.Generated;
+                settings.Plan = null;
+                done = "back to the generator's rooms (room names, kinds and furniture edits kept)";
+                break;
+            }
             case "reset":
             {
                 var kindOf = a.Positional.Count > 3 ? a.Positional[3] : null;
@@ -754,13 +834,16 @@ public static class Cli
                 else throw new UsageException("reset, reset room <id> or reset furniture <id>");
                 break;
             }
-            default: throw new UsageException($"'{what}' is not room, furniture, add or reset");
+            default: throw new UsageException($"'{what}' is not room, furniture, add, reset, wall, split, merge, door or generated");
         }
         Change(p, path, new SetInterior(b.Id, settings, "edit the floor plan"));
         c.Emit(new { Ok = true, b.Id, Done = done, Edits = new { Rooms = settings.Rooms.Count, Furniture = settings.Furniture.Count, Added = settings.Added.Count } });
         c.Line($"{b.Name}: {done}.");
         return Exit.Ok;
     }
+
+    /// <summary>A room id as people read it: "s0/living0".</summary>
+    private static string Short(string id) => id.Contains("/interior/") ? id[(id.IndexOf("/interior/", StringComparison.Ordinal) + 10)..] : id;
 
     private static float Turned(float angle, int quarters) => ((angle + quarters * 90) % 360 + 360) % 360;
 

@@ -1,0 +1,220 @@
+using System.Numerics;
+using BadBuilding.Interior;
+
+namespace Tecton.Procedural;
+
+/// <summary>
+/// Edits of a drawn floor plan (DECISIONS T29), on BadBuilding's own plan (<see cref="AuthoredPlan"/>, its D48), in the
+/// interior's frame (u along the entrance wall, v into the building). Each returns null when it did its job, else why
+/// not; the plan is changed in place, so callers edit a copy. Whether the result can be built is BadBuilding's call
+/// (<see cref="InteriorGenerator.Check"/>): these only keep the plan tidy (rooms meeting on wall lines, doorways
+/// pointing at the right rooms).
+/// </summary>
+public static class PlanEdits
+{
+    private const float Eps = 1e-3f, OuterT = 0.3f;
+
+    /// <summary>A room, its storey and its section.</summary>
+    public static (AuthoredSection Section, AuthoredStorey Storey, AuthoredRoom Room)? Find(AuthoredPlan p, string id)
+    {
+        foreach (var sec in p.Sections)
+            foreach (var st in sec.Storeys)
+                if (st.Rooms.FirstOrDefault(r => r.Id == id) is { } r) return (sec, st, r);
+        return null;
+    }
+
+    /// <summary>The longest stretch of wall two rooms share: the wall's line (u = line when it runs along v, v = line
+    /// when it runs along u), its extent along the line, and which side room b is on (+1: the higher side).</summary>
+    public static (bool AlongU, float Line, float From, float To, int BSide)? SharedWall(AuthoredRoom a, AuthoredRoom b)
+    {
+        (bool, float, float, float, int)? best = null;
+        var bestLen = 0f;
+        foreach (var qa in a.Rects)
+            foreach (var qb in b.Rects)
+            {
+                void Try(bool alongU, float line, float lo, float hi, int side)
+                {
+                    if (hi - lo > bestLen + Eps) { bestLen = hi - lo; best = (alongU, line, lo, hi, side); }
+                }
+                // a wall along v at u = line
+                if (MathF.Abs(qa.U1 - qb.U0) < Eps) Try(false, qa.U1, MathF.Max(qa.V0, qb.V0), MathF.Min(qa.V1, qb.V1), +1);
+                if (MathF.Abs(qa.U0 - qb.U1) < Eps) Try(false, qa.U0, MathF.Max(qa.V0, qb.V0), MathF.Min(qa.V1, qb.V1), -1);
+                // a wall along u at v = line
+                if (MathF.Abs(qa.V1 - qb.V0) < Eps) Try(true, qa.V1, MathF.Max(qa.U0, qb.U0), MathF.Min(qa.U1, qb.U1), +1);
+                if (MathF.Abs(qa.V0 - qb.V1) < Eps) Try(true, qa.V0, MathF.Max(qa.U0, qb.U0), MathF.Min(qa.U1, qb.U1), -1);
+            }
+        return best;
+    }
+
+    /// <summary>Moves the wall between rooms a and b by <paramref name="intoB"/> metres towards b (b gets smaller; a
+    /// negative distance makes a smaller). The whole straight wall moves, with every room along it, its doorways and a
+    /// flight of stairs standing against it.</summary>
+    public static string? MoveWall(AuthoredPlan p, string a, string b, float intoB)
+    {
+        if (Find(p, a) is not { } fa || Find(p, b) is not { } fb) return "no such room";
+        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are on different storeys";
+        if (SharedWall(fa.Room, fb.Room) is not { } w) return "the two rooms don't share a wall";
+        var d = intoB * w.BSide;
+        var line = w.Line;
+        // the outer walls stay where the facade is
+        var box = fa.Section.Box;
+        if (w.AlongU ? MathF.Abs(line - (box.V0 + OuterT)) < Eps || MathF.Abs(line - (box.V1 - OuterT)) < Eps
+                     : MathF.Abs(line - (box.U0 + OuterT)) < Eps || MathF.Abs(line - (box.U1 - OuterT)) < Eps)
+            return "that's an outer wall";
+        MoveLine(fa.Storey, w.AlongU, line, w.From, w.To, d);
+        // a house's flight against this wall goes with it, and so does the wall it stands against on every storey
+        foreach (var s in fa.Section.Stairs)
+            if (s.Kind == "straight" && s.Flight is { } fl && !w.AlongU && (MathF.Abs(fl.U0 - line) < Eps || MathF.Abs(fl.U1 - line) < Eps)
+                && fl.V1 > w.From && fl.V0 < w.To)
+            {
+                fl.U0 += d; fl.U1 += d;
+                foreach (var other in fa.Section.Storeys.Where(x => !ReferenceEquals(x, fa.Storey)))
+                    MoveLine(other, false, line, fl.V0, fl.V1, d);
+            }
+        return null;
+    }
+
+    /// <summary>Moves the straight run of wall on a line that takes in the stretch [from, to]: every room edge on the
+    /// line touching that run (a T-junction's far side too, so rooms stay rectangles) and the doorways in it.</summary>
+    private static void MoveLine(AuthoredStorey st, bool alongU, float line, float from, float to, float d)
+    {
+        var edges = new List<(PlanRect R, bool Low)>();   // Low: the rect's U0/V0 edge is on the line
+        foreach (var r in st.Rooms)
+            foreach (var q in r.Rects)
+            {
+                if (alongU ? MathF.Abs(q.V0 - line) < Eps : MathF.Abs(q.U0 - line) < Eps) edges.Add((q, true));
+                if (alongU ? MathF.Abs(q.V1 - line) < Eps : MathF.Abs(q.U1 - line) < Eps) edges.Add((q, false));
+            }
+        (float Lo, float Hi) Span((PlanRect R, bool) e) => alongU ? (e.R.U0, e.R.U1) : (e.R.V0, e.R.V1);
+        float lo = from, hi = to;
+        var moving = new List<(PlanRect R, bool Low)>();
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var e in edges.Except(moving).ToList())
+            {
+                var (s0, s1) = Span(e);
+                if (s1 < lo - Eps || s0 > hi + Eps) continue;
+                moving.Add(e);
+                lo = MathF.Min(lo, s0); hi = MathF.Max(hi, s1);
+                grew = true;
+            }
+        } while (grew);
+        if (moving.Count == 0) return;
+        foreach (var (q, low) in moving)
+        {
+            if (alongU) { if (low) q.V0 += d; else q.V1 += d; }
+            else { if (low) q.U0 += d; else q.U1 += d; }
+        }
+        foreach (var door in st.Doors)
+            if (door.AlongU == alongU && MathF.Abs(door.Line - line) < Eps && door.At > lo - Eps && door.At < hi + Eps) door.Line += d;
+    }
+
+    /// <summary>Splits a room in two with a new wall across its biggest rectangle at <paramref name="at"/> (0..1 of
+    /// the way along it), the wall running along u when <paramref name="alongU"/>; the new room (same kind) gets the
+    /// far part and a doorway to the old one, and the old room's doorways go to whichever part they open into.
+    /// <paramref name="ways"/>: where the building's doors are in the frame, by id (a way in goes with its part).</summary>
+    public static string? Split(AuthoredPlan p, string id, bool alongU, float at, IReadOnlyDictionary<string, Vector2>? ways, out string newId)
+    {
+        newId = "";
+        if (Find(p, id) is not { } f) return "no such room";
+        var room = f.Room;
+        if (room.Kind == "stair") return "a staircase can't be split";
+        var q = room.Rects.OrderByDescending(r => (r.U1 - r.U0) * (r.V1 - r.V0)).First();
+        var line = alongU ? q.V0 + (q.V1 - q.V0) * at : q.U0 + (q.U1 - q.U0) * at;
+        line = MathF.Round(line / 0.05f) * 0.05f;   // walls on a 5 cm grid, like dragged ones
+        // not through a doorway in the room's walls: slide to the nearer side of any it would cut (then the room
+        // must still be big enough each side, which the check below says)
+        var blocked = f.Storey.Doors.Where(d => (d.From == id || d.To == id) && d.AlongU != alongU)
+            .Select(d => (Lo: d.At - d.Width / 2 - 0.15f, Hi: d.At + d.Width / 2 + 0.15f)).ToList();
+        for (var tries = 0; tries < 4 && blocked.FirstOrDefault(x => line > x.Lo && line < x.Hi) is { Hi: > 0 } cut; tries++)
+        {
+            line = MathF.Round((line - cut.Lo < cut.Hi - line ? cut.Lo : cut.Hi) / 0.05f) * 0.05f;
+        }
+        if (alongU ? line - q.V0 < 0.6f || q.V1 - line < 0.6f : line - q.U0 < 0.6f || q.U1 - line < 0.6f) return "the room is too small to split there";
+        var n = 1;
+        while (p.Sections.SelectMany(s => s.Storeys).SelectMany(s => s.Rooms).Any(r => r.Id == $"{id}+{n}")) n++;
+        var part = new AuthoredRoom { Id = $"{id}+{n}", Kind = room.Kind, Flat = room.Flat };
+        // the far side of the line, from every rectangle of the room
+        foreach (var r in room.Rects.ToList())
+        {
+            float lo = alongU ? r.V0 : r.U0, hi = alongU ? r.V1 : r.U1;
+            if (lo >= line - Eps) { room.Rects.Remove(r); part.Rects.Add(r); }
+            else if (hi > line + Eps && ReferenceEquals(r, q))
+            {
+                part.Rects.Add(alongU ? new PlanRect(r.U0, line, r.U1, r.V1) : new PlanRect(line, r.V0, r.U1, r.V1));
+                if (alongU) r.V1 = line; else r.U1 = line;
+            }
+        }
+        f.Storey.Rooms.Add(part);
+        Repoint(f.Storey, room, part);
+        foreach (var e in f.Section.Entrances.Where(e => e.Room == id))
+            if (ways?.GetValueOrDefault(e.Door) is { } door && Inside(part, door with { Y = f.Section.Box.V0 + OuterT + 0.3f })) e.Room = part.Id;
+        newId = part.Id;
+        return AddDoor(p, id, part.Id, null);
+    }
+
+    /// <summary>Makes two rooms one: the second's rectangles join the first, the doorways between them go, its other
+    /// doorways (and a way in) move to the first.</summary>
+    public static string? Merge(AuthoredPlan p, string a, string b)
+    {
+        if (Find(p, a) is not { } fa || Find(p, b) is not { } fb) return "no such room";
+        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are on different storeys";
+        if (fa.Room.Kind == "stair" || fb.Room.Kind == "stair") return "a staircase can't be merged";
+        if (SharedWall(fa.Room, fb.Room) is null) return "the two rooms aren't next to each other";
+        fa.Room.Rects.AddRange(fb.Room.Rects);
+        fa.Storey.Rooms.Remove(fb.Room);
+        fa.Storey.Doors.RemoveAll(d => d.From == a && d.To == b || d.From == b && d.To == a);
+        foreach (var d in fa.Storey.Doors)
+        {
+            if (d.From == b) d.From = a;
+            if (d.To == b) d.To = a;
+        }
+        foreach (var e in fa.Section.Entrances.Where(e => e.Room == b)) e.Room = a;
+        return null;
+    }
+
+    /// <summary>A doorway between two rooms on the wall they share, nearest <paramref name="near"/> along it (else in
+    /// the middle): 1.3 m wide where it fits, 1.1 m (the least, D11) where it doesn't.</summary>
+    public static string? AddDoor(AuthoredPlan p, string a, string b, float? near)
+    {
+        if (Find(p, a) is not { } fa || Find(p, b) is not { } fb) return "no such room";
+        if (!ReferenceEquals(fa.Storey, fb.Storey)) return "the two rooms are on different storeys";
+        if (SharedWall(fa.Room, fb.Room) is not { } w) return "the two rooms don't share a wall";
+        var len = w.To - w.From;
+        var width = len >= InteriorGenerator.DoorWidth + 0.3f ? InteriorGenerator.DoorWidth : InteriorGenerator.SmallDoor;
+        if (len < width + 0.2f) return $"their wall is only {len:0.00} m long: a doorway needs {InteriorGenerator.SmallDoor + 0.2f:0.0} m";
+        var mid = Math.Clamp(near ?? (w.From + w.To) / 2, w.From + width / 2 + 0.1f, w.To - width / 2 - 0.1f);
+        fa.Storey.Doors.Add(new AuthoredDoor { From = a, To = b, AlongU = w.AlongU, Line = w.Line, At = MathF.Round(mid / 0.05f) * 0.05f, Width = width });
+        return null;
+    }
+
+    /// <summary>Takes away the doorway between two rooms (the one nearest <paramref name="near"/> along its wall when
+    /// there are several).</summary>
+    public static string? RemoveDoor(AuthoredPlan p, string a, string b, float? near = null)
+    {
+        if (Find(p, a) is not { } fa) return "no such room";
+        var doors = fa.Storey.Doors.Where(d => d.From == a && d.To == b || d.From == b && d.To == a).ToList();
+        if (doors.Count == 0) return "there's no doorway between those rooms";
+        fa.Storey.Doors.Remove(near is { } n ? doors.MinBy(d => MathF.Abs(d.At - n))! : doors[0]);
+        return null;
+    }
+
+    /// <summary>A split room's doorways: each goes to the part whose side of its wall it is on.</summary>
+    private static void Repoint(AuthoredStorey st, AuthoredRoom room, AuthoredRoom part)
+    {
+        foreach (var d in st.Doors)
+        {
+            var mine = d.From == room.Id ? 0 : d.To == room.Id ? 1 : -1;
+            if (mine < 0) continue;
+            // both sides of the doorway's wall: the one that isn't the other room is ours
+            Vector2 a = d.AlongU ? new(d.At, d.Line - 0.12f) : new(d.Line - 0.12f, d.At);
+            Vector2 b = d.AlongU ? new(d.At, d.Line + 0.12f) : new(d.Line + 0.12f, d.At);
+            if (!Inside(part, a) && !Inside(part, b)) continue;
+            if (mine == 0) d.From = part.Id; else d.To = part.Id;
+        }
+    }
+
+    private static bool Inside(AuthoredRoom r, Vector2 uv) => r.Rects.Any(q => uv.X > q.U0 && uv.X < q.U1 && uv.Y > q.V0 && uv.Y < q.V1);
+}

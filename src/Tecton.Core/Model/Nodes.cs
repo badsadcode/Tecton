@@ -146,9 +146,10 @@ public sealed class BuildingNode : Node
     public InteriorSettings? Interior { get; set; }
 }
 
-/// <summary>How a building's inside is made. Only <c>generated</c> exists so far: BadBuilding plans the rooms, doors and
-/// furniture (its D33, D38, D45); hand-made rooms come later and will live beside generated ones (concept §4).</summary>
-public enum InteriorMode { Generated }
+/// <summary>How a building's inside is made: <c>generated</c>, BadBuilding plans the rooms, doors and furniture (its
+/// D33, D38, D45); <c>authored</c>, the rooms and doors follow a plan the author drew (<see cref="InteriorSettings.Plan"/>,
+/// DECISIONS T29), and BadBuilding builds it.</summary>
+public enum InteriorMode { Generated, Authored }
 
 public sealed class InteriorSettings
 {
@@ -163,10 +164,15 @@ public sealed class InteriorSettings
     public List<FurnitureEdit> Furniture { get; set; } = [];
     /// <summary>Pieces the author added from the catalogue (DECISIONS T27).</summary>
     public List<AddedPiece> Added { get; set; } = [];
+    /// <summary>The drawn floor plan (<c>authored</c> mode, DECISIONS T29): BadBuilding's own plan format
+    /// (<c>AuthoredPlan</c>, its D48, camelCase), kept as it is so a newer BadBuilding reads it. Null: the generator's
+    /// plan (the author hasn't moved a wall yet).</summary>
+    public System.Text.Json.Nodes.JsonObject? Plan { get; set; }
 
     public InteriorSettings Clone() => new()
     {
         Mode = Mode, Seed = Seed, Furnished = Furnished,
+        Plan = (System.Text.Json.Nodes.JsonObject?)Plan?.DeepClone(),
         Rooms = Rooms.Select(r => new RoomEdit { Id = r.Id, Kind = r.Kind, Name = r.Name }).ToList(),
         Furniture = Furniture.Select(f => new FurnitureEdit { Id = f.Id, Offset = f.Offset, Turns = f.Turns, Removed = f.Removed }).ToList(),
         Added = Added.Select(a => new AddedPiece { Id = a.Id, Item = a.Item, Storey = a.Storey, Position = a.Position, Angle = a.Angle }).ToList(),

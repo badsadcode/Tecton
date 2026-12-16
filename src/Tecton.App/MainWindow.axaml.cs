@@ -77,6 +77,16 @@ public partial class MainWindow : Window
             Run(new SetInterior(b.Id, settings, what), $"{b.Name}: {what}.");
         };
         FloorPlan.ChooseItem = catalogue => CataloguePicker.Choose(this, catalogue);
+        FloorPlan.EditPlan = (b, edit, what) =>
+        {
+            // the drawn plan (T29): BadBuilding checks it first, and a plan that wouldn't build changes nothing
+            if (Interiors.EditPlan(_doc.Project, b, edit, out var json) is { } why) { Say($"{b.Name}: can't {what}: {why}."); return why; }
+            var settings = b.Interior!.Clone();
+            settings.Mode = InteriorMode.Authored;
+            settings.Plan = json;
+            Run(new SetInterior(b.Id, settings, what), $"{b.Name}: {what}.");
+            return null;
+        };
         View.CatalogueSource = () => Tecton.Catalogue.Catalogue.For(_doc.Folder);
         _autosave.Tick += (_, _) => Autosave.Write(_doc);
         _autosave.Start();

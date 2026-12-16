@@ -30,6 +30,17 @@ public sealed class FloorPlanView : Control
     public event Action<string, Vector2>? Moved;
     /// <summary>R or Delete on a picked piece.</summary>
     public event Action<string, bool>? TurnOrRemove;
+    /// <summary>A wall was dragged (T29): the wall, and how far it moved towards its room B (metres).</summary>
+    public event Action<PlanWall, float>? WallMoved;
+    /// <summary>Delete on a picked doorway.</summary>
+    public event Action<PlanDoor>? DoorRemoved;
+
+    private PlanWall? _wallHover, _wallDrag;
+    private float _wallDelta;
+    private PlanDoor? _door;
+    /// <summary>The doorway picked (clicked), if any.</summary>
+    public PlanDoor? PickedDoor => _door;
+    private Func<Vector2, Point>? _toScreen;
 
     public PlanRoom? PickedRoom => _picked;
     public PlanItem? PickedItem => _item;
@@ -65,6 +76,9 @@ public sealed class FloorPlanView : Control
         // keep the selection across regenerations (ids are stable); drop what's gone
         if (_roomId != null && _picked == null) _roomId = null;
         if (_itemId != null && _item == null) _itemId = null;
+        // a doorway keeps being picked while it is still there (doorways have no ids: its rooms and where it is)
+        if (_door is { } d) _door = plan?.Doors.FirstOrDefault(x => x.From == d.From && x.To == d.To && Vector2.Distance(x.Position, d.Position) < 0.05f);
+        _wallHover = null;
         Resolve();
         _storey = plan == null ? 0 : Math.Clamp(storey, 0, plan.Levels - 1);
         _message = why ?? "Select a building with an interior (Properties › Interior: generated) to see its plan.";
@@ -87,6 +101,7 @@ public sealed class FloorPlanView : Control
         var ox = (Bounds.Width - (max.X - min.X) * scale) / 2; var oy = top + (Bounds.Height - top - margin - (max.Y - min.Y) * scale) / 2;
         Point S(Vector2 v) => new(ox + (v.X - min.X) * scale, oy + (v.Y - min.Y) * scale);
         _fromScreen = p => new Vector2((float)((p.X - ox) / scale + min.X), (float)((p.Y - oy) / scale + min.Y));
+        _toScreen = S;
         Avalonia.Media.Geometry Poly(IReadOnlyList<Vector2> q)
         {
             var g = new StreamGeometry();
@@ -115,9 +130,17 @@ public sealed class FloorPlanView : Control
         }
         foreach (var d in _plan.Doors.Where(d => d.Storey == _storey))
         {
-            // a doorway: a light bar across the wall, as wide as the opening
+            // a doorway: a light bar across the wall, as wide as the opening (white when picked)
             var along = new Vector2(-d.Normal.Y, d.Normal.X) * d.Width / 2;
-            dc.DrawLine(new Pen(B("#dbbc7f"), Math.Max(2, 0.18 * scale)), S(d.Position - along), S(d.Position + along));
+            dc.DrawLine(new Pen(B(ReferenceEquals(d, _door) ? "#fdf6e3" : "#dbbc7f"), Math.Max(ReferenceEquals(d, _door) ? 4 : 2, 0.18 * scale)), S(d.Position - along), S(d.Position + along));
+        }
+        // the wall under the pointer, or being dragged (where it will go)
+        if ((_wallDrag ?? _wallHover) is { } hw && hw.Storey == _storey)
+        {
+            var off = _wallDrag != null ? hw.TowardsB * _wallDelta : Vector2.Zero;
+            dc.DrawLine(new Pen(B("#e69875"), 4), S(hw.P0 + off), S(hw.P1 + off));
+            if (_wallDrag != null && MathF.Abs(_wallDelta) > 0.001f)
+                Text(dc, $"{MathF.Abs(_wallDelta):0.00} m", S((hw.P0 + hw.P1) / 2 + off) + new Point(8, -18), 11.5, "#e69875", 80);
         }
         dc.DrawGeometry(null, new Pen(B("#859289"), 1.5), Poly(pts));
         foreach (var r in rooms)
@@ -135,7 +158,10 @@ public sealed class FloorPlanView : Control
         // caption, scale bar
         var flats = rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
         var caption = $"Storey {_storey} of {_plan.Levels}{(_storey == 0 ? " (ground floor)" : "")} · {rooms.Count} rooms{(flats > 0 ? $", {flats} flats" : "")}";
-        if (_item != null) caption += $"  ·  {_item.Kind.Replace('_', ' ')}: drag to move, R to turn, Delete to remove";
+        if (_wallDrag != null) caption += "  ·  moving a wall";
+        else if (_item != null) caption += $"  ·  {_item.Kind.Replace('_', ' ')}: drag to move, R to turn, Delete to remove";
+        else if (_door != null) caption += "  ·  a doorway: Delete removes it";
+        else if (_wallHover != null) caption += "  ·  drag the wall to move it";
         else if (_picked != null) caption += $"  ·  {_picked.Name ?? Pretty(_picked.Kind)}, {_picked.Area:0.#} m²{(_picked.Flat != null ? $", flat {string.Join('/', _picked.Flat.Split('/').TakeLast(2))}" : "")}";
         Text(dc, caption, new Point(12, 8), 12, "#9da9a0", Bounds.Width - 24);
         var bar = new[] { 1, 2, 5, 10, 20 }.LastOrDefault(m => m * scale < Bounds.Width / 5, 1);
@@ -162,8 +188,20 @@ public sealed class FloorPlanView : Control
         // furniture first (it sits in rooms), smallest first (a lamp on a table)
         var item = _plan.Furniture.Where(f => f.Storey == _storey && Tecton.Geometry.Plan.Contains(f.Quad, at))
             .OrderBy(f => Tecton.Geometry.Plan.Area(f.Quad)).FirstOrDefault();
+        var screen = e.GetPosition(this);
+        // a doorway or a wall, by a few pixels, before the room they border
+        _door = item == null ? DoorAt(screen) : null;
+        if (item == null && _door == null && WallAt(screen) is { } wall)
+        {
+            _wallDrag = wall; _wallDelta = 0; _dragFrom = at;
+            _itemId = null;
+            e.Pointer.Capture(this);
+            InvalidateVisual();
+            return;
+        }
         _itemId = item?.Id;
         _pending = null;
+        if (_door != null) { _roomId = null; Picked?.Invoke(null, null); InvalidateVisual(); return; }
         _roomId = item == null ? _plan.Rooms.Where(r => r.Storey == _storey).FirstOrDefault(r => r.Quads.Any(q => Tecton.Geometry.Plan.Contains(q, at)))?.Id : item.Room;
         if (item != null) { _dragFrom = at; _drag = Vector2.Zero; e.Pointer.Capture(this); }
         Picked?.Invoke(_picked, _item);
@@ -173,7 +211,20 @@ public sealed class FloorPlanView : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_dragFrom is not { } from || _fromScreen == null) return;
+        if (_dragFrom is not { } from || _fromScreen == null)
+        {
+            // which wall the pointer is over (to show it can be dragged)
+            var hover = _plan != null && _itemId == null ? WallAt(e.GetPosition(this)) : null;
+            if (hover != _wallHover) { _wallHover = hover; Cursor = hover != null ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default; InvalidateVisual(); }
+            return;
+        }
+        if (_wallDrag is { } wd)
+        {
+            var moved = Vector2.Dot(_fromScreen(e.GetPosition(this)) - from, wd.TowardsB);
+            _wallDelta = MathF.Round(moved / 0.05f) * 0.05f;   // 5 cm steps
+            InvalidateVisual();
+            return;
+        }
         var d = _fromScreen(e.GetPosition(this)) - from;
         _drag = new Vector2(MathF.Round(d.X / 0.05f) * 0.05f, MathF.Round(d.Y / 0.05f) * 0.05f);   // 5 cm steps
         InvalidateVisual();
@@ -183,15 +234,52 @@ public sealed class FloorPlanView : Control
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
+        if (_wallDrag is { } wd)
+        {
+            var delta = _wallDelta;
+            _wallDrag = null; _dragFrom = null; _wallDelta = 0;
+            if (MathF.Abs(delta) >= 0.05f) WallMoved?.Invoke(wd, delta);
+            InvalidateVisual();
+            return;
+        }
         if (_dragFrom != null && _itemId != null && _drag.Length() >= 0.05f) Moved?.Invoke(_itemId, _drag);
         _dragFrom = null;
         _drag = Vector2.Zero;
         InvalidateVisual();
     }
 
+    /// <summary>The doorway within a few pixels of a screen point.</summary>
+    private PlanDoor? DoorAt(Point p)
+    {
+        if (_plan == null || _toScreen == null) return null;
+        foreach (var d in _plan.Doors.Where(d => d.Storey == _storey))
+        {
+            var along = new Vector2(-d.Normal.Y, d.Normal.X) * d.Width / 2;
+            if (Distance(p, _toScreen(d.Position - along), _toScreen(d.Position + along)) < 5) return d;
+        }
+        return null;
+    }
+
+    /// <summary>The wall between two rooms within a few pixels of a screen point.</summary>
+    private PlanWall? WallAt(Point p)
+    {
+        if (_plan == null || _toScreen == null) return null;
+        return _plan.Walls.Where(w => w.Storey == _storey)
+            .Select(w => (w, d: Distance(p, _toScreen(w.P0), _toScreen(w.P1)))).Where(x => x.d < 5).OrderBy(x => x.d).Select(x => x.w).FirstOrDefault();
+    }
+
+    private static double Distance(Point p, Point a, Point b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y, l = dx * dx + dy * dy;
+        var t = l < 1e-9 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / l, 0, 1);
+        double x = a.X + t * dx - p.X, y = a.Y + t * dy - p.Y;
+        return Math.Sqrt(x * x + y * y);
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (_door != null && e.Key is Key.Delete or Key.Back) { var d = _door; _door = null; DoorRemoved?.Invoke(d); e.Handled = true; return; }
         if (_itemId == null) return;
         if (e.Key == Key.R) { TurnOrRemove?.Invoke(_itemId, false); e.Handled = true; }
         else if (e.Key is Key.Delete or Key.Back) { TurnOrRemove?.Invoke(_itemId, true); _itemId = null; Picked?.Invoke(_picked, null); e.Handled = true; }
@@ -212,6 +300,10 @@ public sealed class FloorPlanPanel : DockPanel
     private InteriorPlan? _plan;
     private Func<Vector2, Vector2>? _toBuilding;
     private Tecton.Catalogue.Catalogue? _catalogue;
+
+    /// <summary>Set by the window: edits the building's drawn plan (T29) as one undo step; returns why not, or null.</summary>
+    public Func<Tecton.Model.BuildingNode, Func<BadBuilding.Interior.AuthoredPlan, Interiors.PlanContext, string?>, string, string?>? EditPlan { get; set; }
+    private string? _refused;
 
     /// <summary>Set by the window: asks the author for a catalogue item (null when they change their mind).</summary>
     public Func<Tecton.Catalogue.Catalogue, Task<string?>>? ChooseItem { get; set; }
@@ -239,6 +331,24 @@ public sealed class FloorPlanPanel : DockPanel
             if (Added(id) != null) { if (remove) RemoveAdded(_building, id); else TurnAdded(_building, id, 90); return; }
             Edit?.Invoke(_building, s => { var p = Piece(s, id); if (remove) p.Removed = true; else p.Turns = (p.Turns + 1) % 4; }, remove ? "remove furniture" : "turn furniture");
         };
+        _view.WallMoved += (w, by) => Plan(pl => PlanEdits.MoveWall(pl, w.A, w.B, by), "move a wall");
+        _view.DoorRemoved += d => Plan(pl => PlanEdits.RemoveDoor(pl, d.From, d.To, null), "remove a doorway", (pl, ctx) =>
+        {
+            // the doorway nearest where it was clicked, when two rooms have more than one
+            var at = ctx.ToFrame(d.Position);
+            var ds = PlanEdits.Find(pl, d.From)?.Storey.Doors.Where(x => x.From == d.From && x.To == d.To || x.From == d.To && x.To == d.From).ToList();
+            var near = ds?.MinBy(x => MathF.Abs((x.AlongU ? at.X : at.Y) - x.At));
+            return near == null ? "that doorway is gone" : PlanEdits.RemoveDoor(pl, d.From, d.To, near.At);
+        });
+    }
+
+    /// <summary>A plan edit through the window; a refusal is shown in the editor until the next change.</summary>
+    private void Plan(Func<BadBuilding.Interior.AuthoredPlan, string?> edit, string what,
+        Func<BadBuilding.Interior.AuthoredPlan, Interiors.PlanContext, string?>? full = null)
+    {
+        if (_building == null || EditPlan == null) return;
+        _refused = EditPlan(_building, full ?? ((pl, _) => edit(pl)), what);
+        BuildEditor();
     }
 
     /// <summary>The piece the author added with this plan id ("added/a3"), in the given (or current) settings.</summary>
@@ -293,6 +403,7 @@ public sealed class FloorPlanPanel : DockPanel
     {
         _building = building;
         _rotation = rotation;
+        if (!ReferenceEquals(plan, _plan)) _refused = null;   // a new plan: the last refusal is old news
         _plan = plan;
         _toBuilding = toBuilding;
         _catalogue = catalogue;
@@ -334,6 +445,13 @@ public sealed class FloorPlanPanel : DockPanel
             if (settings.Furniture.Any(f => f.Id == item.Id))
                 _editor.Children.Add(Btn("Put it back as generated", () => Edit?.Invoke(b, s => s.Furniture.RemoveAll(f => f.Id == item.Id), "reset furniture")));
         }
+        else if (_view.PickedDoor is { } door)
+        {
+            _editor.Children.Add(Head("Doorway"));
+            string NameOf(string id) => _plan?.Rooms.FirstOrDefault(r => r.Id == id) is { } r ? r.Name ?? Pretty(r.Kind) : id;
+            _editor.Children.Add(Note($"Between the {NameOf(door.From)} and the {NameOf(door.To)}, {door.Width:0.0} m wide. Delete removes it."));
+            _editor.Children.Add(Btn("✕ Remove doorway", () => Plan(pl => PlanEdits.RemoveDoor(pl, door.From, door.To, null), "remove a doorway")));
+        }
         else if (_view.PickedRoom is { } room && room.Kind != "stair")
         {
             _editor.Children.Add(Head(room.Name ?? Pretty(room.Kind)));
@@ -353,8 +471,19 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(Note(room.GeneratedKind != null ? $"Planned as a {Pretty(room.GeneratedKind)}. Changing the kind furnishes it again." : "Changing the kind furnishes the room again for it."));
             if (settings.Rooms.Any(r => r.Id == room.Id))
                 _editor.Children.Add(Btn("Room as generated", () => Edit?.Invoke(b, s => s.Rooms.RemoveAll(r => r.Id == room.Id), "reset a room")));
+            if (_plan != null && EditPlan != null) AddWallTools(room);
         }
         else _editor.Children.Add(Note("Click a room to rename it or change its kind; click a piece of furniture to move, turn or remove it."));
+
+        if (_refused != null)
+            _editor.Children.Add(new TextBlock { Text = "Can't: " + _refused, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = PropertiesPanel.Res("RedBrush"), Margin = new Thickness(0, 4, 0, 0) });
+        if (_plan is { Drawn: true })
+        {
+            _editor.Children.Add(Note("These rooms follow your drawn plan."));
+            _editor.Children.Add(Btn("Back to the generated rooms", () => Edit?.Invoke(b, s => { s.Mode = Tecton.Model.InteriorMode.Generated; s.Plan = null; }, "go back to the generated rooms")));
+        }
+        else if (_plan != null && EditPlan != null && _view.PickedRoom == null && _view.PickedItem == null && _view.PickedDoor == null)
+            _editor.Children.Add(Note("Drag a wall between two rooms to move it."));
 
         if (_plan != null && ChooseItem != null)
         {
@@ -371,6 +500,44 @@ public sealed class FloorPlanPanel : DockPanel
         var removed = settings.Furniture.Count(f => f.Removed);
         if (removed > 0) _editor.Children.Add(Btn($"Bring back {removed} removed piece(s)", () => Edit?.Invoke(b, s => { foreach (var f in s.Furniture) f.Removed = false; Tidy(s); }, "restore furniture")));
         if (edits > 0) _editor.Children.Add(Btn("Reset plan edits", () => Edit?.Invoke(b, s => { s.Rooms.Clear(); s.Furniture.Clear(); s.Added.Clear(); }, "reset the floor plan")));
+    }
+
+    /// <summary>The walls of a picked room (T29): split it, merge it with a neighbour, a doorway to a neighbour.</summary>
+    private void AddWallTools(PlanRoom room)
+    {
+        var neighbours = _plan!.Walls.Where(w => w.Storey == room.Storey && (w.A == room.Id || w.B == room.Id))
+            .Select(w => w.A == room.Id ? w.B : w.A).Distinct()
+            .Select(id => _plan.Rooms.First(r => r.Id == id)).Where(r => r.Kind != "stair").ToList();
+        string Label(PlanRoom r) => $"{r.Name ?? Pretty(r.Kind)} ({r.Area:0.#} m²)";
+        Button Btn(string t, Action a) { var x = new Button { Content = t, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center }; x.Click += (_, _) => a(); return x; }
+        _editor.Children.Add(new TextBlock { Text = "Walls", FontWeight = FontWeight.SemiBold, Foreground = PropertiesPanel.Res("GreenBrush"), Margin = new Thickness(0, 8, 0, 0) });
+        var split = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
+        // across the longer side first: two squarer rooms
+        split.Children.Add(Btn("Split ▥", () => Split(room, longer: true)));
+        split.Children.Add(Btn("Split ▤", () => Split(room, longer: false)));
+        _editor.Children.Add(split);
+        if (neighbours.Count == 0) return;
+        ComboBox Pick() => new() { ItemsSource = neighbours.Select(Label).ToList(), SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        var with = Pick();
+        _editor.Children.Add(with);
+        var row = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2 };
+        PlanRoom Other() => neighbours[Math.Max(0, with.SelectedIndex)];
+        row.Children.Add(Btn("Merge", () => Plan(pl => PlanEdits.Merge(pl, room.Id, Other().Id), "merge two rooms")));
+        row.Children.Add(Btn("+ Doorway", () => Plan(pl => PlanEdits.AddDoor(pl, room.Id, Other().Id, null), "add a doorway")));
+        _editor.Children.Add(row);
+    }
+
+    private void Split(PlanRoom room, bool longer)
+    {
+        if (_building == null || EditPlan == null) return;
+        _refused = EditPlan(_building, (pl, ctx) =>
+        {
+            var q = PlanEdits.Find(pl, room.Id)?.Room.Rects.OrderByDescending(x => (x.U1 - x.U0) * (x.V1 - x.V0)).FirstOrDefault();
+            if (q == null) return "that room is gone";
+            var deep = q.V1 - q.V0 > q.U1 - q.U0;
+            return PlanEdits.Split(pl, room.Id, alongU: deep == longer, 0.5f, ctx.Ways, out _);
+        }, "split a room");
+        BuildEditor();
     }
 
     /// <summary>Edits that change nothing are dropped, so "as generated" really is.</summary>
