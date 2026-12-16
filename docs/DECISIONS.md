@@ -424,3 +424,14 @@ the landing over one on the real half landing, which would need rooms whose floo
 and in Tecton's floor plan, which shows one storey at a time). Nothing changed in Tecton: the WC is a room like any
 other, and the L-shaped room round it is a room of two rectangles, which the plan already draws and edits.
 
+## T41 — Tecton is the generator games run
+Tom, 16 December 2026: games will use Tecton the way Baltic Drive uses BadBuilding today, as the library that
+generates their buildings (all of Poland, over 17 million of them), not only as a studio whose exports they load.
+Tecton is to have more styles, interiors for all of them, buildings made from scratch, a growing style library and
+facades, texturing, stairwells and entrances designed in the studio. CONCEPT §15a records it, ROADMAP Milestone 4 the
+work. Until that milestone starts, everything built from now on keeps to what it needs:
+* the generator side (Tecton.Core, Tecton.Procedural) takes no dependency on the app or its UI;
+* generation stays deterministic: the same inputs give the same building (no clocks, no unseeded randomness, no
+  dependence on the order things happen to be loaded in);
+* generator rules go where a game will run them (BadBuilding, until it moves into Tecton), not in the app.
+

@@ -107,6 +107,17 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - Façade view with per-wall pattern control.
 - Fences, walls and gates along paths; ground surfaces (paving, slabs).
 
+## Milestone 4 — the generator games run (direction set 16 December 2026, CONCEPT §15a)
+Games will use Tecton as Baltic Drive uses BadBuilding now: the library that generates their buildings, 17 million of
+them for Poland. Not started; the order is open until the questions in CONCEPT §15a are answered.
+- [ ] Find out how Baltic Drive uses BadBuilding today: its .NET version and engine, the calls it makes, how it streams.
+- [ ] Tecton's generator as a library a game references (Tecton.Core + Tecton.Procedural, no app), with a documented API.
+- [ ] Same inputs, same building, everywhere: determinism tests across machines.
+- [ ] Speed and memory at country scale: a benchmark of a whole city, interiors generated on demand.
+- [ ] Styles and buildings authored in the studio used by the game's generation.
+- [ ] A path for Baltic Drive from BadBuilding to Tecton without rebuilding its world.
+- [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
+
 ## Later, in roughly this order
 External style and component libraries (concept §8), materials and texturing (§9), handcrafted geometry tools
 (§2), underground levels (§5), standalone structures (§6), sites and compounds at scale (§7), more export formats

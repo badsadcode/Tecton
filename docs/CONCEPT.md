@@ -327,6 +327,39 @@ Desired capabilities:
 
 Baltic Drive is one example of a potential consumer, not a dependency, architectural constraint or required integration target for the studio itself. No assumptions are made here about the current code, data formats, asset loading, world streaming or replacement mechanisms of Baltic Drive or any other game. The existing BadBuilding code and consumer-specific integration requirements must be assessed separately.
 
+## 15a. Tecton as the generator games run (Tom, 16 December 2026)
+
+*Added after the concept above was written. Where it and section 15 disagree, this wins.*
+
+Games will use Tecton the way Baltic Drive uses BadBuilding today: as the library they call to generate their
+buildings, not only as a studio whose exports they load. Baltic Drive generates all of Poland this way, over 17
+million buildings, so this is the scale Tecton has to work at. Tecton is to be the better tool for it:
+
+- More architectural styles, and a style library that keeps growing.
+- Interiors for all of them, not only the styles BadBuilding furnishes today.
+- Buildings made from scratch, as well as generated ones.
+- Facades, texturing, stairwells, entrances and the other parts a style is made of, designed in the studio.
+- Other uses built on the same foundation as they come up.
+
+Section 15 calls Baltic Drive "one example of a potential consumer, not a dependency". That still holds for the studio:
+it must work without any game. But being a game's generator, at Baltic Drive's scale, is now a requirement, not an
+option. What follows from that:
+
+- **A library, not only an app.** The generator (Tecton.Core and Tecton.Procedural today) stays free of the desktop
+  app and its UI, so a game references it the way it references BadBuilding.
+- **The same building every time.** The same inputs give the same building, in the game or in the studio, on any
+  machine, so a building looked at in the studio is the one the game will make.
+- **Millions, not dozens.** Generating has to be fast and light enough for a whole country, streamed as the player
+  moves, with interiors made only when they're needed.
+- **The studio feeds the game.** Styles, components and buildings authored in the studio are what the game's
+  generation uses: a style improved in Tecton improves every building of that style in the game, and a hand-made
+  building replaces its generated one (section 15's replacements).
+- **A way across.** A game using BadBuilding today should be able to move to Tecton without rebuilding its world.
+
+Open questions, for Tom (and Noor, who knows the game): which .NET version and engine Baltic Drive runs on (Tecton
+targets .NET 10, BadBuilding .NET 8); which of BadBuilding's calls it uses and how it streams buildings; and how
+authored styles and buildings should reach a game (compiled in, or data files it reads).
+
 ## 16. Scope boundaries
 
 ### In scope
