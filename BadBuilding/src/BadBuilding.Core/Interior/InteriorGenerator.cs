@@ -137,6 +137,8 @@ public static partial class InteriorGenerator
             // D49: the tenement, planned on the block's sections and staircases; and socialist realism's blocks (D57), street
             // fronts of flats over shops in the same tradition, round courtyards like the tenement's
             bool kam = s.Style is "kamienica" or "socrealism";
+            // D60: offices and public buildings, the corridor building
+            bool office = s.Style == "office" || s.Style == "brutalism" && s.Type is not ("apartments" or "residential" or "yes" or null);
             var ring = s.Outer;
             int n = ring.Count;
             if (n < 4) return null;
@@ -200,7 +202,7 @@ public static partial class InteriorGenerator
                 k = j + 1;
             }
 
-            var plan = NewPlan(kam ? "kamienica" : "block", s.Levels);
+            var plan = NewPlan(kam ? "kamienica" : office ? "office" : "block", s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -247,6 +249,7 @@ public static partial class InteriorGenerator
                     if (fits && (_cores.Count == 0 || u - _cores[^1] >= 7.5f)) { _cores.Add(u); mine.Add(e); }
                 }
                 if (_cores.Count == 0) { whys.Add($"no staircase fits in a {_uMax - _uMin:0.0} m section"); continue; }
+                if (office && !OfficeFits(out var ow)) { whys.Add(ow); continue; }
                 // roomy unless a flat beside some staircase would be too narrow for it
                 {
                     var bnd = new List<float> { _u0 };
@@ -280,13 +283,16 @@ public static partial class InteriorGenerator
                     // the ground floor behind its columns: planned in its own, smaller outline (D59)
                     var groundBox = st == 0 && GroundSetBack ? GroundBox() : null;
                     if (groundBox != null) Ground(groundBox);
-                    if (kam) KamStorey(st); else Storey(st);
+                    if (kam) KamStorey(st); else if (office) OfficeStorey(st); else Storey(st);
                     var sto = StoreyOf(st);
                     if (groundBox != null) { sto.Box = _sec.ToPlan(groundBox); Ground(null); }
                     sec.Storeys.Add(sto);
                 }
                 if (kam) foreach (var (sd, sr) in _kamEntrances) sec.Entrances.Add(new AuthoredEntrance { Door = sd, Room = sr });
                 _coreBase += _cores.Count;
+                // an office building's section with no room for offices beside its staircase isn't one (D60)
+                if (office && !sec.Storeys.SelectMany(x => x.Rooms).Any(r => r.Kind is "office" or "meeting"))
+                { whys.Add("no room for offices beside the staircase"); continue; }
                 plan.Sections.Add(sec);
             }
             // the courtyard's wings (D53), behind a front house that has an interior

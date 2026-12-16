@@ -60,7 +60,7 @@ public sealed record Shell
     public IReadOnlyList<SetBack> SetBacks { get; init; } = [];
 
     /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism"];
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism", "office"];
 
     /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
     public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
@@ -72,8 +72,6 @@ public sealed record Shell
         var plan = b.Plan;
         // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
-        // brutalism dresses offices and civic buildings too (D32): only its blocks of flats have flats (D57)
-        if (plan.Style == "brutalism" && b.Request.Type is not ("apartments" or "residential" or "yes" or null)) return null;
         if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
@@ -155,7 +153,8 @@ public sealed record Shell
         return res;
     }
 
-    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void"];
+    // (a curtain wall, D60, is one pane of glass from the first floor to the roof: every storey's whole wall a window)
+    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void", "curtain"];
 
     /// <summary>Every opening in the walls, read back from the infill quads the facade drew (Kit.WallWithOpening puts
     /// one quad of glass or door at the back of each hole): its corners give the hole's extent.</summary>

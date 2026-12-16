@@ -147,15 +147,4 @@ public class SocRealismBrutalismInteriorTests
         Assert.True(arcades >= 1, "no seed built an arcade: the test doesn't see one");
     }
 
-    [Fact]
-    public void A_brutalist_office_is_not_furnished_as_flats()
-    {
-        var (b, s, _, _) = Make(new BuildingRequest
-        {
-            Id = "test:brutoffice", Seed = 2, Outer = Rect(-30, -8, 30, 8), Type = "office", Levels = 6, Architecture = "brutalist",
-            Streets = [new([new(-80, 16), new(80, 16)], 4f)],
-        });
-        Assert.Equal("brutalism", b.Plan!.Style);
-        Assert.Null(s);
-    }
 }

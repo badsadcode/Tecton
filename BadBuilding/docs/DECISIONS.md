@@ -1126,3 +1126,28 @@ they have one.
   and 91 rooms), one (8 m wide, pilotis along its long side) says its ground floor behind the columns is too small.
   No socialist-realist block of the set builds an arcade; a corner block in the tests does. Accepted with this
   decision.
+
+## D60 — Offices and public buildings: the corridor building (Tecton, 16 Dec 2026)
+Tom: "Offices and civic". The Office style (D18: offices, commercial buildings of four storeys or more, towers) and
+brutalism's offices and public buildings (D32: hospitals, universities, town halls, courts…; its blocks of flats are
+D57's) get interiors, planned as the corridor building (archetype `office`):
+* **The staircases** stand at the entrance doors, as a block's do. **The corridor** runs the section's length right
+  behind them, 2 m wide; a **lobby** beside each staircase (on the side with more room) joins its landing to the
+  corridor, on the ground floor the entrance hall. **Offices** take the front between the staircases and the back
+  behind the corridor, 4.2 m wide or so, their walls clear of the windows (D58's way), each with its door off the
+  corridor; the biggest of a storey (22 m² and up) is its **meeting room**. **Toilets**: two across the corridor from
+  each staircase; in a building too shallow for rooms behind the corridor (it then runs along the back wall), one
+  beside the lobby. A section with no room for offices isn't planned.
+* **Furniture** (new programmes, existing pieces): an office has a desk for every 9 m² or so along its windows and a
+  shelf or two; a meeting room a long table; toilets a WC or two and a basin; the corridor stays clear. Room kinds
+  `office`, `meeting`, `toilet` and `corridor` join the known ones.
+* **The lobby is one storey** (the Office style's exterior): its glass reached up to 5 m, which put every window of
+  the floors above up to 1.4 m off the interior's storeys. Now it stops where the first floor starts. This changes
+  the office-style buildings' exteriors.
+* **A curtain wall is a window** to the interior (`Shell.OpeningsOf` reads role `curtain`): every storey above the
+  lobby sees out through its whole wall; the furnisher treats it as glass. The plan check no longer counts walls meeting
+  a curtain wall, or a ribbon of glass longer than 6 m, as running into a window: they meet it at its mullions.
+* Not yet: towers deeper than a section (20 m) and buildings with no door to a street (the Office style puts its doors
+  on street walls only) stay closed; schools, kindergartens and fire stations (the Civic style) are next.
+* Safety net (D56): 12 of its 368 buildings changed, all offices: the 9 office-style ones outside (the lobby) and in,
+  the 3 brutalist offices inside only. Accepted with this decision.

@@ -76,7 +76,7 @@ public static class Interiors
     public static IReadOnlyCollection<string> Styles => BB.Interior.Shell.Styles;
 
     /// <summary>The room kinds BadBuilding furnishes; any other kind is allowed and stays empty.</summary>
-    public static readonly string[] FurnishedKinds = ["living", "bedroom", "kitchen", "bathroom", "hall", "storage"];
+    public static readonly string[] FurnishedKinds = ["living", "bedroom", "kitchen", "bathroom", "hall", "storage", "office", "meeting", "toilet"];
 
     /// <summary>Furniture added from the catalogue is known by this prefix and the piece's own id.</summary>
     public const string AddedPrefix = "added/";
@@ -286,8 +286,6 @@ public static class Interiors
                 : exterior.Request.Holes.Count > 0 && !BB.Interior.Shell.CourtyardStyles.Contains(style)
                     ? "of buildings round a courtyard, only tenements and socialist-realist blocks get interiors so far"
                 : exterior.Request.Raised ? "a part standing in the air doesn't get an interior"
-                : style == "brutalism" && exterior.Request.Type is not ("apartments" or "residential" or "yes" or null)
-                    ? "brutalist offices and civic buildings don't get interiors yet: only its blocks of flats do"
                 : "the building has no entrance or too few storeys for an interior";
             return (null, why);
         }

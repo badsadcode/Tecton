@@ -85,7 +85,9 @@ public sealed class Office : IStyle
         var facade = FacadeOf(c);
         int levels = plan.Levels.Value;
         float sh = plan.StoreyHeight, datum = plan.Datum, top = c.RoofLevel;
-        float lobbyTop = datum + MathF.Min(5f, MathF.Max(sh, (top - datum) * 0.3f));
+        // the lobby is one storey (D60): its glass up to where the first floor starts, so the storeys above line up with
+        // the interior's (a 5 m lobby put every window of the floors above up to 1.4 m off them)
+        float lobbyTop = datum + sh;
         var doors = c.Site.Small || c.Request.Raised ? [] : Entrances.Place(c, e => e.Exposure == Exposure.Street ? 1 : 0, 6f);
 
         for (int ei = 0; ei < plan.Edges.Count; ei++)

@@ -95,6 +95,7 @@ public sealed class FloorPlanView : Control
     {
         ["stair"] = "#56635f", ["hall"] = "#4f585e", ["living"] = "#5a6d4f", ["kitchen"] = "#6d6449", ["bedroom"] = "#4d6363",
         ["bathroom"] = "#4b5a6b", ["loggia"] = "#5c5462", ["corridor"] = "#4f585e", ["storage"] = "#4d5248",
+        ["office"] = "#556352", ["meeting"] = "#62604a", ["toilet"] = "#4b5a6b",
     };
 
     public void Show(InteriorPlan? plan, int storey, string? why = null)
@@ -114,7 +115,7 @@ public sealed class FloorPlanView : Control
     }
 
     private static IBrush B(string hex) => new SolidColorBrush(Color.Parse(hex));
-    private static string Pretty(string kind) => kind switch { "stair" => "staircase", "living" => "living room", _ => kind.Replace('_', ' ') };
+    private static string Pretty(string kind) => kind switch { "stair" => "staircase", "living" => "living room", "meeting" => "meeting room", _ => kind.Replace('_', ' ') };
 
     public override void Render(DrawingContext dc)
     {
@@ -765,5 +766,5 @@ public sealed class FloorPlanPanel : DockPanel
         s.Furniture.RemoveAll(f => f.Offset == Vector2.Zero && f.Turns == 0 && !f.Removed);
     }
 
-    private static string Pretty(string kind) => kind switch { "stair" => "staircase", "living" => "living room", _ => kind.Replace('_', ' ') };
+    private static string Pretty(string kind) => kind switch { "stair" => "staircase", "living" => "living room", "meeting" => "meeting room", _ => kind.Replace('_', ' ') };
 }

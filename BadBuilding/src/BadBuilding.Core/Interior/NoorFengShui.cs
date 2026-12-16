@@ -78,6 +78,10 @@ public static class NoorFengShui
                 case "storage": Storage(w); break;
                 case "shop": Shop(w); break;          // D49: a tenement's shop and its back room
                 case "backroom": Storage(w); break;
+                case "office": Office(w); break;      // D60: offices and public buildings
+                case "meeting": Meeting(w); break;
+                case "toilet": Toilet(w); break;
+                case "corridor": break;               // kept clear
             }
             foreach (var p in w.Placed)
             {
@@ -130,10 +134,10 @@ public static class NoorFengShui
                 // an opening mostly in the next room only blocks this room's bit of wall (D38: it counted as a door
                 // whose front was outside the room, and nothing could be placed)
                 float c0 = MathF.Max(ap.A0, lo), c1 = MathF.Min(ap.A1, hi);
-                if (ap.Kind is not ("glass" or "glass_block" or "shut") && c1 - c0 < 0.7f) { w.Edges[e].Add(new EdgeBlock(c0, c1, Block.Door, 0)); continue; }
+                if (ap.Kind is not ("glass" or "glass_block" or "shut" or "curtain") && c1 - c0 < 0.7f) { w.Edges[e].Add(new EdgeBlock(c0, c1, Block.Door, 0)); continue; }
                 switch (ap.Kind)
                 {
-                    case "glass" or "glass_block" or "shut":
+                    case "glass" or "glass_block" or "shut" or "curtain":   // (a curtain wall, D60: glass the whole wall)
                         w.Edges[e].Add(new EdgeBlock(ap.A0, ap.A1, Block.Window, ap.Y0 - room.Floor));
                         break;
                     case "loggia":
@@ -400,6 +404,35 @@ public static class NoorFengShui
             var centre = w.Area.Centre;
             FreeStanding(w, "display_stand", 1.2f, 0.8f, 1.1f, r => -Vector2.Distance(r.Centre, centre));
         }
+    }
+
+    /// <summary>An office (D60): desks along the windows, one for every 9 m² or so, and shelves on the solid walls.</summary>
+    private static void Office(RoomWork w)
+    {
+        int desks = Math.Clamp((int)(w.Room.Area / 9f), 1, 4);
+        for (int k = 0; k < desks; k++)
+            AgainstWall(w, "desk", 1.4f, 1.1f, 0.76f, (e, r) => (EdgeHasWindow(w, e) ? 1.5f : 0f) - WindowNear(w, e, r) * 0.3f - NearestDoor(w, r) * -0.1f);
+        for (int k = 0; k < (w.Room.Area > 16f ? 2 : 1); k++)
+            AgainstWall(w, "bookshelf", 1.0f, 0.4f, 1.9f, (e, r) => Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>A meeting room (D60): a long table in the middle, a shelf.</summary>
+    private static void Meeting(RoomWork w)
+    {
+        var centre = w.Area.Centre;
+        bool alongU = w.Area.W >= w.Area.H;
+        float len = MathF.Min(3.6f, MathF.Max(w.Area.W, w.Area.H) - 2.0f), wide = 2.0f;
+        if (len >= 1.4f)
+            FreeStanding(w, "dining_table", alongU ? len : wide, alongU ? wide : len, 0.76f, r => -Vector2.Distance(r.Centre, centre));
+        AgainstWall(w, "bookshelf", 1.0f, 0.4f, 1.9f, (e, r) => Corner(w, e, r), tall: true);
+    }
+
+    /// <summary>A building's toilets (D60): a WC or two and a basin.</summary>
+    private static void Toilet(RoomWork w)
+    {
+        int n = w.Room.Area >= 6f ? 2 : 1;
+        for (int k = 0; k < n; k++) AgainstWall(w, "toilet", 0.45f, 0.68f, 0.8f, (e, r) => Corner(w, e, r) * 0.5f - NearestDoor(w, r) * -0.2f);
+        AgainstWall(w, "basin", 0.6f, 0.45f, 0.88f, (e, r) => -NearestDoor(w, r) * 0.1f);
     }
 
     private static void Storage(RoomWork w)

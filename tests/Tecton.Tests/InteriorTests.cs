@@ -72,10 +72,11 @@ public class InteriorTests
     [Fact]
     public void StylesWithoutInteriorsSaySo()
     {
-        var (p, b) = Block("office", 22, 14, 5);
+        // (offices have interiors since BadBuilding D60; industrial halls don't yet)
+        var (p, b) = Block("industrial", 22, 14, 2);
         var m = Scene.Build(p, b, "");
         Assert.Null(m.Plan);
-        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("office"));
+        Assert.Contains(m.Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("industrial"));
     }
 
     [Fact]
@@ -106,9 +107,9 @@ public class InteriorTests
         using var m = JsonDocument.Parse(File.ReadAllText(manifest));
         Assert.Equal("Blok/Blok.interior.json", m.RootElement.GetProperty("assets")[0].GetProperty("interior").GetProperty("plan").GetString());
         // a style without interiors says why in the manifest, and exports its exterior as usual
-        b.Generator.Style = "office";
+        b.Generator.Style = "industrial";
         var (_, again, _) = Exporter.Export(p, Directory.CreateTempSubdirectory().FullName);
-        Assert.Contains("office", again[0].InteriorNote);
+        Assert.Contains("industrial", again[0].InteriorNote);
         Assert.Null(again[0].InteriorModel);
     }
 
@@ -203,9 +204,12 @@ public class InteriorTests
             }
             Assert.True(built >= 14, $"{style}: only {built} of 16 got flats ({16 - built} didn't)");
         }
-        // a brutalist office keeps its function: no flats in it
+        // a brutalist office keeps its function: offices off a corridor, no flats (D60)
         var (po, office) = Block("brutalism", 48, 13, 7);
         office.Facts.Type = "office";
-        Assert.Contains(Scene.Build(po, office, "").Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("offices"));
+        var plan2 = Scene.Build(po, office, "").Plan;
+        Assert.NotNull(plan2);
+        Assert.Contains(plan2!.Rooms, r => r.Kind == "office");
+        Assert.DoesNotContain(plan2.Rooms, r => r.Kind is "kitchen" or "bedroom");
     }
 }

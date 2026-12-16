@@ -133,8 +133,10 @@ them for Poland. Started 16 December 2026 (T42).
       net's blocks down 72%, none in the real Warsaw slabs.
 - [x] Ground floors behind columns (BadBuilding D59, T47, 16 December 2026): arcades and pilotis, the colonnade left
       open, the ground floor planned in its own outline, the staircase's landing reaching back to its door.
-- [ ] Next for interiors: brutalist offices and civic buildings (their own layouts), then schools, offices, shops,
-      industrial halls, churches.
+- [x] Offices and public buildings (BadBuilding D60, T48, 16 December 2026): the corridor building, offices either side,
+      toilets, meeting rooms, furnished; curtain walls are windows inside; the office lobby is one storey. 7 of 15 styles.
+- [ ] Next for interiors: schools, kindergartens and fire stations (the Civic style), then shops, industrial halls,
+      churches.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

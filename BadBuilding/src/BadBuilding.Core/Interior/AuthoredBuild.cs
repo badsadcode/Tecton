@@ -11,10 +11,10 @@ public static partial class InteriorGenerator
 {
     /// <summary>Room kinds a plan may use; others build but get no furniture (a warning).</summary>
     public static readonly IReadOnlySet<string> RoomKinds = new HashSet<string>
-        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom" };
+        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom", "office", "meeting", "toilet", "corridor" };
 
     /// <summary>The archetypes a plan may name (<see cref="AuthoredPlan.Archetype"/>).</summary>
-    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica" };
+    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica", "office" };
 
     /// <summary>The smallest doorway at game scale (D11).</summary>
     public const float MinDoorWidth = 1.1f, MinDoorHeight = 2.2f;
@@ -563,7 +563,9 @@ public static partial class InteriorGenerator
             var boxes = Work.ShopBoxesOf(shell);
             foreach (var o in shell.Openings)
             {
-                if (boxes.Contains(o)) continue;
+                // (a curtain wall, or a ribbon of glass longer than 6 m, is glass from end to end: walls meet it at its
+                // mullions, D60)
+                if (boxes.Contains(o) || o.Kind == "curtain" || Vector2.Distance(o.A, o.B) > 6f) continue;
                 var (ua, va) = f.Local(o.A); var (ub, vb) = f.Local(o.B);
                 float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
                 bool inU = um > b.U0 - 0.1f && um < b.U1 + 0.1f, inV = vm > b.V0 - 0.1f && vm < b.V1 + 0.1f;

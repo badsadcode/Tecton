@@ -499,3 +499,11 @@ columns. In Tecton the "set back behind columns" refusal is gone. A plan's store
 writes with the rest; Tecton's wall dragging still keeps to the section's box (a ground floor's own outer walls aren't
 draggable yet). The safety net showed 3 buildings changing (the brutalist blocks on pilotis), accepted.
 
+## T48 — Offices and public buildings
+Tom: "Offices and civic". BadBuilding's D60: office-style buildings and brutalism's offices and public buildings get
+the corridor building inside (offices either side of a corridor behind the staircases, toilets, a meeting room a
+storey, furnished). In Tecton the new kinds (office, meeting room, toilet, corridor) have their colours in the floor
+plan and can be picked for a room; the "brutalist offices don't get interiors" message is gone. The office lobby is
+now one storey outside, so the safety net showed the office-style buildings' exteriors changing too (12 buildings in
+all), accepted.
+
