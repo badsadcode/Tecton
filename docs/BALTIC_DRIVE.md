@@ -93,7 +93,8 @@ unchanged, so Baltic Drive's reference becomes
 ```
 
 with Tecton cloned beside the game instead of BadBuilding (and its D29 and CLAUDE.md saying so). That edit is in
-Baltic Drive's repository, Tom's call when. Then:
+Baltic Drive's repository, Tom's call when; the steps for the Baltic Drive session that does it are in
+[TECTON_BALTIC_HANDOFF.md](TECTON_BALTIC_HANDOFF.md). Then:
 
 - Authored styles and buildings reach the game through that API: a request for an OSM id that has an authored building
   returns it.

@@ -114,7 +114,7 @@ them for Poland. Not started; the order is open until the questions in CONCEPT Â
 - [x] How Baltic Drive uses BadBuilding today: read from its code, written up in docs/BALTIC_DRIVE.md (16 December 2026).
 - [x] BadBuilding moved into Tecton with its history (`BadBuilding/`, T42, 16 December 2026): one build, one test run
       (161 + 233 tests), its API unchanged, so a game switches by changing one project reference.
-- [ ] Baltic Drive's reference moved to Tecton's copy (one line in its project, Tom's call when); the old
+- [ ] Baltic Drive's reference moved to Tecton's copy (in a Baltic Drive session, by docs/TECTON_BALTIC_HANDOFF.md); the old
       badsadcode/BadBuilding repository archived, pointing here.
 - [ ] Tecton's generator as a library a game references (BadBuilding.Core today), with a documented API.
 - [ ] Same inputs, same building, everywhere: determinism tests across machines.
