@@ -182,3 +182,15 @@ Noor's earlier feedback and what came of it, so nothing gets lost.
 | 14 Nov 2026 | Q10: firewall adverts and murals later, optional, many walls bare, nothing fake on real buildings. | Recorded (D10). |
 | 14 Nov 2026 | Keep an eye on windows vs future floor plans. | Noted for the interiors milestone (D10). |
 | 14 Nov 2026 | No further requests: follow the roadmap; plausibility, reliable geometry, then Baltic Drive. | Next: Baltic Drive integration behind a switch (ROADMAP milestone 2). |
+
+### Q14 — MDM's flats (D57, 16 December 2026)
+
+Tom asked for interiors in socialist realism's blocks, so Sage planned them as the tenement is planned: staircases
+behind the street doors, flats either side with their rooms in an enfilade along the street, kitchens and bathrooms
+towards the yard, shops along the ground floor. MDM continued the street frontage, so it seemed the nearest picture.
+But they were workers' flats, smaller and plainer than a pre-war tenement's (no maid's room, fewer rooms). Is the
+tenement's plan close enough, or should MDM's flats have a plan of their own? And the arcades: shops behind the
+pillars, with the flats over the arcade?
+
+*Sage's default until then:* the tenement's plan; buildings with an arcade get no interior yet.
+

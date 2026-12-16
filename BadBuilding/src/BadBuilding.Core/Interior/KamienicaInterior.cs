@@ -44,7 +44,7 @@ public static partial class InteriorGenerator
             {
                 var (u, v) = _f.Local(new Vector2(d.Position.X, d.Position.Z));
                 bool front = MathF.Abs(v - _vF) < 0.6f && u > _u0 + 0.6f && u < _u1 - 0.6f && Vector2.Dot(new Vector2(d.Out.X, d.Out.Z), -_f.In) > 0.9f;
-                if (front && s.Openings.Any(o => o.Kind == "glass" && ShopDoorIn(d, o))) _kamShops.Add((d, u));
+                if (front && s.Openings.Any(o => o.Kind is "glass" or "shopfront" && ShopDoorIn(d, o))) _kamShops.Add((d, u));
             }
         }
 

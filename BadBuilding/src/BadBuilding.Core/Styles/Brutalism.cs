@@ -106,7 +106,10 @@ public sealed class Brutalism : IStyle
         int levels = plan.Levels.Value;
         float sh = plan.StoreyHeight, datum = plan.Datum, top = c.RoofLevel, ground = plan.GroundLow;
         const float bay = 3.6f, setback = 2.5f;
-        var doors = Entrances.Place(c, e => Math.Max(1, (int)(e.Length / 40f)), bay);
+        // a block of flats has a staircase every 26 m or so, as the PRL block does (D57: its flats get interiors, and one
+        // door to a 60 m block gave flats 27 m wide); offices and civic buildings keep a door every 40 m
+        bool flats = c.Request.Type is "apartments" or "residential" or "yes" or null;
+        var doors = Entrances.Place(c, e => Math.Max(1, flats ? (int)MathF.Round(e.Length / 26f) : (int)(e.Length / 40f)), bay);
         // the main wall: the longest open one, street first (towers stand at its ends, pilotis run along it)
         var main = plan.Edges.Select((e, i) => (e, i)).Where(x => x.e.Ring == 0 && x.e.Exposure is not (Exposure.Party or Exposure.Sliver))
             .OrderByDescending(x => x.e.Length * (x.e.Exposure == Exposure.Street ? 1.5f : 1f)).FirstOrDefault();

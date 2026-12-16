@@ -124,7 +124,9 @@ public static partial class InteriorGenerator
         {
             _id = $"{s.Id}/interior";
             if (s.Style == "house") return PlanHouse();   // D45
-            bool kam = s.Style == "kamienica";   // D49: the tenement, planned on the block's sections and staircases
+            // D49: the tenement, planned on the block's sections and staircases; and socialist realism's blocks (D57), street
+            // fronts of flats over shops in the same tradition, round courtyards like the tenement's
+            bool kam = s.Style is "kamienica" or "socrealism";
             var ring = s.Outer;
             int n = ring.Count;
             if (n < 4) return null;
@@ -286,15 +288,17 @@ public static partial class InteriorGenerator
                 if (kind == "door" && !mine.Any(e => Vector2.Distance(new Vector2(e.Position.X, e.Position.Z), (o.A + o.B) * 0.5f) < 1.2f)) kind = "shut";
                 // a shop's door (D49): the exterior draws it in front of the display window; the interior opens the
                 // window from the floor there, a game-scale doorway, and keeps the glass either side
-                var shop = kind == "glass" && side < 2 ? shops.FirstOrDefault(e => ShopDoorIn(e, o)) : null;
+                // (a shop front of plate glass with its door in the middle, socialist realism's, D57, as well as a
+                // tenement's display window with a door in front)
+                var shop = kind is "glass" or "shopfront" && side < 2 ? shops.FirstOrDefault(e => ShopDoorIn(e, o)) : null;
                 if (shop != null)
                 {
                     float at = side < 2 ? _f.Local(new Vector2(shop.Position.X, shop.Position.Z)).U : 0;
                     // centred on the exterior's door, slid along to stay inside the window
                     float d0 = Math.Clamp(at - ShopDoor * 0.5f, a0, MathF.Max(a0, a1 - ShopDoor)), d1 = MathF.Min(a1, d0 + ShopDoor);
-                    if (d0 - a0 > 0.25f) _segOpen.Add((side, a0, d0, o.Y0, o.Y1, "glass"));
+                    if (d0 - a0 > 0.25f) _segOpen.Add((side, a0, d0, o.Y0, o.Y1, kind));
                     _segOpen.Add((side, d0, d1, shop.Position.Y, o.Y1, "door"));
-                    if (a1 - d1 > 0.25f) _segOpen.Add((side, d1, a1, o.Y0, o.Y1, "glass"));
+                    if (a1 - d1 > 0.25f) _segOpen.Add((side, d1, a1, o.Y0, o.Y1, kind));
                     continue;
                 }
                 _segOpen.Add((side, a0, a1, o.Y0, o.Y1, kind));
@@ -343,7 +347,7 @@ public static partial class InteriorGenerator
         {
             var res = new HashSet<Opening>(ReferenceEqualityComparer.Instance);
             if (s.ShopDoors.Count == 0) return res;
-            var windows = s.Openings.Where(o => o.Kind == "glass" && s.ShopDoors.Any(d => ShopDoorIn(d, o))).ToList();
+            var windows = s.Openings.Where(o => o.Kind is "glass" or "shopfront" && s.ShopDoors.Any(d => ShopDoorIn(d, o))).ToList();
             foreach (var o in s.Openings)
             {
                 if (o.Kind != "door") continue;

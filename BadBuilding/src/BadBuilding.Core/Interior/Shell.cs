@@ -53,7 +53,10 @@ public sealed record Shell
     public IReadOnlyList<PassageWay> Passages { get; init; } = [];
 
     /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica"];
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism"];
+
+    /// <summary>Styles whose buildings round a courtyard get interiors (D52, D57): the street front, and the wings.</summary>
+    public static readonly HashSet<string> CourtyardStyles = ["kamienica", "socrealism"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
     /// in the air, no entrance, a single storey).</summary>
@@ -61,7 +64,12 @@ public sealed record Shell
     {
         var plan = b.Plan;
         // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
-        if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && plan.Style != "kamienica" || b.Request.Raised) return null;
+        if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
+        // brutalism dresses offices and civic buildings too (D32): only its blocks of flats have flats (D57)
+        if (plan.Style == "brutalism" && b.Request.Type is not ("apartments" or "residential" or "yes" or null)) return null;
+        // a ground floor set back behind columns (socialist realism's arcade, brutalism's pilotis): the rooms would
+        // stand in the colonnade; not yet (D57)
+        if (plan.Style is "socrealism" or "brutalism" && SetBack(b)) return null;
         if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
@@ -87,6 +95,10 @@ public sealed record Shell
             Passages = PassagesOf(b),
         };
     }
+
+    /// <summary>A wall with a ceiling or soffit drawn into it: its ground floor is set back behind columns (D57).</summary>
+    public static bool SetBack(Building b) =>
+        b.Modules.Any(m => m.Type == "wall" && (m.Mesh.Groups.ContainsKey("ceiling") || m.Mesh.Groups.ContainsKey("soffit")));
 
     /// <summary>The ground floor's passages (D7), read back from their modules and the markers at their two ends.</summary>
     private static List<PassageWay> PassagesOf(Building b)

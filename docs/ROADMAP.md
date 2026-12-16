@@ -125,6 +125,11 @@ them for Poland. Started 16 December 2026 (T42).
 - [ ] Speed and memory at country scale: a whole city's real requests, memory as well as time; interiors (436 ms at
       worst today) kept from growing as they spread to more styles.
 - [ ] Styles and buildings authored in the studio used by the game's generation.
+- [x] Interiors for socialist realism's blocks (the tenement's plan: flats over shops) and brutalism's blocks of flats
+      (the PRL block's), BadBuilding D57, T44, 16 December 2026: 6 of 15 styles have interiors now.
+- [ ] Next for interiors: ground floors set back behind columns (arcades, pilotis); partition walls clear of windows in
+      the block planner; brutalist offices and civic buildings (their own layouts), then schools, offices, shops,
+      industrial halls, churches.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

@@ -180,4 +180,37 @@ public class InteriorTests
         Interiors.EditPlan(p, b, (pl, _) => { plan = pl; return null; }, out _);
         return plan!;
     }
+
+    [Fact]
+    public void SocialistRealistAndBrutalistBlocksGetFlats()
+    {
+        // BadBuilding D57: the two styles' blocks of flats get interiors; buildings on columns say why not yet
+        foreach (var style in new[] { "socrealism", "brutalism" })
+        {
+            int built = 0, setBack = 0;
+            for (ulong seed = 1; seed <= 16; seed++)
+            {
+                var (p, b) = Block(style, 48, 13, 7);
+                b.Facts.Type = "apartments";
+                b.Generator.Seed = seed;
+                var m = Scene.Build(p, b, "");
+                if (m.Plan is { } plan)
+                {
+                    Assert.Contains(plan.Rooms, r => r.Storey == 3 && r.Kind == "kitchen");
+                    built++;
+                }
+                else
+                {
+                    var issue = Assert.Single(m.Issues, i => i.Code == "interior.unavailable");
+                    Assert.Contains("set back behind columns", issue.Message);
+                    setBack++;
+                }
+            }
+            Assert.True(built >= 8, $"{style}: only {built} of 16 got flats ({setBack} set back)");
+        }
+        // a brutalist office keeps its function: no flats in it
+        var (po, office) = Block("brutalism", 48, 13, 7);
+        office.Facts.Type = "office";
+        Assert.Contains(Scene.Build(po, office, "").Issues, i => i.Code == "interior.unavailable" && i.Message.Contains("offices"));
+    }
 }

@@ -1055,3 +1055,28 @@ touches, and nothing showed which. Now something does.
 * Checked that the net catches a real change: a shared WC 5 cm deeper (D55) showed as exactly the two courtyard
   tenements with WCs, interiors changed. (5 cm wider changed nothing, rightly: their WC walls dodge windows to the same
   place.)
+
+## D57 — Interiors for socialist realism's blocks and brutalism's blocks of flats (Tecton, 16 Dec 2026)
+Tom: "Start interiors for socialist realism and brutalist blocks". Two more of the fifteen styles get interiors
+(`Shell.Styles`), each on the planner nearest to how it was built:
+* **Socialist realism (D31) on the tenement's planner (D49).** MDM and the rebuilt avenues continued the street
+  frontage: staircases behind the street doors, flats either side, shops along the ground floor. So a socrealism
+  block is planned as a kamienica is (archetype `kamienica`): its street doors' staircases, enfilade flats, a shop
+  behind each shop door, and round a courtyard its front range (D52; `Shell.CourtyardStyles`). Its wings stay closed:
+  its yard walls have no staircase doors (D53's are the kamienica's). Its shop fronts are one pane of plate glass with
+  the door in the middle (role `shopfront`), not the tenement's display window with a door box in front: the shop
+  logic reads both now (`ShopBoxes`, `KamSection`, `BlockOpenings`).
+* **Brutalism (D32) on the block planner (D33), for its blocks of flats only.** Brutalism also dresses offices and
+  civic buildings, whose function stays theirs: those (any type but apartments, residential, yes or none) get no
+  shell, and Tecton says so. Its blocks of flats now get a staircase door every 26 m, as the PRL block does (one every
+  40 m left a 60 m block one staircase and flats 27 m wide); offices and civic buildings keep one every 40 m. This
+  changes the facades of brutalist blocks of flats (seven buildings of the safety net's set, D56).
+* **Not where the ground floor is set back** behind columns: socialist realism's arcade and brutalism's pilotis put
+  the ground-floor wall (and the door) 2.5 to 3 m behind the facade line, and the rooms would stand in the colonnade.
+  `Shell.SetBack` sees a wall module with a ceiling or soffit drawn into it; such buildings get no shell for now.
+  Next: plan their ground floor behind the set-back wall.
+* Inherited, not new: the block planner's partition walls don't dodge the windows the way the tenement's do (D49), so
+  brutalist blocks warn `plan.window_blocked` as PRL blocks always have. Worth its own decision, since it changes every
+  block's interior.
+* Safety net (D56): 25 of its 368 buildings changed, all of them socialist realism (14) and brutalism (11): interiors
+  where there were none, and the brutalist blocks' extra doors. Accepted with this decision.

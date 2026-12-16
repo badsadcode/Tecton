@@ -462,3 +462,12 @@ shells plan the same interiors, and `badbuilding bench`. In Tecton: `Interiors` 
 `Furnish` switch under a lock of its own; it says `furnish` per call. From now on, a change to the generator comes
 with its golden file, and its devlog says which buildings it changed.
 
+## T44 — Interiors for socialist realism and brutalism
+Tom: "Start interiors for socialist realism and brutalist blocks". BadBuilding's D57: socialist realism's blocks are
+planned as tenements (staircases behind the street doors, enfilade flats, shops on the ground floor, a courtyard
+block's street front), brutalism's blocks of flats as PRL blocks (and get a staircase every 26 m, which changes their
+facades). Brutalist offices and civic buildings, and buildings whose ground floor is set back behind columns (an
+arcade, pilotis), get none yet. In Tecton the panel says which of those it is, and courtyard buildings of either
+tenement style get their interiors. The safety net (T43) showed 25 of its 368 buildings changing, all of them these
+two styles, and they were accepted with the change.
+
