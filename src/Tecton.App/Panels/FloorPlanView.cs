@@ -34,6 +34,16 @@ public sealed class FloorPlanView : Control
     public event Action<PlanWall, float>? WallMoved;
     /// <summary>Delete on a picked doorway.</summary>
     public event Action<PlanDoor>? DoorRemoved;
+    /// <summary>A staircase was dragged (T33): it, and the move in project space.</summary>
+    public event Action<PlanStair, Vector2>? StairMoved;
+    private int? _stairIndex;
+    private bool _stairDrag;
+    /// <summary>The staircase picked, if any.</summary>
+    public PlanStair? PickedStair => _stairIndex is { } i ? _plan?.Stairs.FirstOrDefault(s => s.Index == i) : null;
+
+    /// <summary>How a staircase may move: a block's slides along the front wall only.</summary>
+    private Vector2 StairDrag(PlanStair s, Vector2 drag) =>
+        s.Kind == "dogleg" && _plan != null ? _plan.FrameU * MathF.Round(Vector2.Dot(drag, _plan.FrameU) / 0.05f) * 0.05f : drag;
 
     /// <summary>Set by the panel: where a dragged piece would land (it may snap to a wall, T31), or null: just moved.</summary>
     public Func<PlanItem, Vector2, bool, Vector2[]?>? Landing { get; set; }
@@ -85,6 +95,7 @@ public sealed class FloorPlanView : Control
         // a doorway keeps being picked while it is still there (doorways have no ids: its rooms and where it is)
         if (_door is { } d) _door = plan?.Doors.FirstOrDefault(x => x.From == d.From && x.To == d.To && Vector2.Distance(x.Position, d.Position) < 0.05f);
         _wallHover = null;
+        if (_stairIndex is { } si && plan?.Stairs.Any(s => s.Index == si) != true) _stairIndex = null;
         Resolve();
         _storey = plan == null ? 0 : Math.Clamp(storey, 0, plan.Levels - 1);
         _message = why ?? "Select a building with an interior (Properties › Interior: generated) to see its plan.";
@@ -140,6 +151,32 @@ public sealed class FloorPlanView : Control
             var along = new Vector2(-d.Normal.Y, d.Normal.X) * d.Width / 2;
             dc.DrawLine(new Pen(B(ReferenceEquals(d, _door) ? "#fdf6e3" : "#dbbc7f"), Math.Max(ReferenceEquals(d, _door) ? 4 : 2, 0.18 * scale)), S(d.Position - along), S(d.Position + along));
         }
+        // staircases: a house's flight with its steps and an arrow up; a block's core outlined (T33)
+        foreach (var st in _plan.Stairs.Where(x => x.Storeys.Contains(_storey)))
+        {
+            var picked = st.Index == _stairIndex;
+            var off = picked && _stairDrag ? StairDrag(st, _drag) : Vector2.Zero;
+            var q = st.Quad.Select(v => v + off).ToArray();
+            var pen = new Pen(B(picked ? "#dbbc7f" : "#a89f87"), picked ? 2 : 1.2);
+            dc.DrawGeometry(B(picked ? "#33dbbc7f" : "#22d3c6aa"), pen, Poly(q));
+            if (st.Kind == "straight" && st.Steps > 0)
+            {
+                // the flight rises along Up: one line a step, across it
+                var c = q.Aggregate(Vector2.Zero, (a, b) => a + b) / 4;
+                var len = q.Max(v => Vector2.Dot(v - c, st.Up)) - q.Min(v => Vector2.Dot(v - c, st.Up));
+                var side = new Vector2(-st.Up.Y, st.Up.X);
+                var half = q.Max(v => Vector2.Dot(v - c, side));
+                for (var k = 1; k < st.Steps; k++)
+                {
+                    var at = c + st.Up * (-len / 2 + len * k / st.Steps);
+                    dc.DrawLine(new Pen(B("#8a7d63"), 1), S(at - side * half), S(at + side * half));
+                }
+                dc.DrawLine(new Pen(B("#dbbc7f"), 1.5), S(c - st.Up * len * 0.35f), S(c + st.Up * len * 0.35f));
+                var tip = c + st.Up * len * 0.35f;
+                dc.DrawLine(new Pen(B("#dbbc7f"), 1.5), S(tip), S(tip - st.Up * 0.25f + side * 0.15f));
+                dc.DrawLine(new Pen(B("#dbbc7f"), 1.5), S(tip), S(tip - st.Up * 0.25f - side * 0.15f));
+            }
+        }
         // door leaves the architect's way: the leaf standing open, a quarter circle from where it shuts
         foreach (var sw in _plan.Swings.Where(x => x.Storey == _storey))
         {
@@ -183,6 +220,7 @@ public sealed class FloorPlanView : Control
         var flats = rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
         var caption = $"Storey {_storey} of {_plan.Levels}{(_storey == 0 ? " (ground floor)" : "")} · {rooms.Count} rooms{(flats > 0 ? $", {flats} flats" : "")}";
         if (_wallDrag != null) caption += "  ·  moving a wall";
+        else if (PickedStair is { } ps) caption += ps.Kind == "dogleg" ? "  ·  the staircase: drag it along the front wall" : "  ·  the stairs: drag them";
         else if (_item != null) caption += $"  ·  {_item.Kind.Replace('_', ' ')}: drag to move, R to turn, Delete to remove";
         else if (_door != null) caption += "  ·  a doorway: Delete removes it";
         else if (_wallHover != null) caption += "  ·  drag the wall to move it";
@@ -213,6 +251,18 @@ public sealed class FloorPlanView : Control
         var item = _plan.Furniture.Where(f => f.Storey == _storey && Tecton.Geometry.Plan.Contains(f.Quad, at))
             .OrderBy(f => Tecton.Geometry.Plan.Area(f.Quad)).FirstOrDefault();
         var screen = e.GetPosition(this);
+        // a staircase, before the room it stands in (T33)
+        var stair = item == null ? _plan.Stairs.Where(s => s.Storeys.Contains(_storey) && Tecton.Geometry.Plan.Contains(s.Quad, at)).OrderBy(s => Tecton.Geometry.Plan.Area(s.Quad)).FirstOrDefault() : null;
+        _stairIndex = stair?.Index;
+        if (stair != null)
+        {
+            _itemId = null; _roomId = null; _door = null; _pending = null;
+            _stairDrag = true; _dragFrom = at; _drag = Vector2.Zero;
+            e.Pointer.Capture(this);
+            Picked?.Invoke(null, null);
+            InvalidateVisual();
+            return;
+        }
         // a doorway or a wall, by a few pixels, before the room they border
         _door = item == null ? DoorAt(screen) : null;
         if (item == null && _door == null && WallAt(screen) is { } wall)
@@ -259,6 +309,15 @@ public sealed class FloorPlanView : Control
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
+        if (_stairDrag)
+        {
+            _stairDrag = false;
+            var move = PickedStair is { } ps ? StairDrag(ps, _drag) : Vector2.Zero;
+            _dragFrom = null; _drag = Vector2.Zero;
+            if (PickedStair is { } s2 && move.Length() >= 0.05f) StairMoved?.Invoke(s2, move);
+            InvalidateVisual();
+            return;
+        }
         if (_wallDrag is { } wd)
         {
             var delta = _wallDelta;
@@ -391,6 +450,12 @@ public sealed class FloorPlanPanel : DockPanel
             Edit?.Invoke(_building, s => { var p = Piece(s, id); if (remove) p.Removed = true; else p.Turns = (p.Turns + 1) % 4; }, remove ? "remove furniture" : "turn furniture");
         };
         _view.Landing = Landing;
+        _view.StairMoved += (s, d) =>
+        {
+            if (_plan == null) return;
+            var by = new Vector2(Vector2.Dot(d, _plan.FrameU), Vector2.Dot(d, _plan.FrameIn));
+            Plan(pl => PlanEdits.MoveStairs(pl, s.Index, by), "move the stairs");
+        };
         _view.WallMoved += (w, by) => Plan(pl => PlanEdits.MoveWall(pl, w.A, w.B, by), "move a wall");
         _view.DoorRemoved += d => Plan(pl => PlanEdits.RemoveDoor(pl, d.From, d.To, null), "remove a doorway", (pl, ctx) =>
         {
@@ -512,6 +577,13 @@ public sealed class FloorPlanPanel : DockPanel
             _editor.Children.Add(row);
             if (settings.Furniture.Any(f => f.Id == item.Id))
                 _editor.Children.Add(Btn("Put it back as generated", () => Edit?.Invoke(b, s => s.Furniture.RemoveAll(f => f.Id == item.Id), "reset furniture")));
+        }
+        else if (_view.PickedStair is { } stairs)
+        {
+            _editor.Children.Add(Head(stairs.Kind == "dogleg" ? "Staircase" : "Stairs"));
+            _editor.Children.Add(Note(stairs.Kind == "dogleg"
+                ? "Drag it along the front wall: its walls move with it on every storey. It stays behind the street door."
+                : "Drag the flight anywhere in its room: it moves on every storey and keeps its back to the nearer wall."));
         }
         else if (_view.PickedDoor is { } door)
         {

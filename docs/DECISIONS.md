@@ -334,3 +334,19 @@ models leaves of its own one day (its D15 says it doesn't yet), Tecton's exports
 Noor Interchange has no part for a door leaf yet: these are `detail` parts of type `door_leaf`, and the proposal for
 a proper part (and a door marker) is Noor's call. Buildings Baltic Drive generates itself at run time get none of this
 (they don't come through Tecton).
+
+## T33 — Moving the staircase
+Staircases can be moved in a drawn plan (T29), dragged in the floor plan or `tecton plan … stairs [n] --move dx,dz`,
+and BadBuilding checks the result like any other edit.
+* A house's flight (BadBuilding's `straight` stair) moves anywhere in its room, on every storey at once (the well
+  above is made from the same flight). BadBuilding builds a flight with its closed side against a wall at one of its
+  sides (`WallAtU0`), so a moved flight snaps sideways to the nearer wall of its room (within half a metre) and its
+  closed side goes there; farther from both, the move is refused.
+* A block's or tenement's staircase (a `dogleg` core from the front wall) slides along the front wall only: its two
+  side walls move with it on every storey, as T29's wall moves do (the whole straight wall, the rooms and doorways
+  along it). It must still be behind its street door (BadBuilding's check), so it moves by a little, not across the
+  building.
+Moving walls now also moves a doorway in a wall that meets the moved one when the move would reach it: it keeps its
+distance from the corner instead of being cut by the wall (a flat's hall door beside the staircase).
+The plan draws stairs: a flight with a line a step and an arrow the way it climbs, a core outlined.
+Not yet: turning a flight round, adding or removing staircases.

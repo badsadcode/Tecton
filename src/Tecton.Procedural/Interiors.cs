@@ -19,6 +19,12 @@ public sealed record PlanDoor(int Storey, Vector2 Position, Vector2 Normal, floa
 
 /// <summary>A wall between two rooms (T29), project space: its ends, and which way is towards room <see cref="B"/>;
 /// dragging it moves it (and every room along its straight line).</summary>
+/// <summary>A staircase (T33), project space: <see cref="Index"/> among the plan's stairs (as <see cref="PlanEdits.MoveStairs"/>
+/// counts them), "straight" (a house's flight) or "dogleg" (a block's or tenement's core from the front wall), its
+/// outline, which way it rises (straight) or goes in from the front wall (dogleg), its steps, and the storeys it's
+/// drawn on (a flight on the storey it climbs from).</summary>
+public sealed record PlanStair(int Index, string Kind, Vector2[] Quad, Vector2 Up, int Steps, IReadOnlyList<int> Storeys);
+
 public sealed record PlanSwing(int Storey, Vector2 Hinge, Vector2 Closed, Vector2 Open, float Width, bool Front);
 
 public sealed record PlanWall(int Storey, string A, string B, Vector2 P0, Vector2 P1, Vector2 TowardsB);
@@ -43,6 +49,8 @@ public sealed record InteriorPlan(int Levels, float StoreyHeight, float FirstFlo
     public float SquareAngle { get; init; }
     /// <summary>The walls between rooms, to drag (T29).</summary>
     public IReadOnlyList<PlanWall> Walls { get; init; } = [];
+    /// <summary>The staircases, to drag (T33).</summary>
+    public IReadOnlyList<PlanStair> Stairs { get; init; } = [];
     /// <summary>The rooms follow a plan the author drew (else the generator's).</summary>
     public bool Drawn { get; init; }
     /// <summary>The interior's frame in project space (x, z): rooms are rectangles in it (u along <see cref="FrameU"/>,
@@ -385,8 +393,28 @@ public static class Interiors
                             var towards = D(w.AlongU ? m.Frame.In * w.BSide : m.Frame.U * w.BSide);
                             walls.Add(new PlanWall(st.Storey, st.Rooms[i].Id, st.Rooms[j].Id, F(w.From), F(w.To), towards));
                         }
+        var stairs = new List<PlanStair>();
+        if (m.Plan is { } sp)
+        {
+            var k = 0;
+            foreach (var sec in sp.Sections)
+                foreach (var st in sec.Stairs)
+                {
+                    if (st.Kind == "straight" && st.Flight is { } fl)
+                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(fl.U0, fl.V0), new Vector2(fl.U1, fl.V1)), D(m.Frame.In), st.Steps,
+                            Enumerable.Range(0, Math.Max(1, sp.Levels - 1)).ToList()));
+                    else if (st.Kind == "dogleg")
+                    {
+                        float v0 = sec.Box.V0 + 0.3f, v1 = v0 + st.Landing + st.Run + st.HalfLanding;
+                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(st.U - st.HalfWidth, v0), new Vector2(st.U + st.HalfWidth, v1)), D(m.Frame.In), 0,
+                            Enumerable.Range(0, sp.Levels).ToList()));
+                    }
+                    k++;
+                }
+        }
         return new InteriorPlan(m.Levels, m.StoreyHeight, floor0, m.Footprint.Select(P).ToList(), rooms, doors, items)
             {
+                Stairs = stairs,
                 SquareAngle = MathF.Atan2(-m.Frame.U.Y, m.Frame.U.X) * 180 / MathF.PI, Walls = walls, Drawn = edits?.Mode == InteriorMode.Authored && edits.Plan != null,
                 FrameOrigin = P(m.Frame.Plan(0, 0)), FrameU = D(m.Frame.U), FrameIn = D(m.Frame.In),
             };

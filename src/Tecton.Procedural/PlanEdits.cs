@@ -108,7 +108,51 @@ public static class PlanEdits
             else { if (low) q.U0 += d; else q.U1 += d; }
         }
         foreach (var door in st.Doors)
+        {
             if (door.AlongU == alongU && MathF.Abs(door.Line - line) < Eps && door.At > lo - Eps && door.At < hi + Eps) door.Line += d;
+            // a doorway in a wall that meets this one, close enough that the move would reach it: it keeps its distance
+            // from the corner, or the moved wall would cut into it
+            else if (door.AlongU != alongU && door.Line > lo - Eps && door.Line < hi + Eps && MathF.Abs(door.At - line) < door.Width / 2 + MathF.Abs(d) + 0.15f) door.At += d;
+        }
+    }
+
+    /// <summary>
+    /// Moves a staircase (the <paramref name="index"/>th of all the plan's stairs) by <paramref name="by"/> in the frame
+    /// (u, v). A house's flight moves anywhere in its room, on every storey at once (the well above goes with it), and
+    /// keeps a wall at one side: it snaps sideways to the nearer wall of its room (within half a metre) and its closed
+    /// side goes against it. A block's or tenement's staircase (a core from the front wall) slides along u only; its
+    /// side walls move with it on every storey, with the rooms and doorways along them.
+    /// </summary>
+    public static string? MoveStairs(AuthoredPlan p, int index, Vector2 by)
+    {
+        var all = p.Sections.SelectMany(sec => sec.Stairs.Select(st => (sec, st))).ToList();
+        if (index < 0 || index >= all.Count) return "no such staircase";
+        var (section, stair) = all[index];
+        if (stair.Kind == "straight" && stair.Flight is { } fl)
+        {
+            fl.U0 += by.X; fl.U1 += by.X; fl.V0 += by.Y; fl.V1 += by.Y;
+            // the room it stands in on the ground floor, and its nearer side wall
+            var mid = new Vector2((fl.U0 + fl.U1) / 2, (fl.V0 + fl.V1) / 2);
+            var room = section.Storeys.OrderBy(s => s.Storey).First().Rooms.SelectMany(r => r.Rects).FirstOrDefault(q => mid.X > q.U0 && mid.X < q.U1 && mid.Y > q.V0 && mid.Y < q.V1);
+            if (room == null) return "the flight has to stand in a room";
+            float toU0 = fl.U0 - room.U0, toU1 = room.U1 - fl.U1;
+            if (MathF.Min(MathF.Abs(toU0), MathF.Abs(toU1)) > 0.5f) return "a house's flight stands against a wall: move it nearer one side of the room";
+            var shift = MathF.Abs(toU0) <= MathF.Abs(toU1) ? -toU0 : toU1;
+            fl.U0 += shift; fl.U1 += shift;
+            stair.WallAtU0 = MathF.Abs(toU0) <= MathF.Abs(toU1);
+            return null;
+        }
+        if (stair.Kind != "dogleg") return "that staircase can't be moved";
+        var du = by.X;
+        if (MathF.Abs(du) < 1e-4f) return null;
+        float left = stair.U - stair.HalfWidth, right = stair.U + stair.HalfWidth;
+        float v0 = section.Box.V0 + OuterT, v1 = v0 + stair.Landing + stair.Run + stair.HalfLanding;
+        // both side walls on every storey, the far one first so the walls don't meet on the way
+        foreach (var st in section.Storeys)
+            foreach (var line in du > 0 ? new[] { right, left } : [left, right])
+                MoveLine(st, false, line, v0, v1, du);
+        stair.U += du;
+        return null;
     }
 
     /// <summary>Splits a room in two with a new wall across its biggest rectangle at <paramref name="at"/> (0..1 of

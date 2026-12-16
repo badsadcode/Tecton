@@ -74,6 +74,7 @@ public static class Cli
                     "       tecton plan <file.tct> <building> merge <room> <room>\n" +
                     "       tecton plan <file.tct> <building> door add|remove|swing <room> <room>\n" +
                     "       tecton plan <file.tct> <building> door leaf <room> <room> on|off\n" +
+                    "       tecton plan <file.tct> <building> stairs [<n>] --move dx,dz\n" +
                     "       tecton plan <file.tct> <building> generated",
             "Edit a floor plan: room kinds and names, furniture moved, turned, removed or added; walls moved, rooms split and merged, doorways added and removed (ids from tecton interior --json; a unique ending will do)", PlanCmd),
         new("render", "tecton render <file.tct> --out <picture.png> [--width 1600] [--height 900] [--top] [--yaw 35] [--pitch 28] [--node <node>] [--cut <storey>] [--json]",
@@ -641,6 +642,7 @@ public static class Cli
                 Storey = s, Floor = Math.Round(plan.FloorOf(s), 2),
                 Rooms = plan.Rooms.Where(r => r.Storey == s).Select(r => new { r.Id, r.Kind, r.Name, r.GeneratedKind, r.Flat, Area = Math.Round(r.Area, 1) }),
                 Doors = plan.Doors.Count(d => d.Storey == s),
+                Stairs = plan.Stairs.Where(x => x.Storeys.Contains(s)).Select(x => new { x.Index, x.Kind }),
                 Furniture = plan.Furniture.Where(f => f.Storey == s).Select(f => new { f.Id, f.Kind, f.Room, f.Edited, f.Added }),
             }),
         });
@@ -762,6 +764,24 @@ public static class Cli
                 done = $"added {item.Name} as {Interiors.AddedPrefix}{piece.Id} on storey {storey}{(snapped ? $", against the wall at {piece.Position.X:0.##},{piece.Position.Y:0.##}" : "")}";
                 break;
             }
+            case "stairs":
+            {
+                // a staircase (T33): by its number among the plan's stairs (tecton interior --json lists them), moved in
+                // project metres; BadBuilding checks the result like any drawn plan
+                var which = a.Positional.Count > 3 ? a.Positional[3] : "0";
+                var move = a.Required("move");
+                a.RejectUnknown();
+                var index = int.TryParse(which, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ix) && ix >= 0 && ix < plan.Stairs.Count ? ix
+                    : throw new UsageException(plan.Stairs.Count == 0 ? "this interior has no staircase" : $"stairs are numbered 0 to {plan.Stairs.Count - 1}");
+                var d = Properties.ParsePosition(move, Vector3.Zero);
+                var by = new Vector2(Vector2.Dot(new Vector2(d.X, d.Z), plan.FrameU), Vector2.Dot(new Vector2(d.X, d.Z), plan.FrameIn));
+                if (Interiors.EditPlan(p, b, (pl, _) => PlanEdits.MoveStairs(pl, index, by), out var json) is { } refused)
+                    throw new OperationException($"can't: {refused}");
+                settings.Mode = InteriorMode.Authored;
+                settings.Plan = json;
+                done = $"moved the {(plan.Stairs[index].Kind == "dogleg" ? "staircase" : "stairs")} {d.X:0.##},{d.Z:0.##} m";
+                break;
+            }
             case "wall" or "split" or "merge" or "door":
             {
                 // the drawn plan (T29): every change goes through BadBuilding's check, or nothing is saved
@@ -857,7 +877,7 @@ public static class Cli
                 else throw new UsageException("reset, reset room <id> or reset furniture <id>");
                 break;
             }
-            default: throw new UsageException($"'{what}' is not room, furniture, add, reset, wall, split, merge, door or generated");
+            default: throw new UsageException($"'{what}' is not room, furniture, add, reset, wall, split, merge, door, stairs or generated");
         }
         Change(p, path, new SetInterior(b.Id, settings, "edit the floor plan"));
         c.Emit(new { Ok = true, b.Id, Done = done, Edits = new { Rooms = settings.Rooms.Count, Furniture = settings.Furniture.Count, Added = settings.Added.Count } });
