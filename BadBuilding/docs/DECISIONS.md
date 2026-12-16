@@ -1080,3 +1080,24 @@ Tom: "Start interiors for socialist realism and brutalist blocks". Two more of t
   block's interior.
 * Safety net (D56): 25 of its 368 buildings changed, all of them socialist realism (14) and brutalism (11): interiors
   where there were none, and the brutalist blocks' extra doors. Accepted with this decision.
+
+## D58 — The block's walls miss the windows (Tecton, 16 Dec 2026)
+Tom: "Walls clear of windows". The tenement's planner (D49) has always moved its walls between rooms off the windows;
+the block planner (D33: PRL blocks, contemporary apartments, brutalism's blocks of flats since D57) never did, and its
+walls ran into windows everywhere (1,366 warnings across the safety net's PRL blocks).
+* **The block reads its windows** (`SectionOpenings`, split out of the tenement's `KamSection`): each section's
+  openings by wall (front, back) and storey.
+* **Each wall moves off the windows of the wall it meets:** the hall's wall (front; from 1.2 m wide up to 1.3 m wider
+  than planned, never so wide that the kitchen beside it goes), the bathroom's wall to the kitchen (front), the walls
+  between the back rooms (back; on the same side of the hall's door as before), and the wall between two staircases'
+  flats, which runs front to back, clear of both (`ClearCutBoth`).
+* **A ribbon of windows** (brutalism's bands: panes with 10 cm mullions) leaves nowhere clear of glass: a wall then
+  stands on the nearest mullion (`Mullion`), as an architect would put it (the check takes a wall flush with a pane's
+  edge). This applies to the tenement's walls too, where no place was clear (it changed none of the set's).
+* **What's left:** walls a staircase fixes (its side walls, and the band lines its depth sets, meeting the gable ends'
+  windows); 2.5 m balcony doors with too little wall between them; brutalism's band panes, drawn 3.5 m wide by the
+  exterior, wider than a hall can move. Across the safety net's block-planned buildings: 2,629 warnings before, 746
+  after (−72%); PRL 1,366 → 284, brutalism 1,161 → 410, apartments 102 → 52. The real Warsaw slabs in the samples have
+  none.
+* Safety net (D56): 41 of 368 buildings changed, all block-planned (26 PRL, 10 brutalism, 5 apartments), interiors
+  only (no exterior moved). Accepted with this decision.

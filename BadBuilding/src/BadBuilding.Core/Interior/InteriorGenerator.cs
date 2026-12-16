@@ -245,6 +245,7 @@ public static partial class InteriorGenerator
                     sec.Entrances.Add(new AuthoredEntrance { Door = mine[i].Id, Room = $"{_id}/s0/c{_coreBase + i}/stair" });
                     sec.Stairs.Add(new AuthoredStair { Kind = "dogleg", U = _cores[i], HalfWidth = CoreHalf, Landing = Landing, Run = StairRun, HalfLanding = HalfLanding });
                 }
+                if (!kam) SectionOpenings();   // the block's walls miss the windows too (D58)
                 for (int st = 0; st < s.Levels; st++)
                 {
                     if (kam) KamStorey(st); else Storey(st);
@@ -438,7 +439,12 @@ public static partial class InteriorGenerator
             _rooms = [];
             _doors = [];
             var bounds = new List<float> { _u0 };
-            for (int i = 1; i < _cores.Count; i++) bounds.Add((_cores[i - 1] + _cores[i]) * 0.5f);
+            for (int i = 1; i < _cores.Count; i++)
+            {
+                // the wall between two staircases' flats runs front to back: clear of the windows of both walls (D58)
+                float mid = (_cores[i - 1] + _cores[i]) * 0.5f, lo = _cores[i - 1] + CoreHalf + MinFlat, hi = _cores[i] - CoreHalf - MinFlat;
+                bounds.Add(lo < hi ? ClearCutBoth(mid, st, lo, hi) : mid);
+            }
             bounds.Add(_u1);
             for (int i = 0; i < _cores.Count; i++)
             {
@@ -458,6 +464,14 @@ public static partial class InteriorGenerator
             string id = $"{_id}/s{st}/c{ci}/{(side < 0 ? "L" : "R")}";
             float cw = e + side * CoreHalf, a = _dc, k = side < 0 ? 2 * CoreHalf : 0f;
             float U(float x) => cw + side * x;
+            float X(float u) => (u - cw) * side;
+            // a wall's place near x within lo..hi (in x), clear of the windows of the wall it meets (D58)
+            float Cut(float x, float lo, float hi, int wall) =>
+                lo > hi ? x : Math.Clamp(X(ClearCut(U(x), wall, st, MathF.Min(U(lo), U(hi)), MathF.Max(U(lo), U(hi)))), lo, hi);
+            // the hall's wall meets the front wall: it moves to miss its windows, from 1.2 m wide up to 1.3 m wider than
+            // planned, never so wide that the kitchen beside it goes
+            float hallMax = width - Hall >= Bath + 2.2f ? width - (Bath + 2.2f) : width - 1.6f;
+            float hall = Cut(Hall, 1.2f, MathF.Max(1.2f, MathF.Min(Hall + 1.3f, MathF.Min(hallMax, width - 1.6f))), 0);
             (Vector2, Vector2) R(float x0, float x1, float v0, float v1) => (new Vector2(MathF.Min(U(x0), U(x1)), v0), new Vector2(MathF.Max(U(x0), U(x1)), v1));
             var rooms = new List<RoomPlan>();
             RoomPlan Add(string kind, int no, params (Vector2, Vector2)[] rects)
@@ -467,7 +481,7 @@ public static partial class InteriorGenerator
                 return r;
             }
 
-            bool corridor = width - Hall >= 2.6f;
+            bool corridor = width - hall >= 2.6f;
             // a deep block (more than 7.5 m behind the staircase): the back rooms keep 5 m, a corridor runs along them,
             // and what's left between is storage, reached from that corridor; the hall goes straight through to it
             float back = _v1 - a;
@@ -476,42 +490,44 @@ public static partial class InteriorGenerator
             float vs = deep ? vb - Corridor : a;                  // where the back corridor starts
             bool storage = deep && vs - a >= 1.8f;
             if (deep && !storage) vs = a;
-            var hallRects = new List<(Vector2, Vector2)> { R(0, Hall, _v0, deep ? vs : a) };
-            if (corridor) hallRects.Add(R(Hall, width, a - Corridor, a));
+            var hallRects = new List<(Vector2, Vector2)> { R(0, hall, _v0, deep ? vs : a) };
+            if (corridor) hallRects.Add(R(hall, width, a - Corridor, a));
             if (deep) hallRects.Add(R(-k, width, vs, vb));
-            var hall = Add("hall", 0, hallRects.ToArray());
+            var hallRoom = Add("hall", 0, hallRects.ToArray());
             if (storage)
             {
                 int sn = 0;
-                foreach (var (x0, x1) in new[] { (-k, 0f), (Hall, width) })
+                foreach (var (x0, x1) in new[] { (-k, 0f), (hall, width) })
                 {
                     if (x1 - x0 < 1.6f) continue;
                     var st2 = Add("storage", sn++, R(x0, x1, a, vs));
-                    _doors.Add(new DoorPlan(true, vs, U(x0 + MathF.Min(0.9f, (x1 - x0) * 0.5f)), SmallDoor, DoorHeight, hall.Id, st2.Id, true));
+                    _doors.Add(new DoorPlan(true, vs, U(x0 + MathF.Min(0.9f, (x1 - x0) * 0.5f)), SmallDoor, DoorHeight, hallRoom.Id, st2.Id, true));
                 }
             }
             // the way in from the landing, a door leaf swung into the hall
-            _doors.Add(new DoorPlan(false, cw, _v0 + Landing * 0.5f, MathF.Min(DoorWidth, Landing - 0.2f), DoorHeight, core, hall.Id, true));
+            _doors.Add(new DoorPlan(false, cw, _v0 + Landing * 0.5f, MathF.Min(DoorWidth, Landing - 0.2f), DoorHeight, core, hallRoom.Id, true));
             if (corridor)
             {
-                float restW = width - Hall;
+                float restW = width - hall;
                 if (restW >= Bath + 2.2f)
                 {
-                    var bath = Add("bathroom", 0, R(Hall, Hall + Bath, _v0, a - Corridor));
-                    var kitchen = Add("kitchen", 0, R(Hall + Bath, width, _v0, a - Corridor));
-                    _doors.Add(new DoorPlan(true, a - Corridor, U(Hall + Bath * 0.5f), SmallDoor, DoorHeight, hall.Id, bath.Id, true));
-                    _doors.Add(new DoorPlan(true, a - Corridor, U(Hall + Bath + MathF.Min(1.3f, (width - Hall - Bath) * 0.5f)), DoorWidth, DoorHeight, hall.Id, kitchen.Id, false));
+                    // the bathroom's wall to the kitchen meets the front wall too
+                    float bw = Cut(hall + Bath, hall + 2.0f, width - 2.2f, 0) - hall;
+                    var bath = Add("bathroom", 0, R(hall, hall + bw, _v0, a - Corridor));
+                    var kitchen = Add("kitchen", 0, R(hall + bw, width, _v0, a - Corridor));
+                    _doors.Add(new DoorPlan(true, a - Corridor, U(hall + bw * 0.5f), SmallDoor, DoorHeight, hallRoom.Id, bath.Id, true));
+                    _doors.Add(new DoorPlan(true, a - Corridor, U(hall + bw + MathF.Min(1.3f, (width - hall - bw) * 0.5f)), DoorWidth, DoorHeight, hallRoom.Id, kitchen.Id, false));
                 }
                 else
                 {
-                    var bath = Add("bathroom", 0, R(Hall, width, _v0, a - Corridor));
-                    _doors.Add(new DoorPlan(true, a - Corridor, U(Hall + MathF.Min(1.0f, restW * 0.5f)), SmallDoor, DoorHeight, hall.Id, bath.Id, true));
+                    var bath = Add("bathroom", 0, R(hall, width, _v0, a - Corridor));
+                    _doors.Add(new DoorPlan(true, a - Corridor, U(hall + MathF.Min(1.0f, restW * 0.5f)), SmallDoor, DoorHeight, hallRoom.Id, bath.Id, true));
                 }
             }
             else
             {
-                var bath = Add("bathroom", 0, R(Hall, width, _v0, a));
-                _doors.Add(new DoorPlan(false, U(Hall), (_v0 + a) * 0.5f, SmallDoor, DoorHeight, hall.Id, bath.Id, true));
+                var bath = Add("bathroom", 0, R(hall, width, _v0, a));
+                _doors.Add(new DoorPlan(false, U(hall), (_v0 + a) * 0.5f, SmallDoor, DoorHeight, hallRoom.Id, bath.Id, true));
             }
 
             // the far side: living room (on the hall) and bedrooms
@@ -521,8 +537,12 @@ public static partial class InteriorGenerator
             for (int j = 1; j < nr; j++)
             {
                 float x = -k + t * j / nr;
-                if (x > -0.2f && x < Hall + 0.2f) x = Hall + 0.2f;     // the living room keeps the hall's door
-                if (x - (cuts.Count > 0 ? cuts[^1] : -k) < MinRoom || width - x < MinRoom) continue;
+                if (x > -0.2f && x < hall + 0.2f) x = hall + 0.2f;     // the living room keeps the hall's door
+                float prev = cuts.Count > 0 ? cuts[^1] : -k;
+                // the wall between two back rooms meets the back wall: clear of its windows (D58), on the same side of
+                // the hall's door as it was
+                x = x <= -0.2f ? Cut(x, prev + MinRoom, -0.2f, 1) : Cut(x, MathF.Max(prev + MinRoom, hall + 0.2f), width - MinRoom, 1);
+                if (x - prev < MinRoom || width - x < MinRoom) continue;
                 cuts.Add(x);
             }
             var xs = new List<float> { -k };
@@ -532,14 +552,14 @@ public static partial class InteriorGenerator
             int bed = 0;
             for (int j = 0; j + 1 < xs.Count; j++)
             {
-                bool living = xs[j] <= Hall * 0.5f && xs[j + 1] >= Hall * 0.5f;
+                bool living = xs[j] <= hall * 0.5f && xs[j + 1] >= hall * 0.5f;
                 far.Add(Add(living ? "living" : "bedroom", living ? 0 : bed++, R(xs[j], xs[j + 1], vb, _v1)));
             }
             if (deep)
             {
                 // every back room opens onto the back corridor
                 for (int j = 0; j < far.Count; j++)
-                    _doors.Add(new DoorPlan(true, vb, U((xs[j] + xs[j + 1]) * 0.5f), DoorWidth, DoorHeight, hall.Id, far[j].Id, true));
+                    _doors.Add(new DoorPlan(true, vb, U((xs[j] + xs[j + 1]) * 0.5f), DoorWidth, DoorHeight, hallRoom.Id, far[j].Id, true));
                 _rooms.AddRange(rooms);
                 return;
             }
@@ -547,12 +567,12 @@ public static partial class InteriorGenerator
             {
                 float x0 = xs[j], x1 = xs[j + 1];
                 var r = far[j];
-                if (r.Kind == "living") { _doors.Add(new DoorPlan(true, a, U(Hall * 0.5f), DoorWidth, DoorHeight, hall.Id, r.Id, true)); continue; }
-                float o0 = MathF.Max(x0, Hall), o1 = MathF.Min(x1, width);
-                if (corridor && o1 - o0 >= DoorWidth + 0.4f) { _doors.Add(new DoorPlan(true, a, U((o0 + o1) * 0.5f), DoorWidth, DoorHeight, hall.Id, r.Id, true)); continue; }
+                if (r.Kind == "living") { _doors.Add(new DoorPlan(true, a, U(hall * 0.5f), DoorWidth, DoorHeight, hallRoom.Id, r.Id, true)); continue; }
+                float o0 = MathF.Max(x0, hall), o1 = MathF.Min(x1, width);
+                if (corridor && o1 - o0 >= DoorWidth + 0.4f) { _doors.Add(new DoorPlan(true, a, U((o0 + o1) * 0.5f), DoorWidth, DoorHeight, hallRoom.Id, r.Id, true)); continue; }
                 // behind the staircase (or no corridor): through the neighbour nearer the hall
-                var nb = x1 <= Hall * 0.5f ? far[j + 1] : far[j - 1];
-                float line = x1 <= Hall * 0.5f ? x1 : x0;
+                var nb = x1 <= hall * 0.5f ? far[j + 1] : far[j - 1];
+                float line = x1 <= hall * 0.5f ? x1 : x0;
                 _doors.Add(new DoorPlan(false, U(line), (a + _v1) * 0.5f, DoorWidth, DoorHeight, nb.Id, r.Id, true));
             }
             _rooms.AddRange(rooms);

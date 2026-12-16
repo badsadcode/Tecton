@@ -21,12 +21,11 @@ public static partial class InteriorGenerator
         private const float FrontMin = 4.2f, FrontMax = 6.0f, FrontRoom = 4.8f, TallRoomMin = 3.0f;
         private const float KamBath = 2.4f, KamKitchen = 3.6f, MaidMin = 3.0f, YardMin = 2.4f;
 
-        /// <summary>What the tenement's plan needs from the section's facade: where its windows are, and its shops.</summary>
-        private void KamSection()
+        /// <summary>The section's windows and doors by wall (side 0 the front, 1 the back) and storey, for walls between
+        /// rooms to miss (the tenement's D49; the block's too, D58).</summary>
+        private void SectionOpenings()
         {
             _kamOpen.Clear();
-            _kamShops.Clear();
-            _kamEntrances.Clear();
             var boxes = ShopBoxes(s);
             foreach (var o in s.Openings)
             {
@@ -40,6 +39,14 @@ public static partial class InteriorGenerator
                     if (MathF.Min(o.Y1, F(st + 1)) - MathF.Max(o.Y0, F(st)) > 0.3f)
                         _kamOpen.Add((side, st, MathF.Min(ua, ub), MathF.Max(ua, ub)));
             }
+        }
+
+        /// <summary>What the tenement's plan needs from the section's facade: where its windows are, and its shops.</summary>
+        private void KamSection()
+        {
+            SectionOpenings();
+            _kamShops.Clear();
+            _kamEntrances.Clear();
             foreach (var d in s.ShopDoors)
             {
                 var (u, v) = _f.Local(new Vector2(d.Position.X, d.Position.Z));
@@ -68,7 +75,41 @@ public static partial class InteriorGenerator
                 if (u + d <= hi && !Blocked(u + d)) return u + d;
                 if (u - d >= lo && !Blocked(u - d)) return u - d;
             }
-            return u;
+            return Mullion(u, side, st, lo, hi) ?? u;
+        }
+
+        /// <summary>A ribbon of windows leaves no wall clear of glass (D58): the middle of the nearest mullion between
+        /// two panes instead, where an architect would put it (the check takes a wall flush with a pane's edge), or
+        /// null.</summary>
+        private float? Mullion(float u, int side, int st, float lo, float hi)
+        {
+            var panes = _kamOpen.Where(o => o.Side == side && o.St == st).OrderBy(o => o.A0).ToList();
+            float? best = null;
+            for (int i = 0; i + 1 < panes.Count; i++)
+            {
+                float gap = panes[i + 1].A0 - panes[i].A1;
+                if (gap is <= 0f or > 0.4f) continue;
+                float mid = (panes[i].A1 + panes[i + 1].A0) * 0.5f;
+                if (mid < lo || mid > hi || panes.Any(o => mid > o.A0 + 0.04f && mid < o.A1 - 0.04f)) continue;
+                if (best == null || MathF.Abs(mid - u) < MathF.Abs(best.Value - u)) best = mid;
+            }
+            return best;
+        }
+
+        /// <summary>As <see cref="ClearCut"/> for a wall that runs from the front wall to the back one: clear of the
+        /// openings of both (D58), else of the front's at least.</summary>
+        private float ClearCutBoth(float u, int st, float lo, float hi)
+        {
+            bool Blocked(float x) => _kamOpen.Any(o => o.Side is 0 or 1 && o.St == st && x > o.A0 - 0.15f && x < o.A1 + 0.15f);
+            if (!Blocked(u)) return u;
+            for (float d = 0.05f; d < 3f; d += 0.05f)
+            {
+                if (u + d <= hi && !Blocked(u + d)) return u + d;
+                if (u - d >= lo && !Blocked(u - d)) return u - d;
+            }
+            // no place clear of both: a mullion of both, else clear of the front's at least
+            if (Mullion(u, 0, st, lo, hi) is { } m && !_kamOpen.Any(o => o.Side == 1 && o.St == st && m > o.A0 + 0.04f && m < o.A1 - 0.04f)) return m;
+            return ClearCut(u, 0, st, lo, hi);
         }
 
         /// <summary>One storey of the tenement: each staircase with what lies either side of it.</summary>

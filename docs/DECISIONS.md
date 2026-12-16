@@ -484,3 +484,10 @@ Tom sent the icon pack (docs/ICONS.md's spec): 40 original outline SVGs and the 
 * **Kept:** the pack's README, manifest and contact sheet in `docs/icons/`. Tests check every icon the app names
   exists, the SVGs use only what the loader reads (no links, no scripts), and the files still match the manifest.
 
+## T46 — Walls clear of windows in blocks of flats
+Tom: "Walls clear of windows". BadBuilding's D58: the block planner (PRL blocks, contemporary apartments, brutalist
+blocks of flats) now moves its walls between rooms off the windows, as the tenement's always did, and onto a mullion
+where a ribbon of windows leaves nowhere clear. Warnings of walls running into windows across the safety net's
+blocks: 2,629 → 746. Nothing changed in Tecton; the safety net (T43) showed 41 buildings' interiors changing (no
+exterior), all block-planned, accepted.
+
