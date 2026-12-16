@@ -95,7 +95,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
       yard doors, the side wings' turned to face the yard (BadBuilding D53, T38). 159 tests.
 - [x] The pokój berliński (16 December 2026): front-house flats reach round the corner into the side wings through
       a doorway between sections (BadBuilding D54, T39). 161 tests.
-- [ ] Next: the poorer wings' shared WC and Noor's verdict on the wings (Q13); a door part in Noor Interchange (Noor's
+- [x] The wings' shared WC (16 December 2026): one off each landing, the wings' flats without bathrooms of their
+      own (BadBuilding D55, T40). 161 tests.
+- [ ] Next: Noor's verdict on the wings, the corner and the WC (Q13); a WC on the real half landing (rooms between
+      storeys); a door part in Noor Interchange (Noor's
       call); icons for the app's buttons (docs/ICONS.md: Tom is finding them).
 
 ## Milestone 3 — making it yours

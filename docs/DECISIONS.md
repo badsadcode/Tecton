@@ -417,3 +417,10 @@ for doorways on every section's storey of the same number:
 Adding one by hand isn't offered ("two outer walls apart"), and a leaf in one is refused by BadBuilding with its
 reason. You can walk through it from the front flat into the wing.
 
+## T40 — The wings' shared WC
+BadBuilding's D55 (on its branch `claude/shared-wc` until merged) gives each landing in a courtyard tenement's wings a
+shared WC (a bathroom of no flat) by the yard wall, and the wings' flats lose their own bathrooms. Tom chose a WC on
+the landing over one on the real half landing, which would need rooms whose floor is between storeys (in BadBuilding
+and in Tecton's floor plan, which shows one storey at a time). Nothing changed in Tecton: the WC is a room like any
+other, and the L-shaped room round it is a room of two rectangles, which the plan already draws and edits.
+
