@@ -103,6 +103,16 @@ public static partial class InteriorGenerator
         private string _id = "";                              // the interior's id (room ids start with it)
         private readonly List<float> _approach = [];          // the section's entrances (u), each with a way up to it
         private float _uMin, _uMax, _depth, _u0, _u1, _v0, _v1, _dc;
+        // the section's own front line inside (D59): the staircase is measured from it on every storey, while a
+        // ground floor set back behind columns has its walls (_vF, _v0…) further in
+        private float _sv0;
+        // how far the ground floor stands back behind columns on each side (0 front, 1 back, 2, 3 the ends; D59)
+        private readonly float[] _inset = new float[4];
+        private bool GroundSetBack => _inset[0] > 0 || _inset[1] > 0 || _inset[2] > 0 || _inset[3] > 0;
+        // on the storey being planned: the landing's middle and length along the staircase's side walls, where the
+        // flats' doors open off it (the landing reaches back to the door behind the columns on a set-back ground floor)
+        private float LandMid => _v0 == _sv0 ? _v0 + Landing * 0.5f : (_v0 + _sv0 + Landing) * 0.5f;
+        private float LandLen => _v0 == _sv0 ? Landing : _sv0 + Landing - _v0;
         private readonly List<float> _cores = [];
         private int _coreBase, _sections;
         private float _vF;                                    // the section's front line (v)
@@ -138,7 +148,11 @@ public static partial class InteriorGenerator
                 float len = Vector2.Distance(a, b);
                 if (len < 6f) continue;
                 var dir = (b - a) / len; var outN = new Vector2(-dir.Y, dir.X);
-                int count = s.Entrances.Count(e => Polygon.DistanceToSegment(new Vector2(e.Position.X, e.Position.Z), a, b) < 0.6f
+                // a door on the wall, or on the ground floor's wall behind its columns (D59)
+                float Behind(EntranceDoor e) => s.SetBacks.Where(sb => Vector2.Dot(sb.Out, outN) > 0.99f && Polygon.DistanceToSegment(sb.A, a, b) < 0.3f && Polygon.DistanceToSegment(sb.B, a, b) < 0.3f)
+                    .Select(sb => sb.Depth).DefaultIfEmpty(0f).Max();
+                int count = s.Entrances.Count(e => (Polygon.DistanceToSegment(new Vector2(e.Position.X, e.Position.Z), a, b) < 0.6f
+                                                    || Behind(e) > 0 && MathF.Abs(Polygon.DistanceToSegment(new Vector2(e.Position.X, e.Position.Z), a, b) - Behind(e)) < 0.6f)
                                                    && Vector2.Dot(new Vector2(e.Out.X, e.Out.Z), outN) > 0.9f);
                 if (count > bestCount || count == bestCount && count > 0 && len > bestLen) { bestEdge = i; bestCount = count; bestLen = len; }
             }
@@ -197,13 +211,26 @@ public static partial class InteriorGenerator
                 _depth = Enumerable.Range(ra, rb - ra + 1).Min(k => hi[k]);
                 if (_depth - _vF > 20f || _uMax - _uMin < 8f) { whys.Add($"a section {_uMax - _uMin:0.0} x {_depth - _vF:0.0} m"); continue; }
                 _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
+                _sv0 = _v0;
+                // a ground floor behind columns (D59): how far in on each side, and enough left to plan
+                GroundInsets();
+                if (_v1 - _inset[1] - (_v0 + _inset[0]) < 4f || _u1 - _inset[3] - (_u0 + _inset[2]) < 6f)
+                { whys.Add("the ground floor behind its columns is too small for rooms"); continue; }
                 // the staircase as roomy as the depth allows, leaving at least 3.4 m of rooms behind it
                 float room = _v1 - 3.4f - _v0, want = Roomy.Landing + Roomy.Run + Roomy.Half, least = Tight.Landing + Tight.Run + Tight.Half;
                 float t = Math.Clamp((room - least) / (want - least), 0f, 1f);
                 Landing = Tight.Landing + (Roomy.Landing - Tight.Landing) * t;
                 StairRun = Tight.Run + (Roomy.Run - Tight.Run) * t;
                 HalfLanding = Tight.Half + (Roomy.Half - Tight.Half) * t;
+                // its landing reaches back to the door behind the columns (D59): upstairs, a generous landing; the flights
+                // give way first (as tight as still climbs) so the rooms behind keep their depth, 2.5 m at least
+                if (_inset[0] > 0)
+                {
+                    Landing = MathF.Max(Landing, _inset[0] + 1.4f);   // 1.4 m behind the door: the flats' doors off it 1.2 m wide
+                    if (_v0 + Landing + StairRun + HalfLanding > _v1 - 3.4f) (StairRun, HalfLanding) = (Tight.Run, Tight.Half);
+                }
                 _dc = _v0 + Landing + StairRun + HalfLanding;
+                if (_inset[0] > 0 && _dc > _v1 - 2.5f) { whys.Add("no staircase fits behind the columns"); continue; }
 
                 // the staircases: the entrances on this section's front, far enough apart and clear of the ends
                 (CoreHalf, Hall, MinFlat) = TightPlan;
@@ -212,7 +239,9 @@ public static partial class InteriorGenerator
                 foreach (var e in s.Entrances.OrderBy(e => _f.Local(new Vector2(e.Position.X, e.Position.Z)).U))
                 {
                     var (u, v) = _f.Local(new Vector2(e.Position.X, e.Position.Z));
-                    bool onFront = MathF.Abs(v - _vF) < 0.6f && Vector2.Dot(new Vector2(e.Out.X, e.Out.Z), -_f.In) > 0.9f && u > _uMin && u < _uMax;
+                    // (or on the ground floor's wall behind the columns, D59)
+                    bool onFront = (MathF.Abs(v - _vF) < 0.6f || _inset[0] > 0 && MathF.Abs(v - _vF - _inset[0]) < 0.6f)
+                                   && Vector2.Dot(new Vector2(e.Out.X, e.Out.Z), -_f.In) > 0.9f && u > _uMin && u < _uMax;
                     if (!onFront) continue;
                     bool fits = (u - CoreHalf - MinFlat >= _u0 - 0.01f || u - CoreHalf >= _u0 + 0.5f) && u + CoreHalf <= _u1 - 0.5f;
                     if (fits && (_cores.Count == 0 || u - _cores[^1] >= 7.5f)) { _cores.Add(u); mine.Add(e); }
@@ -248,8 +277,13 @@ public static partial class InteriorGenerator
                 if (!kam) SectionOpenings();   // the block's walls miss the windows too (D58)
                 for (int st = 0; st < s.Levels; st++)
                 {
+                    // the ground floor behind its columns: planned in its own, smaller outline (D59)
+                    var groundBox = st == 0 && GroundSetBack ? GroundBox() : null;
+                    if (groundBox != null) Ground(groundBox);
                     if (kam) KamStorey(st); else Storey(st);
-                    sec.Storeys.Add(StoreyOf(st));
+                    var sto = StoreyOf(st);
+                    if (groundBox != null) { sto.Box = _sec.ToPlan(groundBox); Ground(null); }
+                    sec.Storeys.Add(sto);
                 }
                 if (kam) foreach (var (sd, sr) in _kamEntrances) sec.Entrances.Add(new AuthoredEntrance { Door = sd, Room = sr });
                 _coreBase += _cores.Count;
@@ -278,8 +312,10 @@ public static partial class InteriorGenerator
                 var (ua, va) = _f.Local(o.A); var (ub, vb) = _f.Local(o.B);
                 float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
                 bool inU = um > _uMin - 0.1f && um < _uMax + 0.1f, inV = vm > _vF - 0.1f && vm < _depth + 0.1f;
-                int side = inU && MathF.Abs(vm - _vF) < 0.7f ? 0 : inU && MathF.Abs(vm - _depth) < 0.7f ? 1
-                         : inV && MathF.Abs(um - _uMin) < 0.7f ? 2 : inV && MathF.Abs(um - _uMax) < 0.7f ? 3 : -1;
+                // (or on a ground floor's wall behind columns, D59: that side's line, set in)
+                bool On(float x, float line, int k) => MathF.Abs(x - line) < 0.7f || _inset[k] > 0 && MathF.Abs(x - line - (k is 0 or 2 ? _inset[k] : -_inset[k])) < 0.7f;
+                int side = inU && On(vm, _vF, 0) ? 0 : inU && On(vm, _depth, 1) ? 1
+                         : inV && On(um, _uMin, 2) ? 2 : inV && On(um, _uMax, 3) ? 3 : -1;
                 if (side < 0) continue;
                 float a0 = side < 2 ? MathF.Min(ua, ub) : MathF.Min(va, vb), a1 = side < 2 ? MathF.Max(ua, ub) : MathF.Max(va, vb);
                 // a door with no staircase behind it stays shut: drawn as a door, solid
@@ -505,7 +541,7 @@ public static partial class InteriorGenerator
                 }
             }
             // the way in from the landing, a door leaf swung into the hall
-            _doors.Add(new DoorPlan(false, cw, _v0 + Landing * 0.5f, MathF.Min(DoorWidth, Landing - 0.2f), DoorHeight, core, hallRoom.Id, true));
+            _doors.Add(new DoorPlan(false, cw, LandMid, MathF.Min(DoorWidth, LandLen - 0.2f), DoorHeight, core, hallRoom.Id, true));
             if (corridor)
             {
                 float restW = width - hall;
@@ -606,11 +642,11 @@ public static partial class InteriorGenerator
                     if (r.Kind == "stair")
                     {
                         // the landing at the door; the ground floor and the top close the whole stairwell
-                        float vf = st == 0 ? q.Max.Y : _v0 + Landing, vc = top ? q.Max.Y : _v0 + Landing;
+                        float vf = st == 0 ? q.Max.Y : _sv0 + Landing, vc = top ? q.Max.Y : _sv0 + Landing;
                         HQuad(FloorRole(r.Kind), q.Min.X, q.Max.X, q.Min.Y, vf, f + 0.002f, true);
                         HQuad("ceiling", q.Min.X, q.Max.X, q.Min.Y, vc, top ? c : c, false);
                         if (st > 0)   // the edge of the landing slab, seen from the stair
-                            VQuad("terrazzo", true, _v0 + Landing, q.Min.X, q.Max.X, C(st - 1), f, _f.AxisV);
+                            VQuad("terrazzo", true, _sv0 + Landing, q.Min.X, q.Max.X, C(st - 1), f, _f.AxisV);
                         continue;
                     }
                     // a house's hall is open over its flight (D45): no floor over the well, no ceiling under the flight up
@@ -887,7 +923,7 @@ public static partial class InteriorGenerator
         {
             float sh = s.StoreyHeight, rise = sh * 0.5f;
             int n = Math.Max(6, (int)MathF.Round(rise / 0.17f));
-            float h = rise / n, vA = _v0 + Landing, vB = _dc - HalfLanding, r = (vB - vA) / n;
+            float h = rise / n, vA = _sv0 + Landing, vB = _dc - HalfLanding, r = (vB - vA) / n;
             foreach (var e in _cores)
             {
                 float inL = e - CoreHalf + Half, inR = e + CoreHalf - Half;
@@ -965,7 +1001,7 @@ public static partial class InteriorGenerator
             foreach (var e in _cores)
             {
                 Box(true, _v0, _v1, cur, e - CoreHalf, f - t, f);
-                Box(true, _v0, _v0 + Landing, e - CoreHalf, e + CoreHalf, f - t, f);
+                Box(true, _v0, _sv0 + Landing, e - CoreHalf, e + CoreHalf, f - t, f);
                 Box(true, _dc, _v1, e - CoreHalf, e + CoreHalf, f - t, f);
                 cur = e + CoreHalf;
             }

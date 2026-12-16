@@ -491,3 +491,11 @@ where a ribbon of windows leaves nowhere clear. Warnings of walls running into w
 blocks: 2,629 → 746. Nothing changed in Tecton; the safety net (T43) showed 41 buildings' interiors changing (no
 exterior), all block-planned, accepted.
 
+## T47 — Ground floors behind columns
+Tom: "Ground floors on columns". BadBuilding's D59: buildings whose ground floor stands back behind columns
+(socialist realism's arcades, brutalism's pilotis) get interiors, the ground floor planned in its own outline
+(`AuthoredStorey.Box`) so the colonnade stays open, the staircase's landing reaching back to the door behind the
+columns. In Tecton the "set back behind columns" refusal is gone. A plan's storey with walls of its own reads and
+writes with the rest; Tecton's wall dragging still keeps to the section's box (a ground floor's own outer walls aren't
+draggable yet). The safety net showed 3 buildings changing (the brutalist blocks on pilotis), accepted.
+

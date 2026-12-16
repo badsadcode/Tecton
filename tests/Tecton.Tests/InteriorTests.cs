@@ -184,7 +184,7 @@ public class InteriorTests
     [Fact]
     public void SocialistRealistAndBrutalistBlocksGetFlats()
     {
-        // BadBuilding D57: the two styles' blocks of flats get interiors; buildings on columns say why not yet
+        // BadBuilding D57: the two styles' blocks of flats get interiors (on columns too since D59)
         foreach (var style in new[] { "socrealism", "brutalism" })
         {
             int built = 0, setBack = 0;
@@ -199,14 +199,9 @@ public class InteriorTests
                     Assert.Contains(plan.Rooms, r => r.Storey == 3 && r.Kind == "kitchen");
                     built++;
                 }
-                else
-                {
-                    var issue = Assert.Single(m.Issues, i => i.Code == "interior.unavailable");
-                    Assert.Contains("set back behind columns", issue.Message);
-                    setBack++;
-                }
+                else setBack++;
             }
-            Assert.True(built >= 8, $"{style}: only {built} of 16 got flats ({setBack} set back)");
+            Assert.True(built >= 14, $"{style}: only {built} of 16 got flats ({16 - built} didn't)");
         }
         // a brutalist office keeps its function: no flats in it
         var (po, office) = Block("brutalism", 48, 13, 7);

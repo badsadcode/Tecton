@@ -1101,3 +1101,28 @@ walls ran into windows everywhere (1,366 warnings across the safety net's PRL bl
   none.
 * Safety net (D56): 41 of 368 buildings changed, all block-planned (26 PRL, 10 brutalism, 5 apartments), interiors
   only (no exterior moved). Accepted with this decision.
+
+## D59 — Ground floors behind columns (Tecton, 16 Dec 2026)
+Tom: "Ground floors on columns". Socialist realism's arcades and brutalism's pilotis set the ground-floor wall 2.5 to 3
+m behind the facade, with the floors above running out over the colonnade; D57 gave such buildings no interior. Now
+they have one.
+* **The shell knows its colonnades** (`Shell.SetBacks`): read back from the ceilings and soffits the facade drew into
+  its walls (the exterior is unchanged), per wall: the span, the depth, the ceiling's height. Openings in the set-back
+  wall (shop fronts, glass, the door) are kept, on that wall's line behind the facade (`OpeningsOf`), where they used
+  to be dropped. Old saved shells read back with none.
+* **A storey can have walls of its own** (`AuthoredStorey.Box`, in the plan's frame, inside the section's box; null
+  for the rest): the ground floor behind its columns is planned and built in its own, smaller outline (its outer
+  walls with their windows and doors on the set-back line, its slab and floors inside it), so nothing stands in the
+  colonnade, while the floors above keep the section's box. `Check` reads rooms against their storey's walls.
+* **The staircase keeps the section's front** on every storey (its flights, landing slab and half landing measured from
+  there). Where the ground floor stands back on the front, its door is at the back of the colonnade, so the landing
+  reaches back to it: 1.4 m behind that door at least (the flats' doors off it 1.2 m wide), a generous landing
+  upstairs; the flights then shrink to the tightest that climbs, so the rooms behind keep 2.5 m. The section's main
+  wall and its entrances count doors behind the columns as on the front. Too shallow behind the columns for rooms, or
+  for a staircase: no interior, and it says which.
+* **Reach:** the staircases' links between storeys are read at the back of the landing (inside every storey's stair
+  room, the ground floor behind columns included), not just inside the front wall.
+* Safety net (D56): 3 of its 368 buildings changed, the three brutalist blocks on pilotis: two gained interiors (44
+  and 91 rooms), one (8 m wide, pilotis along its long side) says its ground floor behind the columns is too small.
+  No socialist-realist block of the set builds an arcade; a corner block in the tests does. Accepted with this
+  decision.

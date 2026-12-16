@@ -111,6 +111,8 @@ public static partial class InteriorGenerator
             var lb = _sec.ToLocal(box);
             _uMin = lb.U0; _vF = lb.V0; _uMax = lb.U1; _depth = lb.V1;
             _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
+            _sv0 = _v0;
+            Array.Clear(_inset);
             string what = turn == 0 ? "the rear wing" : "a side wing";
 
             // the staircase runs the wing's depth: roomy as far as it goes, squeezed to the least that climbs

@@ -33,7 +33,9 @@ public static partial class InteriorGenerator
                 var (ua, va) = _f.Local(o.A); var (ub, vb) = _f.Local(o.B);
                 float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
                 if (um < _uMin - 0.1f || um > _uMax + 0.1f) continue;
-                int side = MathF.Abs(vm - _vF) < 0.7f ? 0 : MathF.Abs(vm - _depth) < 0.7f ? 1 : -1;
+                // (a ground floor's wall behind columns is its front or back too, D59)
+                int side = MathF.Abs(vm - _vF) < 0.7f || _inset[0] > 0 && MathF.Abs(vm - _vF - _inset[0]) < 0.7f ? 0
+                         : MathF.Abs(vm - _depth) < 0.7f || _inset[1] > 0 && MathF.Abs(vm - _depth + _inset[1]) < 0.7f ? 1 : -1;
                 if (side < 0) continue;
                 for (int st = 0; st < s.Levels; st++)
                     if (MathF.Min(o.Y1, F(st + 1)) - MathF.Max(o.Y0, F(st)) > 0.3f)
@@ -50,7 +52,8 @@ public static partial class InteriorGenerator
             foreach (var d in s.ShopDoors)
             {
                 var (u, v) = _f.Local(new Vector2(d.Position.X, d.Position.Z));
-                bool front = MathF.Abs(v - _vF) < 0.6f && u > _u0 + 0.6f && u < _u1 - 0.6f && Vector2.Dot(new Vector2(d.Out.X, d.Out.Z), -_f.In) > 0.9f;
+                // (a shop behind an arcade's columns, D59, is on the front too)
+                bool front = (MathF.Abs(v - _vF) < 0.6f || _inset[0] > 0 && MathF.Abs(v - _vF - _inset[0]) < 0.6f) && u > _u0 + 0.6f && u < _u1 - 0.6f && Vector2.Dot(new Vector2(d.Out.X, d.Out.Z), -_f.In) > 0.9f;
                 if (front && s.Openings.Any(o => o.Kind is "glass" or "shopfront" && ShopDoorIn(d, o))) _kamShops.Add((d, u));
             }
         }
@@ -148,7 +151,7 @@ public static partial class InteriorGenerator
                 return r;
             }
             void Door(bool alongU, float line, float at, float w, string a, string b) => _doors.Add(new DoorPlan(alongU, line, at, w, DoorHeight, a, b, true));
-            float landing = _v0 + Landing * 0.5f, landW = MathF.Min(DoorWidth, Landing - 0.2f);
+            float landing = LandMid, landW = MathF.Min(DoorWidth, LandLen - 0.2f);
             // the brama (D52): a courtyard passage through this side's ground floor. The rooms stop at its walls (theirs a
             // partition's half in, so they stand behind the passage's own); this side of it is planned as usual, narrower;
             // beyond it only shops with their own street doors, else the space stays closed

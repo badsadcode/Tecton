@@ -11,6 +11,11 @@ public sealed record Opening(Vector2 A, Vector2 B, float Y0, float Y1, string Ki
 /// floor), its width, and the height of its ceiling.</summary>
 public sealed record PassageWay(Vector3 Street, Vector3 Yard, float Width, float Ceiling);
 
+/// <summary>A ground floor set back behind columns (D59: socialist realism's arcade, brutalism's pilotis): along the
+/// facade line from <see cref="A"/> to <see cref="B"/>, facing <see cref="Out"/>, the ground floor's wall stands
+/// <see cref="Depth"/> behind it, under a ceiling at <see cref="Top"/>; the floors above run out to the facade.</summary>
+public sealed record SetBack(Vector2 A, Vector2 B, Vector2 Out, float Depth, float Top);
+
 /// <summary>An entrance door of the exterior: where it stands (on the wall, at the floor) and which way is out.</summary>
 public sealed record EntranceDoor(string Id, Vector3 Position, Vector3 Out);
 
@@ -51,6 +56,8 @@ public sealed record Shell
     public IReadOnlyList<IReadOnlyList<Vector2>> Yards { get; init; } = [];
     /// <summary>The ways through the ground floor into the courtyards (D7, D52).</summary>
     public IReadOnlyList<PassageWay> Passages { get; init; } = [];
+    /// <summary>Where the ground floor stands back behind columns (D59).</summary>
+    public IReadOnlyList<SetBack> SetBacks { get; init; } = [];
 
     /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
     public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica", "socrealism", "brutalism"];
@@ -67,12 +74,10 @@ public sealed record Shell
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && !CourtyardStyles.Contains(plan.Style) || b.Request.Raised) return null;
         // brutalism dresses offices and civic buildings too (D32): only its blocks of flats have flats (D57)
         if (plan.Style == "brutalism" && b.Request.Type is not ("apartments" or "residential" or "yes" or null)) return null;
-        // a ground floor set back behind columns (socialist realism's arcade, brutalism's pilotis): the rooms would
-        // stand in the colonnade; not yet (D57)
-        if (plan.Style is "socrealism" or "brutalism" && SetBack(b)) return null;
         if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
+        var setBacks = SetBacksOf(b);
         return new Shell
         {
             Id = b.Request.Id,
@@ -86,7 +91,8 @@ public sealed record Shell
             Levels = plan.Levels.Value,
             Entrances = doors,
             ShopDoors = b.Markers.Where(m => m.Kind == "shop_entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList(),
-            Openings = OpeningsOf(b),
+            Openings = OpeningsOf(b, setBacks),
+            SetBacks = setBacks,
             Decay = b.Request.Decay,
             RoofHoles = b.Markers.Where(m => m.Kind == "roof_hole").Select(m => (m.Position, m.Size.X)).ToList(),
             Balconies = b.Markers.Where(m => m.Kind is "balcony" or "loggia")
@@ -94,6 +100,40 @@ public sealed record Shell
             Yards = plan.Edges.Where(e => e.Ring > 0).GroupBy(e => e.Ring).OrderBy(g => g.Key).Select(g => (IReadOnlyList<Vector2>)g.OrderBy(e => e.Index).Select(e => e.A).ToList()).ToList(),
             Passages = PassagesOf(b),
         };
+    }
+
+    /// <summary>The ground floors set back behind columns (D59), read back from the ceilings (an arcade's) and soffits
+    /// (pilotis) the facade drew into its walls: per wall, their span along it, how deep they reach, and how high.</summary>
+    public static List<SetBack> SetBacksOf(Building b)
+    {
+        var res = new List<SetBack>();
+        if (b.Plan == null) return res;
+        foreach (var m in b.Modules)
+        {
+            if (m.Type != "wall") continue;
+            // the module's wall: its id ends wall.e{ring}.{index}
+            var tail = m.Id[(m.Id.LastIndexOf("wall.e", StringComparison.Ordinal) + 6)..].Split('.');
+            if (tail.Length != 2 || !int.TryParse(tail[0], out int ring) || !int.TryParse(tail[1], out int index)) continue;
+            var e = b.Plan.Edges.FirstOrDefault(x => x.Ring == ring && x.Index == index);
+            if (e == null) continue;
+            float t0 = float.MaxValue, t1 = float.MinValue, deep = 0, top = 0;
+            foreach (var (role, idx) in m.Mesh.Groups)
+            {
+                if (role is not ("ceiling" or "soffit")) continue;
+                foreach (int i in idx)
+                {
+                    var p = m.Mesh.Positions[i];
+                    if (MathF.Abs(m.Mesh.Normals[i].Y) < 0.9f) continue;
+                    var q = new Vector2(p.X, p.Z) - e.A;
+                    t0 = MathF.Min(t0, Vector2.Dot(q, e.Dir)); t1 = MathF.Max(t1, Vector2.Dot(q, e.Dir));
+                    deep = MathF.Max(deep, -Vector2.Dot(q, e.Out));
+                    top = p.Y;
+                }
+            }
+            if (t1 - t0 < 1f || deep < 1f) continue;
+            res.Add(new SetBack(e.A + e.Dir * MathF.Max(0, t0), e.A + e.Dir * MathF.Min(e.Length, t1), e.Out, deep, top));
+        }
+        return res;
     }
 
     /// <summary>A wall with a ceiling or soffit drawn into it: its ground floor is set back behind columns (D57).</summary>
@@ -119,7 +159,11 @@ public sealed record Shell
 
     /// <summary>Every opening in the walls, read back from the infill quads the facade drew (Kit.WallWithOpening puts
     /// one quad of glass or door at the back of each hole): its corners give the hole's extent.</summary>
-    public static List<Opening> OpeningsOf(Building b)
+    public static List<Opening> OpeningsOf(Building b) => OpeningsOf(b, SetBacksOf(b));
+
+    /// <summary>As <see cref="OpeningsOf(Building)"/>; the openings in a set-back ground floor's wall (D59) are put on
+    /// that wall's line, behind the facade.</summary>
+    public static List<Opening> OpeningsOf(Building b, IReadOnlyList<SetBack> setBacks)
     {
         var res = new List<Opening>();
         var edges = b.Plan?.Edges ?? [];
@@ -152,14 +196,27 @@ public sealed record Shell
                         float d = Geometry.Polygon.DistanceToSegment(mid, e.A, e.B);
                         if (d < bestD) { bestD = d; best = e; }
                     }
+                    // not on a wall's line: in a ground floor set back behind columns (D59), on its own line
+                    Vector2 back = Vector2.Zero;
+                    if (best == null)
+                        foreach (var sb in setBacks)
+                        {
+                            if (Vector2.Dot(sb.Out, n2) < 0.9f || min.Y > sb.Top) continue;
+                            var q = mid - sb.A;
+                            float along = Vector2.Dot(q, Vector2.Normalize(sb.B - sb.A)), behind = -Vector2.Dot(q, sb.Out);
+                            if (along < -0.1f || along > Vector2.Distance(sb.A, sb.B) + 0.1f || MathF.Abs(behind - sb.Depth) > 0.7f) continue;
+                            best = edges.Where(x => Vector2.Dot(x.Out, sb.Out) > 0.99f).OrderBy(x => Geometry.Polygon.DistanceToSegment(sb.A, x.A, x.B) + Geometry.Polygon.DistanceToSegment(sb.B, x.A, x.B)).FirstOrDefault();
+                            back = -sb.Out * sb.Depth;
+                            break;
+                        }
                     if (best == null) continue;
-                    // its ends along the wall, put back on the wall line
+                    // its ends along the wall, put back on the wall line (or the set-back wall's)
                     float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);
                     float t0 = Math.Clamp(MathF.Min(ta, tb), 0, best.Length), t1 = Math.Clamp(MathF.Max(ta, tb), 0, best.Length);
                     if (t1 - t0 < 0.2f) continue;
                     // decay (D46): a void where a pane broke is an opening with no glass; where a door went, a doorway
                     string kind = role != "void" ? role : max.Y - min.Y > 1.8f && b.Plan is { } pl && MathF.Abs((min.Y - pl.Datum) % pl.StoreyHeight) < 0.3f ? "door" : "broken";
-                    res.Add(new Opening(best.A + best.Dir * t0, best.A + best.Dir * t1, min.Y, max.Y, kind));
+                    res.Add(new Opening(best.A + best.Dir * t0 + back, best.A + best.Dir * t1 + back, min.Y, max.Y, kind));
                 }
             }
         }

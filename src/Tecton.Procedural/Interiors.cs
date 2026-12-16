@@ -288,8 +288,6 @@ public static class Interiors
                 : exterior.Request.Raised ? "a part standing in the air doesn't get an interior"
                 : style == "brutalism" && exterior.Request.Type is not ("apartments" or "residential" or "yes" or null)
                     ? "brutalist offices and civic buildings don't get interiors yet: only its blocks of flats do"
-                : style is "socrealism" or "brutalism" && BB.Interior.Shell.SetBack(exterior)
-                    ? "a ground floor set back behind columns (an arcade or pilotis) doesn't get an interior yet"
                 : "the building has no entrance or too few storeys for an interior";
             return (null, why);
         }

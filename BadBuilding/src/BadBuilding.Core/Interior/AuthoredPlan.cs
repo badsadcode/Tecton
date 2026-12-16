@@ -168,6 +168,10 @@ public sealed class AuthoredStair
 public sealed class AuthoredStorey
 {
     public int Storey { get; set; }
+    /// <summary>The storey's own outer walls where they differ from its section's box (D59): a ground floor set back
+    /// behind columns. Null: the section's box. In the plan's frame, inside the box; the staircases keep the box's
+    /// front (their landing reaches back to this storey's front wall).</summary>
+    public PlanRect? Box { get; set; }
     public List<AuthoredRoom> Rooms { get; set; } = [];
     public List<AuthoredDoor> Doors { get; set; } = [];
 }

@@ -131,8 +131,10 @@ them for Poland. Started 16 December 2026 (T42).
       (the PRL block's), BadBuilding D57, T44, 16 December 2026: 6 of 15 styles have interiors now.
 - [x] The block planner's walls miss the windows (BadBuilding D58, T46, 16 December 2026): warnings across the safety
       net's blocks down 72%, none in the real Warsaw slabs.
-- [ ] Next for interiors: ground floors set back behind columns (arcades, pilotis); brutalist offices and civic
-      buildings (their own layouts), then schools, offices, shops, industrial halls, churches.
+- [x] Ground floors behind columns (BadBuilding D59, T47, 16 December 2026): arcades and pilotis, the colonnade left
+      open, the ground floor planned in its own outline, the staircase's landing reaching back to its door.
+- [ ] Next for interiors: brutalist offices and civic buildings (their own layouts), then schools, offices, shops,
+      industrial halls, churches.
 - [ ] Interiors for every style; more styles; facades, texturing, stairwells and entrances designed in the studio.
 
 ## Later, in roughly this order

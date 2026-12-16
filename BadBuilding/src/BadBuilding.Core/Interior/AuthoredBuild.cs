@@ -122,6 +122,10 @@ public static partial class InteriorGenerator
                 var lb = sec.ToLocal(sec.Box);
                 _uMin = lb.U0; _vF = lb.V0; _uMax = lb.U1; _depth = lb.V1;
                 _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
+                _sv0 = _v0;
+                // a ground floor behind columns (D59): its own outline, in the section's frame
+                var groundBox = sec.Storeys.FirstOrDefault(x => x.Storey == 0)?.Box is { } gb ? sec.ToLocal(gb) : null;
+                InsetsFrom(groundBox);
                 _cores.Clear();
                 _flight = null;
                 _reverse = false;
@@ -192,9 +196,15 @@ public static partial class InteriorGenerator
                         var (al, line, at) = sec.Turn == 0 ? (d.AlongU, d.Line, d.At) : Turned(d.AlongU, d.Line, d.At, sec.ToLocal, sec.Turn);
                         return new DoorPlan(al, line, at, d.Width, d.Height, d.From, d.To, d.Leaf);
                     }).ToList();
+                    var own = sto.Box is { } sbx ? sec.ToLocal(sbx) : null;
+                    if (own != null) Ground(own);
                     Build(sto.Storey);
+                    if (own != null) Ground(null);
                 }
+                // the steps up to the doors: at the ground floor's walls, behind the columns where it stands back
+                if (groundBox != null) Ground(groundBox);
                 Approach();
+                if (groundBox != null) Ground(null);
                 _sections++;
             }
             _f = main;
@@ -270,8 +280,9 @@ public static partial class InteriorGenerator
         foreach (var sec in p.Sections)
             foreach (var stp in sec.Stairs)
             {
-                // a dogleg's landing, just inside the front wall (in the section's own frame, D53)
-                var (u, v) = stp.Kind == "dogleg" ? sec.ToPlan(sec.LocalAlong(stp.U), sec.ToLocal(sec.Box).V0 + OuterT + 0.1f)
+                // a dogleg's landing, at its back (in every storey's stair room, a ground floor behind columns too: D59),
+                // in the section's own frame (D53)
+                var (u, v) = stp.Kind == "dogleg" ? sec.ToPlan(sec.LocalAlong(stp.U), sec.ToLocal(sec.Box).V0 + OuterT + stp.Landing - 0.1f)
                     : stp.Flight is { } fl ? ((fl.U0 + fl.U1) * 0.5f, (fl.V0 + fl.V1) * 0.5f) : (float.NaN, float.NaN);
                 if (float.IsNaN(u)) continue;
                 for (int st = 0; st + 1 < p.Levels; st++)
@@ -343,6 +354,15 @@ public static partial class InteriorGenerator
             foreach (var sto in sec.Storeys)
             {
                 if (!byStorey.TryGetValue(sto.Storey, out var list)) byStorey[sto.Storey] = list = [];
+                // a storey with walls of its own (D59: a ground floor behind columns): inside the section's box
+                float su0 = iu0, su1 = iu1, sv0 = iv0, sv1 = iv1;
+                if (sto.Box is { } ob)
+                {
+                    if (!Finite(ob.U0, ob.V0, ob.U1, ob.V1) || ob.U0 < b.U0 - 0.01f || ob.U1 > b.U1 + 0.01f || ob.V0 < b.V0 - 0.01f || ob.V1 > b.V1 + 0.01f
+                        || ob.U1 - ob.U0 < 3f || ob.V1 - ob.V0 < 3f)
+                    { Err("plan.box", $"{where}: storey {sto.Storey}'s own walls must stand inside the section's box, 3 m each way at least."); continue; }
+                    (su0, su1, sv0, sv1) = (ob.U0 + OuterT, ob.U1 - OuterT, ob.V0 + OuterT, ob.V1 - OuterT);
+                }
                 foreach (var r in sto.Rooms)
                 {
                     home.TryAdd(r.Id, (si, sto.Storey));
@@ -354,8 +374,8 @@ public static partial class InteriorGenerator
                     foreach (var q in r.Rects)
                     {
                         if (!Finite(q.U0, q.V0, q.U1, q.V1) || q.U1 - q.U0 < 0.6f || q.V1 - q.V0 < 0.6f) { Err("plan.room_rect", $"{rw}: a rectangle under 0.6 m across."); continue; }
-                        if (q.U0 < iu0 - 0.01f || q.U1 > iu1 + 0.01f || q.V0 < iv0 - 0.01f || q.V1 > iv1 + 0.01f)
-                        { Err("plan.outside", $"{rw}: outside the section's walls ({iu0:0.00}..{iu1:0.00} × {iv0:0.00}..{iv1:0.00})."); continue; }
+                        if (q.U0 < su0 - 0.01f || q.U1 > su1 + 0.01f || q.V0 < sv0 - 0.01f || q.V1 > sv1 + 0.01f)
+                        { Err("plan.outside", $"{rw}: outside the section's walls ({su0:0.00}..{su1:0.00} × {sv0:0.00}..{sv1:0.00})."); continue; }
                         foreach (var (or, oq) in list)
                             if (MathF.Min(q.U1, oq.U1) - MathF.Max(q.U0, oq.U0) > 0.01f && MathF.Min(q.V1, oq.V1) - MathF.Max(q.V0, oq.V0) > 0.01f)
                                 Err("plan.overlap", $"{rw} overlaps '{or.Id}'.");
@@ -372,6 +392,8 @@ public static partial class InteriorGenerator
             var b = sec.ToLocal(sec.Box);   // the section's own frame (D53): its front at V0
             string where = $"section {si}";
             float iv0 = b.V0 + OuterT;
+            // where a storey's rooms start in from the front (D59: a ground floor behind columns starts further in)
+            float StoreyV0(int st) => sec.Storeys.FirstOrDefault(x => x.Storey == st)?.Box is { } ob ? sec.ToLocal(ob).V0 + OuterT : iv0;
             // the storey's rectangles and the section's doorways in its own frame
             List<(AuthoredRoom Room, PlanRect R)> Mine(int st) => byStorey[st].Select(x => (x.Room, sec.ToLocal(x.R))).ToList();
             (bool AlongU, float Line, float At) Door(AuthoredDoor d)
@@ -398,8 +420,10 @@ public static partial class InteriorGenerator
                 float dc = iv0 + d.Landing + d.Run + d.HalfLanding;
                 for (int st = 0; st < p.Levels; st++)
                 {
+                    float rv0 = StoreyV0(st);
+                    if (d.Landing < rv0 - iv0 + 1.2f) { Err("plan.stair", $"{where}: the staircase's landing doesn't reach storey {st}'s front wall behind the columns (D59)."); break; }
                     var room = Mine(st).FirstOrDefault(x => x.Room.Kind == "stair" && MathF.Abs(x.R.U0 - (d.U - d.HalfWidth)) < 1e-3f && MathF.Abs(x.R.U1 - (d.U + d.HalfWidth)) < 1e-3f
-                                                               && MathF.Abs(x.R.V0 - iv0) < 1e-3f && MathF.Abs(x.R.V1 - dc) < 1e-3f);
+                                                               && MathF.Abs(x.R.V0 - rv0) < 1e-3f && MathF.Abs(x.R.V1 - dc) < 1e-3f);
                     if (room.Room == null) { Err("plan.stair", $"{where}: the staircase at u {d.U:0.00} has no stair room with its rectangle on storey {st}."); break; }
                     if (room.Room.Rects.Count != 1) Err("plan.stair", $"stair room '{room.Room.Id}' must be the staircase's rectangle alone.");
                 }
@@ -431,9 +455,10 @@ public static partial class InteriorGenerator
                 if (house && !shell.Entrances.Contains(door)) Err("plan.entrance", $"a house's way in is its front door, not '{door.Id}'.");
                 var (pu, pv) = f.Local(new Vector2(door.Position.X, door.Position.Z));
                 var (u, v) = sec.ToLocal(pu, pv);
-                if (MathF.Abs(v - b.V0) > 0.6f || u < b.U0 + OuterT || u > b.U1 - OuterT)
+                float gv0 = StoreyV0(0);   // (the ground floor's front wall may stand behind columns, D59)
+                if (MathF.Abs(v - b.V0) > 0.6f && MathF.Abs(v - (gv0 - OuterT)) > 0.6f || u < b.U0 + OuterT || u > b.U1 - OuterT)
                 { Err("plan.entrance", $"door '{door.Id}' isn't on the section's front wall."); continue; }
-                var (iu, ivv) = sec.ToPlan(u, iv0 + 0.3f);
+                var (iu, ivv) = sec.ToPlan(u, gv0 + 0.3f);
                 if (RoomAt(0, iu, ivv) != en.Room) Err("plan.entrance", $"door '{door.Id}' opens into '{RoomAt(0, iu, ivv) ?? "nothing"}', not '{en.Room}'.");
             }
 
@@ -491,8 +516,9 @@ public static partial class InteriorGenerator
                         var dd = (ld.AlongU, ld.Line, ld.At, d.Width);
                         bool onSide = !dd.AlongU && (MathF.Abs(dd.Line - (sd.U - sd.HalfWidth)) < 0.02f || MathF.Abs(dd.Line - (sd.U + sd.HalfWidth)) < 0.02f) && dd.At < iv0 + sd.Landing + sd.Run + sd.HalfLanding;
                         bool onBack = dd.AlongU && MathF.Abs(dd.Line - (iv0 + sd.Landing + sd.Run + sd.HalfLanding)) < 0.02f && MathF.Abs(dd.At - sd.U) < sd.HalfWidth;
-                        if (onBack || onSide && (dd.At - dd.Width * 0.5f < iv0 - 0.01f || dd.At + dd.Width * 0.5f > iv0 + sd.Landing + 0.01f))
-                            Err("plan.door_stair", $"{dw}: a staircase is entered from its landing (v {iv0:0.00} to {iv0 + sd.Landing:0.00}).");
+                        float lv0 = StoreyV0(sto.Storey);
+                        if (onBack || onSide && (dd.At - dd.Width * 0.5f < lv0 - 0.01f || dd.At + dd.Width * 0.5f > iv0 + sd.Landing + 0.01f))
+                            Err("plan.door_stair", $"{dw}: a staircase is entered from its landing (v {lv0:0.00} to {iv0 + sd.Landing:0.00}).");
                     }
                     foreach (var sd in straight)
                     {
