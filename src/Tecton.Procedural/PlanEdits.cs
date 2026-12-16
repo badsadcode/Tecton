@@ -134,14 +134,16 @@ public static class PlanEdits
             return FitFlight(section, stair, 0.5f, slide: false);
         }
         if (stair.Kind != "dogleg") return "that staircase can't be moved";
-        var du = by.X;
+        // along the section's front: the plan's u, or its v in a courtyard wing turned a quarter (D53), where U is a v
+        bool odd = (section.Turn & 1) == 1;
+        var du = odd ? by.Y : by.X;
         if (MathF.Abs(du) < 1e-4f) return null;
-        float left = stair.U - stair.HalfWidth, right = stair.U + stair.HalfWidth;
-        float v0 = section.Box.V0 + OuterT, v1 = v0 + stair.Landing + stair.Run + stair.HalfLanding;
+        var c = section.Core(stair);
+        float left = odd ? c.V0 : c.U0, right = odd ? c.V1 : c.U1, a0 = odd ? c.U0 : c.V0, a1 = odd ? c.U1 : c.V1;
         // both side walls on every storey, the far one first so the walls don't meet on the way
         foreach (var st in section.Storeys)
             foreach (var line in du > 0 ? new[] { right, left } : [left, right])
-                MoveLine(st, false, line, v0, v1, du);
+                MoveLine(st, odd, line, a0, a1, du);
         stair.U += du;
         return null;
     }
@@ -256,9 +258,17 @@ public static class PlanEdits
         f.Storey.Rooms.Add(part);
         Repoint(f.Storey, room, part);
         foreach (var e in f.Section.Entrances.Where(e => e.Room == id))
-            if (ways?.GetValueOrDefault(e.Door) is { } door && Inside(part, door with { Y = f.Section.Box.V0 + OuterT + 0.3f })) e.Room = part.Id;
+            if (ways?.GetValueOrDefault(e.Door) is { } door && Inside(part, JustInside(f.Section, door))) e.Room = part.Id;
         newId = part.Id;
         return AddDoor(p, id, part.Id, null);
+    }
+
+    /// <summary>Just inside a way in on the section's front wall (in its own frame: a wing's front is the yard wall, D53).</summary>
+    private static Vector2 JustInside(AuthoredSection sec, Vector2 door)
+    {
+        var (u, _) = sec.ToLocal(door.X, door.Y);
+        var (pu, pv) = sec.ToPlan(u, sec.ToLocal(sec.Box).V0 + OuterT + 0.3f);
+        return new Vector2(pu, pv);
     }
 
     /// <summary>Makes two rooms one: the second's rectangles join the first, the doorways between them go, its other

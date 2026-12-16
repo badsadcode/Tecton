@@ -405,8 +405,10 @@ public static class Interiors
                             Enumerable.Range(0, Math.Max(1, sp.Levels - 1)).ToList()));
                     else if (st.Kind == "dogleg")
                     {
-                        float v0 = sec.Box.V0 + 0.3f, v1 = v0 + st.Landing + st.Run + st.HalfLanding;
-                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(st.U - st.HalfWidth, v0), new Vector2(st.U + st.HalfWidth, v1)), D(m.Frame.In), 0,
+                        // from the section's front in (a courtyard wing's faces the yard: turned, D53)
+                        var c = sec.Core(st);
+                        var (iu, iv) = sec.InAxis;
+                        stairs.Add(new PlanStair(k, st.Kind, Quad(new Vector2(c.U0, c.V0), new Vector2(c.U1, c.V1)), D(m.Frame.U * iu + m.Frame.In * iv), 0,
                             Enumerable.Range(0, sp.Levels).ToList()));
                     }
                     k++;

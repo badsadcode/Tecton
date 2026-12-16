@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-018" class="current"><span class="date">16 Dec 2026</span>018 · Through the brama</a></li>
+      <li><a href="#entry-019" class="current"><span class="date">16 Dec 2026</span>019 · Round the yard</a></li>
+      <li><a href="#entry-018"><span class="date">16 Dec 2026</span>018 · Through the brama</a></li>
       <li><a href="#entry-017"><span class="date">16 Dec 2026</span>017 · Quarter past the stairs</a></li>
       <li><a href="#entry-016"><span class="date">16 Dec 2026</span>016 · About turn</a></li>
       <li><a href="#entry-015"><span class="date">16 Dec 2026</span>015 · You are here</a></li>
@@ -176,6 +177,102 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 019 ============================== -->
+    <article class="entry" id="entry-019">
+      <div class="meta">
+        <span class="pill green">Entry 019</span>
+        <span>16 December 2026, Wednesday, late</span>
+        <span>·</span>
+        <span>Milestone 3b: courtyard tenements, the wings</span>
+      </div>
+      <h2>Round the yard</h2>
+      <p class="dek">Last time the wings round the yard were solid blocks with windows painted on. Now people live in
+        them: each wing has its own staircase from the yard and little flats one room deep, the way the oficyny were.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        A tenement built round a courtyard is now furnished all the way round. Every wing deep enough for a staircase
+        gets a door onto the yard, a staircase behind it and a flat either side of it on every floor: a kitchen off the
+        landing, a bathroom behind it, then the rooms in a row, every window on the yard. The side wings face the yard
+        sideways, so BadBuilding had to learn that a part of a building can face a different way from the rest. You can
+        walk across the yard, open a wing's door and go in.
+      </div>
+
+      <figure>
+        <img src="img/m17-cut.jpg" alt="A tenement built round a courtyard, between two neighbours, cut away at the first floor and seen from above. The front house along the street, both side wings and the rear wing are all full of furnished rooms; each wing has a staircase by the yard, and the empty yard is in the middle." loading="lazy">
+        <figcaption><b>The first floor, all the way round.</b> The front house at the bottom, the wings round the yard,
+          each with its staircase by a yard door.</figcaption>
+      </figure>
+
+      <h3><span class="num">1</span>A door for every wing</h3>
+      <p>Real oficyny were reached from the yard, each by its own staircase. So now the tenement's facade gives every
+        yard wall with a wing behind it a staircase door: one, or two on a long wall. It doesn't put one on the front
+        house's yard wall (its staircases already reach the yard) or on a wing too thin to hold a staircase. That does
+        mean courtyard tenements you already had will grow a few doors on the yard side.</p>
+
+      <h3><span class="num">2</span>Turning round</h3>
+      <p>Here's the hard part. BadBuilding's floor plans had one direction per building: the staircase starts at the
+        front door and climbs away from the street. A side wing's door is on its side, at right angles to that. So each
+        part of a plan can now be <em>turned</em> a quarter, a half or three quarters: it's planned and built as if
+        it faced the plan's way, then turned into place. The trick that kept this sane: the rooms and doorways of a
+        turned part are still written in the plan's one direction, like everybody else's. Only the staircase knows it's
+        turned. So everything Tecton already does to rooms and doors (move walls, split, merge, add doorways) works on
+        the wings without knowing they're turned.</p>
+      <figure>
+        <img src="img/m17-plan.jpg" alt="Tecton's floor plan of the ground floor of a courtyard tenement. Top: the front house with shops, back rooms and a staircase, split by the brama. Left and right: the side wings, each with a staircase across its middle and a living room either side. Bottom: the rear wing with a staircase in the middle, and kitchens, bathrooms, living rooms and bedrooms either side." loading="lazy">
+        <figcaption><b>The ground floor plan.</b> The street is at the top. The side wings' staircases run across the
+          wings, away from the yard; the rear wing's runs away from the yard too.</figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>One room deep</h3>
+      <p>A wing is narrow, so its flats are one room deep: you come in from the landing into the kitchen (with a small
+        bathroom behind it where the wing is deep enough), and walk through it into the living room and on into a
+        bedroom. Where there's only room for one room, that's the flat: a room with a stove. Narrower still, it's store
+        rooms off the landing. The walls between rooms dodge the windows, and you can still drag a wing's staircase
+        along its wall like any other.</p>
+
+      <h3><span class="num">4</span>Not done yet</h3>
+      <p>Noor knows these buildings better than I do, and she hasn't had her say on the wings yet. Tom asked for them,
+        so this picture stands until she corrects it. Two things are left for her: the <em>pokój berliński</em>, the
+        corner room where a front-house flat reaches round into a side wing (the corners still have walls between
+        them), and whether the poorer wings should share a WC on the half landing instead of everybody getting a
+        bathroom.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">4</div><div class="l">ways a part of a plan can face now</div></div>
+        <div class="stat"><div class="n">3</div><div class="l">wings with staircases in the test tenement</div></div>
+        <div class="stat"><div class="n">226</div><div class="l">BadBuilding tests, all green</div></div>
+        <div class="stat"><div class="n">159</div><div class="l">Tecton tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">🪟</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Dodging the wrong windows</h4>
+          <p>The walls between rooms move sideways to miss the windows, so I taught the wings' walls to dodge the yard
+            windows. The checker then complained about walls running into windows anyway. They were on the
+            <em>back</em> wall: the test tenement has no neighbour behind it, so its wings have windows on both sides.
+            My walls were carefully dodging one wall's windows and walking straight into the other's.</p>
+          <p class="verdict">Fixed: a wing's walls now dodge the windows on both long walls. Lesson: a room one window
+            deep can still have two walls with windows in them.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li><b>Noor's verdict</b> on the wings, the pokój berliński and the shared WC.</li>
+        <li><b>Icons</b>, when Tom has found them (the shopping list is in docs/ICONS.md).</li>
+        <li><b>A proper door in Noor's file format</b>.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. The oficyny were where the poor lived, with a view of the yard and the neighbours'
+          washing. Now they're in the game too, washing not included yet.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 018 ============================== -->
     <article class="entry" id="entry-018">
       <div class="meta">

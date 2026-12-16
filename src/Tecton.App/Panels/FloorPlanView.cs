@@ -47,9 +47,14 @@ public sealed class FloorPlanView : Control
     /// <summary>The staircase picked, if any.</summary>
     public PlanStair? PickedStair => _stairIndex is { } i ? _plan?.Stairs.FirstOrDefault(s => s.Index == i) : null;
 
-    /// <summary>How a staircase may move: a block's slides along the front wall only.</summary>
-    private Vector2 StairDrag(PlanStair s, Vector2 drag) =>
-        s.Kind == "dogleg" && _plan != null ? _plan.FrameU * MathF.Round(Vector2.Dot(drag, _plan.FrameU) / 0.05f) * 0.05f : drag;
+    /// <summary>How a staircase may move: a block's slides along its section's front wall only (across the way it
+    /// climbs in from it: a courtyard wing's front is the yard wall, D53).</summary>
+    private static Vector2 StairDrag(PlanStair s, Vector2 drag)
+    {
+        if (s.Kind != "dogleg") return drag;
+        var along = new Vector2(-s.Up.Y, s.Up.X);
+        return along * MathF.Round(Vector2.Dot(drag, along) / 0.05f) * 0.05f;
+    }
 
     /// <summary>Set by the panel: where a dragged piece would land (it may snap to a wall, T31), or null: just moved.</summary>
     public Func<PlanItem, Vector2, bool, Vector2[]?>? Landing { get; set; }
@@ -243,7 +248,7 @@ public sealed class FloorPlanView : Control
         var flats = rooms.Select(r => r.Flat).OfType<string>().Distinct().Count();
         var caption = $"Storey {_storey} of {_plan.Levels}{(_storey == 0 ? " (ground floor)" : "")} · {rooms.Count} rooms{(flats > 0 ? $", {flats} flats" : "")}";
         if (_wallDrag != null) caption += "  ·  moving a wall";
-        else if (PickedStair is { } ps) caption += ps.Kind == "dogleg" ? "  ·  the staircase: drag it along the front wall" : "  ·  the stairs: drag them";
+        else if (PickedStair is { } ps) caption += ps.Kind == "dogleg" ? "  ·  the staircase: drag it along its front wall" : "  ·  the stairs: drag them";
         else if (_item != null) caption += $"  ·  {_item.Kind.Replace('_', ' ')}: drag to move, R to turn, Delete to remove";
         else if (_door != null) caption += "  ·  a doorway: Delete removes it";
         else if (_wallHover != null) caption += "  ·  drag the wall to move it";
@@ -632,7 +637,7 @@ public sealed class FloorPlanPanel : DockPanel
         {
             _editor.Children.Add(Head(stairs.Kind == "dogleg" ? "Staircase" : "Stairs"));
             _editor.Children.Add(Note(stairs.Kind == "dogleg"
-                ? "Drag it along the front wall: its walls move with it on every storey. It stays behind the street door."
+                ? "Drag it along its front wall: its walls move with it on every storey. It stays behind its door from the street (or the yard)."
                 : "Drag the flight anywhere in its room: it moves on every storey and keeps its back to the nearer wall."));
             if (stairs.Kind == "straight")
             {

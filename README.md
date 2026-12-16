@@ -34,6 +34,9 @@ dotnet run --project src/Tecton.Cli -- help
 
 BadBuilding somewhere else? `dotnet build -p:BadBuildingRoot=/path/to/BadBuilding/`.
 
+Courtyard wings need BadBuilding's D53: until it is merged into BadBuilding's `main`, check out its branch
+`claude/courtyard-wings`.
+
 ## Try it
 
 The desktop app:

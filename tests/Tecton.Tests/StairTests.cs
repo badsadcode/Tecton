@@ -87,6 +87,35 @@ public class StairTests
     }
 
     [Fact]
+    public void ACourtyardWingsStaircaseClimbsAwayFromTheYardAndSlidesAlongIt()
+    {
+        // BadBuilding D53: the wings round a tenement's yard face it; a side wing's staircase is turned a quarter
+        var (p, b) = Building("kamienica", 28, 30, 5);
+        b.Footprint.Holes = [[new(-7, -2), new(7, -2), new(7, 8), new(-7, 8)]];
+        p.Nodes.Add(Make.Building("b_2", 20, 30, x: -24));
+        p.Nodes.Add(Make.Building("b_3", 20, 30, x: 24));
+        p.Nodes.Add(new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] });
+        var before = Scene.Build(p, b, "").Plan!;
+        Assert.Equal(4, before.Stairs.Count);   // the front house's and one a wing
+        var yard = new Vector2(0, 3);
+        foreach (var s in before.Stairs.Skip(1))
+            Assert.True(Vector2.Dot(Mid(s.Quad) - yard, s.Up) > 0, $"staircase {s.Index} climbs towards the yard");
+        // the west wing's: it climbs west, so it slides along z (the frame's v here)
+        var west = before.Stairs.Single(s => Mid(s.Quad).X < -7);
+        Assert.True(MathF.Abs(west.Up.X) > 0.99f);
+        var rooms = before.Rooms.Where(r => r.Kind == "stair" && Tecton.Geometry.Plan.Contains(west.Quad, r.Centre)).ToList();
+        Assert.Equal(5, rooms.Count);
+        Assert.Null(Edit(p, b, (pl, _) => PlanEdits.MoveStairs(pl, west.Index, new Vector2(0, 0.5f))));
+        var after = Scene.Build(p, b, "").Plan!;
+        var moved = after.Stairs.Single(s => s.Index == west.Index);
+        var d = Mid(moved.Quad) - Mid(west.Quad);
+        Assert.Equal(0.5f, d.Length(), 2);
+        Assert.True(MathF.Abs(d.Y) > 0.49f, $"moved {d}, not along the wing");
+        foreach (var r in rooms)
+            Assert.Equal(r.Area, after.Rooms.Single(x => x.Id == r.Id).Area, 1);
+    }
+
+    [Fact]
     public void AFlightTurnedRoundClimbsTheOtherWay()
     {
         var (p, b) = Building("house", 10, 8, 2);

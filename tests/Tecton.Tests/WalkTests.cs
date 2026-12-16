@@ -161,11 +161,12 @@ public class WalkTests
     [Fact]
     public void ThroughTheBramaIntoTheYardAndNotThroughTheClosedWing()
     {
-        // a courtyard tenement (BadBuilding D52): its front house has an interior, its wings are closed
+        // a courtyard tenement (BadBuilding D52): its front house has an interior, its wings are too thin for
+        // staircases (5 and 4 m, D53) and stay closed
         var b = Make.Building("b_1", 28, 30);
         b.Generator.Style = "kamienica";
         b.Facts.Levels = 5;
-        b.Footprint.Holes = [[new(-9, -2), new(9, -2), new(9, 9), new(-9, 9)]];
+        b.Footprint.Holes = [[new(-9, -2), new(9, -2), new(9, 11), new(-9, 11)]];
         b.Interior = new InteriorSettings();
         var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
         var m = Scene.Build(p, b, "");
@@ -185,5 +186,37 @@ public class WalkTests
         // on across the yard: the closed rear wing stops you
         Walk(w, world, 20 / Walker.Speed);
         Assert.True(Tecton.Geometry.Plan.Contains(hole, new Vector2(w.Feet.X, w.Feet.Z)), $"walked into the closed wing: {w.Feet}");
+    }
+
+    [Fact]
+    public void FromTheYardIntoASideWingsStaircase()
+    {
+        // thicker wings (7 m, BadBuilding D53): each has its own staircase, its door on the yard
+        var b = Make.Building("b_1", 28, 30);
+        b.Generator.Style = "kamienica";
+        b.Facts.Levels = 5;
+        b.Footprint.Holes = [[new(-7, -2), new(7, -2), new(7, 8), new(-7, 8)]];
+        b.Interior = new InteriorSettings();
+        var p = new Project { Nodes = [b, Make.Building("b_2", 20, 30, x: -24), Make.Building("b_3", 20, 30, x: 24), new StreetNode { Id = "t_1", Points = [new(-60, -21), new(60, -21)] }] };
+        var m = Scene.Build(p, b, "");
+        var world = WalkWorld.From(p, Bridge.Buildings(p).Select(x => Scene.Build(p, x, "")).ToList());
+        var g = Bridge.Generate(p, b).Building;
+        var shell = BadBuilding.Interior.Shell.Of(g)!;
+        var model = BadBuilding.Interior.InteriorGenerator.Generate(shell)!;
+        var wing = model.Plan!.Sections.First(x => x.Turn == 1);
+        var door = shell.Entrances.Single(e => e.Id == wing.Entrances[0].Door);
+        var toProject = p.ToProjectSpace(b);
+        Vector2 P(System.Numerics.Vector3 v) => toProject(new Vector2(v.X, v.Z));
+        Vector2 at = P(door.Position), outward = Vector2.Normalize(P(door.Position + door.Out) - at);
+        // from 2 m out in the yard, through the door (opened, T30) and 2 m on: on the staircase's landing, in the wing
+        Assert.Contains(world.Leaves, l => l.Front && Vector2.Distance(new Vector2(l.Hinge.X, l.Hinge.Z), at) < 1f);
+        world.AngleOf = l => l.Front ? 90 : l.Default;
+        var w = new Walker();
+        w.Place(world, at + outward * 2, 0.5f);
+        w.Face(-outward);
+        Walk(w, world, 4 / Walker.Speed);
+        var feet = new Vector2(w.Feet.X, w.Feet.Z);
+        Assert.False(Tecton.Geometry.Plan.Contains(b.Footprint.Holes[0].Select(toProject).ToArray(), feet), $"still in the yard: {feet}");
+        Assert.Contains(m.Plan!.Stairs, s => Tecton.Geometry.Plan.Contains(s.Quad, feet));
     }
 }

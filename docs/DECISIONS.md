@@ -389,3 +389,20 @@ staircases face the yard sideways, which BadBuilding's plans can't say yet (Noor
 * A brama's gate leaves (its own parts, `gate`, drawn in the doors' colours) aren't mistaken for front doors any more.
 * Walks start at a building's own front door (its staircase), not a shop's.
 * The message for other buildings round a courtyard says only tenements get interiors so far.
+
+## T38 — Courtyard wings
+BadBuilding's D53 (on its branch `claude/courtyard-wings` until merged) gives a courtyard kamienica's wings (oficyny)
+interiors: every yard wall with a wing behind it gets a staircase door, and each wing is a section of its own with a
+staircase at that door and flats one room deep beside it. A side wing's section is turned a quarter
+(`AuthoredSection.Turn`) so its staircase starts at the yard and climbs away from it. Its rooms and doorways stay in
+the plan's one frame, so Tecton's room and door edits work on wings unchanged. Only a staircase reads through the
+turn:
+* The plan draws a dogleg from its section's own core rectangle (`AuthoredSection.Core`), its arrow climbing away from
+  the section's front.
+* Dragging a dogleg slides it along its own section's front (across its arrow), and `MoveStairs` moves its side
+  walls along the plan's u or v to match (a turned section's `U` is a v).
+* Splitting a room keeps a way in with the part just inside the door on the section's own front.
+* The staircase's hint says it stays behind its door from the street or the yard.
+Wing doors are front doors like any other (shut until opened, T30): you can walk in from the yard. Courtyard
+tenements' yard facades change: they gain those doors.
+

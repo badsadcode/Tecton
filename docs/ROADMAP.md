@@ -91,8 +91,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
       their rectangles. 155 tests.
 - [x] Courtyard tenements, first cut (16 December 2026): the front house's interior round the brama, walking in
       through it into the yard (BadBuilding D52, T37). 157 tests.
-- [ ] Next: the wings of courtyard tenements (BadBuilding: per-section directions; Noor's Q13); a door part in Noor
-      Interchange (Noor's call); icons for the app's buttons (docs/ICONS.md: Tom is finding them).
+- [x] Courtyard wings (16 December 2026): the oficyny round the yard get flats off staircases of their own at their
+      yard doors, the side wings' turned to face the yard (BadBuilding D53, T38). 159 tests.
+- [ ] Next: the pokój berliński and the poorer wings' shared WC (Noor's Q13); a door part in Noor Interchange (Noor's
+      call); icons for the app's buttons (docs/ICONS.md: Tom is finding them).
 
 ## Milestone 3 — making it yours
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.
