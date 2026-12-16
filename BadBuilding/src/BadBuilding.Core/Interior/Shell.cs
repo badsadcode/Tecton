@@ -39,6 +39,8 @@ public sealed record Shell
     public required ulong Seed { get; init; }
     public required string Style { get; init; }
     public string? Type { get; init; }
+    /// <summary>The space under a church's roof (D69), for its vault; null for others, and for a modern church's.</summary>
+    public RoofSpace? Roof { get; init; }
     /// <summary>What a farm building or a garage is kept for (D67): "barn", "livestock", "garagerow"…; empty for others.</summary>
     public string Use { get; init; } = "";
     public required IReadOnlyList<Vector2> Outer { get; init; }
@@ -109,6 +111,7 @@ public sealed record Shell
             Yards = plan.Edges.Where(e => e.Ring > 0).GroupBy(e => e.Ring).OrderBy(g => g.Key).Select(g => (IReadOnlyList<Vector2>)g.OrderBy(e => e.Index).Select(e => e.A).ToList()).ToList(),
             Passages = PassagesOf(b),
             Shafts = plan.Style == "civic" ? ShaftsOf(b) : [],
+            Roof = plan.Style == "church" ? BadBuilding.Styles.Church.Space(plan, b.Request.Outer.Points) : null,
         };
     }
 

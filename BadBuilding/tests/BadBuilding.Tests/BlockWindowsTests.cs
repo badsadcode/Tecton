@@ -34,7 +34,8 @@ public class BlockWindowsTests
     // D62: these three read 0 before only because their boxes reached outside the footprint and the check stopped
     // there; fitted inside it, their back walls are seen (and their balcony doors), and these are what's left: walls
     // the staircase fixes meeting the end walls' balcony doors, a back room's wall with no clear place
-    [InlineData("osm:w28759009", 22)]   // the long PRL slab, 11 storeys: 452 rooms
+    // (33 since D69: a wing opened at its end, whose dividing wall meets one window on each of 11 storeys)
+    [InlineData("osm:w28759009", 33)]   // the long PRL slab, 11 storeys: 452 rooms
     [InlineData("osm:w33760221", 20)]   // post-war infill: 143 rooms
     [InlineData("osm:w25896113", 8)]    // a five-storey PRL block: 100 rooms
     public void Blocks_whose_walls_ran_into_windows_now_mostly_miss_them(string id, int most)

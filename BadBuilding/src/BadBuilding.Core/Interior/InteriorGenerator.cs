@@ -70,7 +70,8 @@ public static partial class InteriorGenerator
         var w = new Work(shell);
         var plan = w.Plan();
         why = w.Why;
-        if (plan == null && SecondTry(shell) is { } again) { why = ""; return again; }   // D68
+        if (plan == null && SecondTry(shell) is { } again) { why = ""; plan = again; }   // D68
+        if (plan != null) OpenWings(shell, plan);   // D69
         return plan;
     }
 
@@ -823,6 +824,7 @@ public static partial class InteriorGenerator
             bool top = st == s.Levels - 1;
             var mesh = _m.Mesh;
 
+            PlanVault();   // D69
             // rooms, doorways, floors and ceilings
             foreach (var r in _rooms)
             {
@@ -845,7 +847,7 @@ public static partial class InteriorGenerator
                     // a house's hall is open over its flight (D45): no floor over the well, no ceiling under the flight up
                     foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), WellOn(st)))
                         HQuad(FloorRole(r.Kind), p.U0, p.U1, p.V0, p.V1, f + 0.002f, true);
-                    foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), FlightFrom(st)))
+                    foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), _vault != null ? VaultOver() : FlightFrom(st)))   // (or under a church's vault, D69)
                         Ceiling(p.U0, p.U1, p.V0, p.V1, c, top);
                     if (Low(r)) LowRoof(q, f);   // (the hall's own ceiling is over it, D65)
                 }

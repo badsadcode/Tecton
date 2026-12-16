@@ -38,10 +38,11 @@ public class SecondTryTests
         Assert.Equal(2, m.Levels);
         for (int st = 0; st < 2; st++)
         {
-            var corridor = Assert.Single(m.Rooms, r => r.Storey == st && r.Kind == "corridor");
+            // (its own corridor: the wings' go on from it, D69)
+            var corridor = Assert.Single(m.Rooms, r => r.Storey == st && r.Kind == "corridor" && r.Id.EndsWith($"/s{st}/corridor0"));
             var wards = m.Rooms.Where(r => r.Storey == st && r.Kind == "ward").ToList();
             Assert.True(wards.Count >= 3, $"storey {st}: {wards.Count} wards");
-            Assert.All(wards, w => Assert.Contains(m.Doors, d => d.From == corridor.Id && d.To == w.Id || d.To == corridor.Id && d.From == w.Id));
+            Assert.All(wards.Where(w => !w.Id.Contains("/w")), w => Assert.Contains(m.Doors, d => d.From == corridor.Id && d.To == w.Id || d.To == corridor.Id && d.From == w.Id));
         }
     }
 

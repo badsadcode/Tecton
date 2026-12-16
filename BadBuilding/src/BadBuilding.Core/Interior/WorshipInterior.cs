@@ -126,20 +126,21 @@ public static partial class InteriorGenerator
         private void WorshipFrame(int st, float f, float c)
         {
             _m.Materials.TryAdd("carpet", Kit.Mat("carpet", _look.Weighted<string>([("7a2f2f", 3), ("2f5a44", 3), ("2f4a6a", 1)]), 0.98f));
+            BuildVault(c);   // D69
             if (s.Style != "church" || _rooms.FirstOrDefault(r => r.Kind == "nave") is not { } nave) return;
             var body = nave.Rects[0];
             float wide = body.Max.X - body.Min.X, run = body.Max.Y - body.Min.Y;
             if (wide >= 13f && run >= 9f)
             {
                 _m.Materials.TryAdd("pillar", Kit.Mat("pillar", "d9d2c2", 0.85f));
-                int n = Math.Max(2, (int)MathF.Round(run / 5f));
                 foreach (float u in new[] { body.Min.X + wide * 0.22f, body.Max.X - wide * 0.22f })
-                    for (int k = 1; k < n; k++)
+                    foreach (float v in Ribs())
                     {
-                        float v = body.Min.Y + run * k / n;
+                        // (up to the vault where there is one)
+                        float top = _vault is { } vt && v > vt.V0 && v < vt.V1 ? VaultAt(u) : c;
                         Pillar(u, v, 0.45f, f, f + 0.5f);
-                        Pillar(u, v, 0.32f, f + 0.5f, c - 0.5f);
-                        Pillar(u, v, 0.5f, c - 0.5f, c);
+                        Pillar(u, v, 0.32f, f + 0.5f, top - 0.5f);
+                        Pillar(u, v, 0.5f, top - 0.5f, top);
                         Box(true, v - 0.45f, v + 0.45f, u - 0.45f, u + 0.45f, f, c);
                         _m.KeepOut.Add((st, new Vector2(u - 0.55f, v - 0.55f), new Vector2(u + 0.55f, v + 0.55f)));
                     }

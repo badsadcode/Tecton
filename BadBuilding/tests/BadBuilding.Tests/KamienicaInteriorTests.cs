@@ -185,7 +185,8 @@ public class KamienicaInteriorTests
         var pw = Assert.Single(s.Passages);
         // the front house ends at the yard; behind the yard the rear wing (D53); the side wings, 5 m, are too thin
         // for a staircase and stay closed
-        Assert.Equal(2, m.Plan!.Sections.Count);
+        // (and the closed wings beside the yard opened off its flats, D69)
+        Assert.Equal(2, m.Plan!.Sections.Count(x => x.Entrances.Count > 0));
         var box = m.Plan.Sections[0].Box;
         Assert.Equal(13f, box.V1 - box.V0, 1);
         Assert.Equal(24f, m.Plan.Sections[1].Box.V0, 1);

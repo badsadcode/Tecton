@@ -40,6 +40,8 @@ public static partial class InteriorGenerator
             }
             float um = (u0 + u1) * 0.5f, vm = (v0 + v1) * 0.5f;
             if (!In(u0, v0) || !In(u1, v0) || !In(u1, v1) || !In(u0, v1) || !In(um, v0) || !In(um, v1) || !In(u0, vm) || !In(u1, vm)) return false;
+            // and all through the middle: a box across the mouth of a U has every side in order and the yard inside it (D69)
+            for (int i = 1; i < 6; i++) for (int j = 1; j < 6; j++) if (!In(u0 + (u1 - u0) * i / 6f, v0 + (v1 - v0) * j / 6f)) return false;
             return !local.Any(p => p.U > u0 + 0.05f && p.U < u1 - 0.05f && p.V > v0 + 0.05f && p.V < v1 - 0.05f);
         }
 
@@ -150,7 +152,7 @@ public static partial class InteriorGenerator
         }
 
         /// <summary>A house's openings (D45), by side; doors other than the front door stay shut.</summary>
-        private void HouseOpenings(EntranceDoor door)
+        private void HouseOpenings(EntranceDoor? door)
         {
             _segOpen.Clear();
             foreach (var o in s.Openings)
@@ -162,7 +164,7 @@ public static partial class InteriorGenerator
                 float a0 = side < 2 ? MathF.Min(ua, ub) : MathF.Min(va, vb), a1 = side < 2 ? MathF.Max(ua, ub) : MathF.Max(va, vb);
                 string kind = o.Kind;
                 if (kind == "balcony_door" && !s.Balconies.Any(bs => !bs.Loggia && Vector2.Distance(new Vector2(bs.Position.X, bs.Position.Z), (o.A + o.B) * 0.5f) < 0.8f)) kind = "glass";
-                if (kind == "door" && Vector2.Distance(new Vector2(door.Position.X, door.Position.Z), (o.A + o.B) * 0.5f) > 1.2f) kind = "shut";
+                if (kind == "door" && (door == null || Vector2.Distance(new Vector2(door.Position.X, door.Position.Z), (o.A + o.B) * 0.5f) > 1.2f)) kind = "shut";
                 _segOpen.Add((side, a0, a1, o.Y0, o.Y1, kind));
             }
         }

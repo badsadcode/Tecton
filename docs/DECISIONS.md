@@ -560,3 +560,8 @@ BadBuilding's D68: 361 of the safety net's 372 buildings have interiors, up from
 time with the rules bent.
 * **Baltic Drive waits** (Tom, 17 December 2026): the game switches to Tecton when Tecton is finished, or at least more
   polished. The handoff note is kept true until then.
+
+## T56 — Finishing the interiors
+Tom: "Finish the interiors". BadBuilding's D69: closed wings opened and churches vaulted.
+* **Tests on GitHub.** Both suites run on Linux and Windows for every push (`.github/workflows/tests.yml`), so the buildings
+  are known to be the same on both without anyone's own machine.

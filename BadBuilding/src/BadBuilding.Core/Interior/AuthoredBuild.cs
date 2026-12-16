@@ -164,7 +164,7 @@ public static partial class InteriorGenerator
                     var (du, dv) = _f.Local(new Vector2(door.Position.X, door.Position.Z));
                     _approach.Add((du, p.Archetype is "shop" or "outbuilding" && MathF.Abs(dv - _depth) < 0.6f, p.Archetype == "outbuilding" ? HalfDoor(door, 0.8f) : 0.8f));
                 }
-                if (_house) HouseOpenings(mine[0]);
+                if (_house) HouseOpenings(mine.FirstOrDefault());
                 else BlockOpenings(mine, shops);
                 // doorways through to the next section (D54): a hole in this section's wall on the line they share
                 foreach (var (st, d) in through)
@@ -342,6 +342,14 @@ public static partial class InteriorGenerator
                 if (!Polygon.Contains(shell.Outer, pt) && DistanceToRing(shell.Outer, pt) > 0.05f)
                 { Err("plan.outside", $"{where}: its box reaches outside the footprint at ({u:0.00}, {v:0.00})."); break; }
             }
+            // and its middle: a box across the mouth of a U has its sides in order and the yard inside it (D69)
+            for (int k = 0; k < 25; k++)
+            {
+                float mu = b.U0 + (b.U1 - b.U0) * (k % 5 + 1) / 6f, mv = b.V0 + (b.V1 - b.V0) * (k / 5 + 1) / 6f;
+                var pt = f.Plan(mu, mv);
+                if (Polygon.Contains(shell.Outer, pt) || DistanceToRing(shell.Outer, pt) <= 0.05f) continue;
+                Err("plan.outside", $"{where}: its box reaches across open ground at ({mu:0.00}, {mv:0.00})."); break;
+            }
             for (int sj = 0; sj < si; sj++)
             {
                 var o = p.Sections[sj].Box;
@@ -450,7 +458,8 @@ public static partial class InteriorGenerator
             }
 
             // ways in
-            if (sec.Entrances.Count == 0) Err("plan.entrance", $"{where}: no way in.");
+            // (a wing may have no way in of its own, joined to the rest by its doorways, D69)
+            if (sec.Entrances.Count == 0 && !ThroughDoors(p).Any(t => sec.Storeys.SelectMany(x => x.Rooms).Any(r => r.Id == t.Door.From || r.Id == t.Door.To))) Err("plan.entrance", $"{where}: no way in.");
             foreach (var en in sec.Entrances)
             {
                 var door = shell.Entrances.FirstOrDefault(e => e.Id == en.Door) ?? shell.ShopDoors.FirstOrDefault(e => e.Id == en.Door);

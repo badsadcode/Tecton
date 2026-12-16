@@ -1370,3 +1370,28 @@ every interior there was stays as it was:
 * Known: a U with a street in front has its door in an arm's end, and only that arm gets rooms.
 * Safety net (D56): 36 of its 372 buildings changed. None of them had an interior before; three, the offices, changed
   outside too. 361 have interiors now. Accepted with this decision.
+
+## D69 — Closed wings opened, churches vaulted, and Linux agrees (Tecton, 17 Dec 2026)
+Tom: "Finish the interiors".
+* **The same on Linux.** The golden file passes on GitHub's Ubuntu and Windows machines (`.github/workflows/tests.yml`, both
+  suites on every push), `syn:mosque_s` too: moving the fingerprint's rounding off the halves (D63) was enough.
+* **Closed wings** (`Wings.cs`). A plan fills the rectangle behind the doors; the arms of an L or a U beside it stayed solid.
+  Once a building has its plan, each leftover rectangle that touches it (16 m², 4 m across, or more) becomes a section with no
+  way in of its own, joined by a doorway on every storey (D54's kind):
+  * an office's, a school's or a hospital's corridor goes on into it with rooms along it;
+  * a flat or a house grows into it, 13 m along and 120 m² a flat at most; off a block's store rooms it is a flat of its own;
+  * off a hall, a shop or a barn it is one more room.
+  * Several layouts are drawn for each storey and the one whose rooms are nearest a sensible size and shape is kept. A wing
+    that can't be joined on every storey, fails the plan's check or cuts through a balcony door is left closed. One that
+    cuts a plain window is kept: a fair price for a wing.
+* **Church vaults** (`Vault.cs`): pointed in a gothic church, a barrel in a baroque one or a chapel, sloping boards in a wooden
+  one, with ribs over the pillars, springing a metre under the eaves and as high as clears the roof's slopes. The slab that
+  closed the roof off at the eaves has an opening over the nave. Modern churches, low roofs, roofs with holes and the part
+  under the tower keep the flat ceiling.
+* **A fault of D68's, fixed:** a house planned in a U-shaped hospital had taken the box across its mouth, rooms standing in the
+  open yard: the planner and the check looked at a box's sides and corners only. Both look all through it now.
+* Not yet: apses; Orthodox domes open from inside; wings beyond what a flat may take (no staircase reaches them); Ls whose
+  only joining wall has a bathroom or a staircase behind it.
+* Safety net (D56): 66 of its 372 buildings changed: 56 gained wings, 10 churches their vaults (their outsides only by the
+  opening in the slab). None lost a room; 13,892 rooms became 14,903. Over nine tenths of the ground of the buildings with
+  interiors is rooms. Accepted with this decision.

@@ -124,7 +124,8 @@ them for Poland. Started 16 December 2026 (T42).
       saved shells plan the same interiors; furnishing said per call (no shared switch); `badbuilding bench`.
 - [x] The same fingerprints on Tom's Windows PC (BadBuilding D63, T51, 16 December 2026): 351 of 368 matched at once; 16 were
       numbers written with a Polish comma, fixed; one mosque differed, and the fingerprint's rounding moved off the halves.
-- [ ] The new golden file (D63) run on Linux, and on an ARM machine.
+- [x] The golden file passes on Linux too (D69, T56, 17 December 2026), on every push, on GitHub's machines.
+- [ ] And on an ARM machine.
 - [ ] Speed and memory at country scale: a whole city's real requests, memory as well as time; interiors (436 ms at
       worst today) kept from growing as they spread to more styles.
 - [ ] Styles and buildings authored in the studio used by the game's generation.
@@ -151,7 +152,9 @@ them for Poland. Started 16 December 2026 (T42).
 - [x] Farm buildings, garages and the plain style (BadBuilding D67, T54, 16 December 2026): barns, cowsheds, greenhouses,
       garage rows, huts; plain hospitals, town halls and flats by what they're used for. 16 of 16 styles.
 - [x] Awkward shapes (BadBuilding D68, T55, 17 December 2026): U-shaped hospitals and schools, shallow blocks, courtyards of
-      every block style, small Ls. 361 of 372 test buildings have interiors; five of the rest are too small to enter. Also the WC on the real half landing.
+      every block style, small Ls. 361 of 372 test buildings have interiors; five of the rest are too small to enter.
+- [x] Closed wings opened and churches vaulted (BadBuilding D69, T56, 17 December 2026).
+- [ ] Interiors, smaller things left: apses, domes open from inside, stairs up church towers, docks that open. Also the WC on the real half landing.
 - [x] Interiors for every style.
 - [ ] More styles; facades, texturing, stairwells and entrances designed in the studio.
 

@@ -70,7 +70,8 @@ public sealed class Church : IStyle
         };
     }
     public string InferRoof(BuildingGenerator.Context c) => "gabled";
-    public float RoofPitch(BuildingGenerator.Context c) => Look switch { Kind.Gothic => 52f, Kind.Modern => 22f, Kind.Baroque => 42f, _ => 45f };
+    public float RoofPitch(BuildingGenerator.Context c) => PitchOf(Look);
+    private static float PitchOf(Kind look) => look switch { Kind.Gothic => 52f, Kind.Modern => 22f, Kind.Baroque => 42f, _ => 45f };
 
     // ---- looks ---------------------------------------------------------------------------------------------------------
 
@@ -193,17 +194,19 @@ public sealed class Church : IStyle
             }
         }
 
-        // the roof: pitched over the nave's rectangle (trimmed to fit an apse), flat over anything left
+        // the roof: pitched over the nave's rectangle (trimmed to fit an apse), flat over anything left; open underneath
+        // where the nave is vaulted up into it (D69)
         var roofM = b.Add(c.Id("roof"), "roof", ModuleTier.Primary).Mesh;
         var nave = Fit(full, east, Inside);
-        float rise = MathF.Min(nave.HalfW * MathF.Tan(RoofPitch(c) * MathF.PI / 180f), 12f);
+        float rise = RiseOf(nave, RoofPitch(c));
+        IReadOnlyList<IReadOnlyList<Vector2>> holes = Opening(nave, rise, c.Site.Outer) is { } o ? [.. c.Site.Holes, o] : c.Site.Holes;
         float ridge = top + rise;
         if (nave.HalfL > 1f)
         {
             Roofs.Pitched(roofM, "roof", "soffit", _body, nave, RoofShape.Gabled, top, rise, 0.35f);
             if (nave.Fill < 0.999f || full.Fill < Roofs.RectangularEnough)
-                Kit.Slab(roofM, "roof", c.Site.Outer, c.Site.Holes, top - 0.15f, top + 0.05f, sides: false);
-            else Kit.Slab(roofM, "soffit", c.Site.Outer, c.Site.Holes, top - 0.05f, top, sides: false);
+                Kit.Slab(roofM, "roof", c.Site.Outer, holes, top - 0.15f, top + 0.05f, sides: false);
+            else Kit.Slab(roofM, "soffit", c.Site.Outer, holes, top - 0.05f, top, sides: false);
         }
         else
         {
@@ -229,7 +232,7 @@ public sealed class Church : IStyle
             else LatinCross(tw, nave.Centre + east * nave.HalfL * 0.9f, ridge, 0.9f, east);
             return;
         }
-        float t = Math.Clamp(MathF.Min(nave.HalfW * 1.15f, nave.HalfL * 0.45f), 2.8f, 9f);
+        float t = TowerOf(nave);
         bool twin = Look == Kind.Gothic && c.Site.Area > 900f && nave.HalfW > 8f;
         var centres = twin
             ? new[] { west + east * (t * 0.42f + 0.05f) + side * (nave.HalfW - t * 0.42f - 0.05f), west + east * (t * 0.42f + 0.05f) - side * (nave.HalfW - t * 0.42f - 0.05f) }
@@ -282,6 +285,39 @@ public sealed class Church : IStyle
         // a small cross over the east gable
         if (Look != Kind.Modern) LatinCross(tw, nave.Centre + east * (nave.HalfL - 0.3f), ridge, 1.1f, east);
     }
+
+    // ---- the space under the roof (D69) --------------------------------------------------------------------------------
+
+    private static float RiseOf(Roofs.Rect nave, float pitch) => MathF.Min(nave.HalfW * MathF.Tan(pitch * MathF.PI / 180f), 12f);
+    private static float TowerOf(Roofs.Rect nave) => Math.Clamp(MathF.Min(nave.HalfW * 1.15f, nave.HalfL * 0.45f), 2.8f, 9f);
+
+    /// <summary>The opening left in the slab that closes the roof off at the eaves, over the nave east of the tower.</summary>
+    private IReadOnlyList<Vector2>? Opening(Roofs.Rect nave, float rise, IReadOnlyList<Vector2> outer)
+    {
+        if (Look == Kind.Modern || rise < 1.2f) return null;
+        float w = nave.HalfW - 0.25f, a = -nave.HalfL + (Look == Kind.Chapel ? 0 : TowerOf(nave)) + 0.25f, b = nave.HalfL - 0.25f;
+        if (b - a < 3f || w < 1f) return null;
+        // (wound against the outline, as a courtyard is)
+        Vector2[] hole = [nave.At(a, -w), nave.At(a, w), nave.At(b, w), nave.At(b, -w)];
+        if (Polygon.SignedArea(hole) * Polygon.SignedArea(outer) > 0) Array.Reverse(hole);
+        return hole.All(p => Polygon.Contains(outer, p)) ? hole : null;
+    }
+
+    /// <summary>What the interior needs of it: the ridge, the roof's span and rise, the tower's share; null when the roof is
+    /// closed off below (a modern church, a low roof).</summary>
+    internal static Interior.RoofSpace? Space(BuildingPlan plan, IReadOnlyList<Vector2> outer)
+    {
+        if (plan.Palette.Split(", ") is not [_, var name, ..] || !Enum.TryParse<Kind>(name, true, out var look) || look == Kind.Modern) return null;
+        var full = plan.RoofRect;
+        var east = full.U.X >= 0 ? full.U : -full.U;
+        var nave = Fit(full, east, p => Polygon.Contains(outer, p));
+        float rise = RiseOf(nave, PitchOf(look));
+        if (nave.HalfL <= 1f || new Church(look).Opening(nave, rise, outer) == null) return null;
+        return new(nave.Centre - east * nave.HalfL, nave.Centre + east * nave.HalfL, nave.HalfW, rise, look == Kind.Chapel ? 0f : TowerOf(nave),
+            look switch { Kind.Gothic => "pointed", Kind.Wooden => "boards", _ => "barrel" });
+    }
+
+    private Church(Kind look) => Look = look;
 
     // ---- pieces --------------------------------------------------------------------------------------------------------
 
