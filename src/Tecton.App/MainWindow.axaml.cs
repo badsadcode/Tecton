@@ -62,7 +62,8 @@ public partial class MainWindow : Window
         View.Picked += (id, toggle) => { if (toggle && id != null) _doc.Toggle(id); else if (!toggle) _doc.Select(id); };
         View.Edit += (op, message) => Run(op, message);
         View.FootprintDrawn += AddDrawnBuilding;
-        View.StatusChanged += () => { UpdateStatus(); RefreshProblems(); Props.Show(_doc, View.Meshes); ToolSelect.IsChecked = View.Tool == Tool.Select; ToolDraw.IsChecked = View.Tool == Tool.DrawFootprint; RefreshStoreys(); };
+        View.FenceDrawn += AddFence;
+        View.StatusChanged += () => { UpdateStatus(); RefreshProblems(); Props.Show(_doc, View.Meshes); ToolSelect.IsChecked = View.Tool == Tool.Select; ToolDraw.IsChecked = View.Tool == Tool.DrawFootprint; ToolFence.IsChecked = View.Tool == Tool.DrawFence; RefreshStoreys(); };
 
         GridBox.ItemsSource = new[] { "0.1 m", "0.25 m", "0.5 m", "1 m", "5 m" };
         GridBox.SelectedItem = "0.5 m";
@@ -127,6 +128,7 @@ public partial class MainWindow : Window
         BtnDuplicate.Click += (_, _) => Duplicate(variants: false);
         MenuReroll.Click += (_, _) => Reroll();
         MenuDraw.Click += (_, _) => View.SetTool(Tool.DrawFootprint);
+        MenuFence.Click += (_, _) => View.SetTool(Tool.DrawFence);
         MenuAddRect.Click += (_, _) => AddRectangle();
         MenuAddSite.Click += (_, _) => AddContainer(new SiteNode { Id = NewId("site"), Name = $"Site {Count("site") + 1}" });
         MenuAddGroup.Click += (_, _) => AddContainer(new GroupNode { Id = NewId("group"), Name = $"Group {Count("group") + 1}" });
@@ -139,6 +141,7 @@ public partial class MainWindow : Window
 
         ToolSelect.Click += (_, _) => View.SetTool(Tool.Select);
         ToolDraw.Click += (_, _) => View.SetTool(Tool.DrawFootprint);
+        ToolFence.Click += (_, _) => View.SetTool(Tool.DrawFence);
         BtnAddRect.Click += (_, _) => AddRectangle();
         BtnUndo.Click += (_, _) => _doc.Undo();
         BtnRedo.Click += (_, _) => _doc.Redo();
@@ -212,6 +215,7 @@ public partial class MainWindow : Window
             (true, false, Key.Y) when !typing => _doc.Redo,
             (false, false, Key.Delete) when !typing => Delete,
             (false, false, Key.B) when !typing => () => View.SetTool(Tool.DrawFootprint),
+            (false, false, Key.N) when !typing => () => View.SetTool(Tool.DrawFence),
             (false, false, Key.T) when !typing => () => SetView(top: true),
             (false, false, Key.P) when !typing => () => SetView(top: false),
             (false, false, Key.F) when !typing => View.FrameSelection,
@@ -252,7 +256,7 @@ public partial class MainWindow : Window
         var any = _doc.SelectedIds.Count > 0;
         BtnDelete.IsEnabled = MenuDelete.IsEnabled = MenuCut.IsEnabled = MenuCopy.IsEnabled = any;
         BtnDuplicate.IsEnabled = MenuDuplicate.IsEnabled = MenuVariants.IsEnabled = any;
-        BtnReroll.IsEnabled = MenuReroll.IsEnabled = _doc.SelectedNodes.Any(n => n is BuildingNode);
+        BtnReroll.IsEnabled = MenuReroll.IsEnabled = _doc.SelectedNodes.Any(n => n is BuildingNode or FenceNode);
         UpdateStatus();
     }
 
@@ -330,7 +334,8 @@ public partial class MainWindow : Window
         var tris = View.Meshes.Values.Sum(m => m.TriangleCount);
         StatusLeft.Text = View.Busy ? "Generating…" : View.Walking ? $"Walking · {View.WalkWhere}" : _message;
         var sel = _doc.SelectedIds.Count > 1 ? $"{_doc.SelectedIds.Count} selected · " : "";
-        StatusRight.Text = $"{sel}{buildings} building{(buildings == 1 ? "" : "s")} · {tris:N0} triangles · {(_doc.Path ?? "not saved yet")}";
+        var fences = Bridge.Fences(_doc.Project).Count();
+        StatusRight.Text = $"{sel}{buildings} building{(buildings == 1 ? "" : "s")}{(fences > 0 ? $" · {fences} fence{(fences == 1 ? "" : "s")}" : "")} · {tris:N0} triangles · {(_doc.Path ?? "not saved yet")}";
     }
 
     private void Say(string message) { _message = message; UpdateStatus(); }
@@ -344,6 +349,7 @@ public partial class MainWindow : Window
                 BuildingNode b => $"{b.Generator.Style ?? "auto"}{(b.Facts.Levels is { } l ? $" · {l} fl" : "")}",
                 ReferenceNode r => $"{r.Width:0.#} m",
                 StreetNode st => $"{st.HalfWidth * 2:0.#} m",
+                FenceNode fn => fn.Style.Replace('_', ' '),
                 GroupNode g when g.Children.Count > 0 && g.Children.All(c => c is StreetNode) => $"{g.Children.Count}",
                 _ => $"{n.Children.Count}",
             };
@@ -376,7 +382,7 @@ public partial class MainWindow : Window
         var icon = item.Kind switch
         {
             "site" => "node-site", "group" => "node-group", "reference" => "node-reference", "streets" or "street" => "node-street",
-            "terrain" => "node-terrain", _ => "node-building",
+            "terrain" => "node-terrain", "fence" => "node-fence", _ => "node-building",
         };
         var colour = item.Kind switch { "building" => PropertiesPanel.Res("FgBrush"), "reference" or "streets" or "street" => PropertiesPanel.Res("GreyBrush"), _ => PropertiesPanel.Res("AquaBrush") };
         var row = new DockPanel { LastChildFill = true };
@@ -432,6 +438,26 @@ public partial class MainWindow : Window
 
     private void AddDrawnBuilding(List<Vector2> projectSpace) => AddBuilding(projectSpace, "drawn footprint");
 
+    /// <summary>Adds a drawn fence (T57): its line around its own origin, chain link to start with, as most are.</summary>
+    private void AddFence(List<Vector2> line, bool closed)
+    {
+        var parent = InsertionParent();
+        var local = parent == null ? line : line.Select(_doc.Project.ToNodeSpace(parent)).ToList();
+        var start = new Vector2(MathF.Round(local[0].X, 2), MathF.Round(local[0].Y, 2));
+        var id = NewId("fence");
+        var f = new FenceNode
+        {
+            Id = id, Name = $"Fence {Count("fence") + 1}",
+            Transform = new Model.Transform { Position = new Vector3(start.X, 0, start.Y) },
+            Points = local.Select(p => p - start).ToList(),
+            Closed = closed,
+            Seed = Ids.SeedFor(id),
+        };
+        var length = f.Points.Zip(f.Points.Skip(1)).Sum(q => Vector2.Distance(q.First, q.Second)) + (closed ? Vector2.Distance(f.Points[^1], f.Points[0]) : 0);
+        if (Run(new AddNode(f, parent?.Id), $"Added {f.Name} ({length:0.#} m{(closed ? ", round" : "")}): set its style, height and gates on the right."))
+            _doc.Select(id);
+    }
+
     /// <summary>Adds a building whose corners are given in project space, centred on its own origin.</summary>
     private void AddBuilding(List<Vector2> corners, string how)
     {
@@ -462,8 +488,8 @@ public partial class MainWindow : Window
 
     private void Reroll()
     {
-        var bs = _doc.SelectedNodes.OfType<BuildingNode>().ToList();
-        if (bs.Count == 0) { Say("Select a building to reroll."); return; }
+        var bs = _doc.SelectedNodes.Where(n => n is BuildingNode or FenceNode).ToList();
+        if (bs.Count == 0) { Say("Select a building or a fence to reroll."); return; }
         Run(new Batch("reroll", bs.Select(b => (IOperation)new SetProperty(b.Id, "seed", Random.Shared.Next(1, int.MaxValue).ToString(CultureInfo.InvariantCulture))).ToList()),
             $"Rerolled {Describe(bs)}.");
     }
@@ -552,7 +578,7 @@ public partial class MainWindow : Window
         await dlg.ShowDialog(this);
         if (dlg.Result is not { } result) return;
         var r = result.Report;
-        if (Run(result.Op, $"Imported {r.Buildings} building(s), {r.Parts} part(s) and {r.Streets} street(s) from OpenStreetMap. {Geo.OsmImport.Attribution}."))
+        if (Run(result.Op, $"Imported {r.Buildings} building(s), {r.Parts} part(s), {r.Streets} street(s) and {r.Fences} fence(s) from OpenStreetMap. {Geo.OsmImport.Attribution}."))
         {
             _doc.Select(null);
             View.FrameAll();
@@ -744,7 +770,7 @@ public partial class MainWindow : Window
         {
             var (manifest, assets, _) = await Task.Run(() => Exporter.Export(snapshot, dir));
             var failed = assets.Count(a => a.Status == "error");
-            Say($"Exported {assets.Count - failed} building(s) to {dir}{(failed > 0 ? $"; {failed} failed" : "")}. Manifest: {Path.GetFileName(manifest)}");
+            Say($"Exported {assets.Count - failed} building(s) and fence(s) to {dir}{(failed > 0 ? $"; {failed} failed" : "")}. Manifest: {Path.GetFileName(manifest)}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"Export failed: {e.Message}"); }
     }
@@ -765,6 +791,7 @@ public partial class MainWindow : Window
         if (Opt("--select") is { } s && _doc.Project.Resolve(s, out _) is { } n) _doc.Select(n.Id);
         if (Opt("--view") == "top") SetView(top: true);
         if (Opt("--tool") == "draw") View.SetTool(Tool.DrawFootprint);
+        if (Opt("--tool") == "fence") View.SetTool(Tool.DrawFence);
         if (Opt("--orbit") is { } o && float.TryParse(o, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw)) { View.Camera.Yaw = yaw; View.FrameAll(); }
         if (Opt("--pitch") is { } pt && float.TryParse(pt, NumberStyles.Float, CultureInfo.InvariantCulture, out var pitch)) View.Camera.Pitch = pitch;
         if (Opt("--frame") is { } fr && _doc.Project.Resolve(fr, out _) is { } fn) { _doc.Select(fn.Id); View.FrameSelection(); _doc.Select(null); }

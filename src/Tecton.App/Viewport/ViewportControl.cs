@@ -15,7 +15,8 @@ using Tecton.Serialization;
 
 namespace Tecton.App.Viewport;
 
-public enum Tool { Select, DrawFootprint }
+/// <summary>DrawFootprint draws a building, DrawFence a fence's line (T57).</summary>
+public enum Tool { Select, DrawFootprint, DrawFence }
 
 /// <summary>
 /// The 3D view: generates the project's buildings in the background, draws them with any reference pictures, and
@@ -92,6 +93,8 @@ public sealed class ViewportControl : Panel
     public event Action<string?, bool>? Picked;
     /// <summary>A footprint was drawn: its corners in project space.</summary>
     public event Action<List<Vector2>>? FootprintDrawn;
+    /// <summary>A fence's line drawn, in project space, and whether it was closed round.</summary>
+    public event Action<List<Vector2>, bool>? FenceDrawn;
     /// <summary>A drag finished: the operation to run, and a sentence for the status bar.</summary>
     public event Action<IOperation, string>? Edit;
     /// <summary>Generation started or finished, or the tool changed: the status bar refreshes.</summary>
@@ -137,6 +140,8 @@ public sealed class ViewportControl : Panel
         var wanted = new Dictionary<string, string>();
         foreach (var b in Bridge.Buildings(project))
             if (b.Footprint.Outer.Count >= 3) wanted[b.Id] = Scene.Key(project, b);
+        foreach (var f in Bridge.Fences(project))
+            if (f.Points.Count >= 2) wanted[f.Id] = Scene.Key(project, f);
         foreach (var id in _cache.Keys.Where(k => !wanted.ContainsKey(k)).ToList()) _cache.Remove(id);
         var stale = wanted.Where(kv => !_cache.TryGetValue(kv.Key, out var m) || m.Key != kv.Value).ToList();
         Publish();
@@ -152,7 +157,14 @@ public sealed class ViewportControl : Panel
         {
             var built = new List<SceneMesh>();
             foreach (var (id, key) in stale)
-                if (snapshot.Find(id) is BuildingNode b)
+                if (snapshot.Find(id) is FenceNode f)
+                {
+                    SceneMesh m;
+                    try { m = Scene.Build(snapshot, f, key); }
+                    catch (Exception e) { m = new SceneMesh { NodeId = id, Key = key, Vertices = [], Summary = "generator crashed: " + e.Message, Issues = [new(Validation.Severity.Error, "generate.crashed", id, e.Message)] }; }
+                    built.Add(m);
+                }
+                else if (snapshot.Find(id) is BuildingNode b)
                 {
                     SceneMesh m;
                     try { m = Scene.Build(snapshot, b, key, catalogue); }
@@ -305,7 +317,7 @@ public sealed class ViewportControl : Panel
         _draft.Clear();
         _cursor = null;
         _label.IsVisible = false;
-        Cursor = t == Tool.DrawFootprint ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+        Cursor = t != Tool.Select ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
         UpdateHint();
         RebuildLines();
         StatusChanged?.Invoke();
@@ -318,12 +330,23 @@ public sealed class ViewportControl : Panel
         Tool.DrawFootprint => _draft.Count == 0
             ? "Footprint: click to place the first corner · Shift: 15° steps · Esc: cancel"
             : "Click to add corners · click the first corner, double-click or Enter to finish · Backspace: undo corner · Esc: cancel",
+        Tool.DrawFence => _draft.Count == 0
+            ? "Fence: click where it starts · Shift: 15° steps · Esc: cancel"
+            : "Click to add posts at the turns · double-click or Enter to finish · click the first point to close it round · Backspace: undo · Esc: cancel",
         _ when _selection.Count > 0 => "Drag the selection to move it · ○ turns it · corners: drag to reshape, Alt+click to remove · dots add corners · Ctrl+click: add to selection",
         _ => "Left drag: orbit · right drag: pan · wheel: zoom · click: select (Ctrl: add) · F: frame selection",
     };
 
-    private void Finish()
+    private void Finish(bool closing = false)
     {
+        if (Tool == Tool.DrawFence)
+        {
+            if (_draft.Count < 2) return;
+            var line = _draft.ToList();
+            SetTool(Tool.Select);
+            FenceDrawn?.Invoke(line, closing && line.Count >= 3);
+            return;
+        }
         if (_draft.Count < 3) return;
         var pts = _draft.ToList();
         SetTool(Tool.Select);
@@ -385,7 +408,7 @@ public sealed class ViewportControl : Panel
     private (Vector2 P, bool Closing)? SnapAt(Point screen, bool angle, Vector2? from, string? skipBuilding = null, int skipCorner = -1)
     {
         if (GroundHit(RayAt(screen)) is not { } p) return null;
-        if (Tool == Tool.DrawFootprint && _draft.Count >= 3 && Vector2.Distance(p, _draft[0]) < SnapRadius) return (_draft[0], true);
+        if (Tool != Tool.Select && _draft.Count >= 3 && Vector2.Distance(p, _draft[0]) < SnapRadius) return (_draft[0], true);
         if (angle && from is { } f)
         {
             var d = p - f;
@@ -489,12 +512,12 @@ public sealed class ViewportControl : Panel
         e.Pointer.Capture(this);
         if (_button != PointerUpdateKind.LeftButtonPressed) { _drag = Drag.Camera; return; }
 
-        if (Tool == Tool.DrawFootprint)
+        if (Tool != Tool.Select)
         {
             if (e.ClickCount == 2) { Finish(); e.Handled = true; return; }
             if (SnapAt(pt.Position, e.KeyModifiers.HasFlag(KeyModifiers.Shift), _draft.Count > 0 ? _draft[^1] : null) is { } s)
             {
-                if (s.Closing) { Finish(); e.Handled = true; return; }
+                if (s.Closing) { Finish(closing: true); e.Handled = true; return; }
                 if (_draft.Count == 0 || Vector2.Distance(_draft[^1], s.P) > 0.01f) _draft.Add(s.P);
                 UpdateHint();
                 RebuildLines();
@@ -615,7 +638,7 @@ public sealed class ViewportControl : Panel
             RebuildLines();
         }
 
-        if (Tool == Tool.DrawFootprint && SnapAt(p, shift, _draft.Count > 0 ? _draft[^1] : null) is { } d)
+        if (Tool != Tool.Select && SnapAt(p, shift, _draft.Count > 0 ? _draft[^1] : null) is { } d)
         {
             _cursor = d.P;
             _cursorClosing = d.Closing;
@@ -724,7 +747,7 @@ public sealed class ViewportControl : Panel
             e.Handled = true;   // walking keys aren't the window's shortcuts
             return;
         }
-        if (Tool == Tool.DrawFootprint)
+        if (Tool != Tool.Select)
         {
             switch (e.Key)
             {
@@ -879,7 +902,7 @@ public sealed class ViewportControl : Panel
         _gl.SetCutaway(Cutaway);
         (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.Orthographic) = _before;
         Camera.Near = null;
-        Cursor = Tool == Tool.DrawFootprint ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+        Cursor = Tool != Tool.Select ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
         RebuildLines();
         UpdateHint();
         _gl.Redraw();
@@ -1173,7 +1196,7 @@ public sealed class ViewportControl : Panel
             }
         }
 
-        if (Tool == Tool.DrawFootprint)
+        if (Tool != Tool.Select)
         {
             const float lift = 0.08f;
             Vector3 At(Vector2 q) => new(q.X, Gy(q, 0) + lift, q.Y);
@@ -1182,7 +1205,7 @@ public sealed class ViewportControl : Panel
             if (_cursor is { } c)
             {
                 if (_draft.Count > 0) Draped(lines, [_draft[^1], c], false, 0, lift, _cursorClosing ? Closing : Draft);
-                if (_draft.Count >= 2 && !_cursorClosing) Draped(lines, [c, _draft[0]], false, 0, lift, Minor * 1.6f);
+                if (Tool == Tool.DrawFootprint && _draft.Count >= 2 && !_cursorClosing) Draped(lines, [c, _draft[0]], false, 0, lift, Minor * 1.6f);
                 var s = MathF.Max(0.25f, Camera.Distance * 0.01f);
                 var cc = At(c);
                 lines.Add(new(cc - new Vector3(s, 0, 0), cc + new Vector3(s, 0, 0), Draft));

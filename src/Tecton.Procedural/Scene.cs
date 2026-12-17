@@ -42,7 +42,7 @@ public sealed class SceneMesh
 }
 
 /// <summary>
-/// Turns generated buildings into flat triangle lists in project space. <see cref="Key"/> captures everything that
+/// Turns generated buildings into flat triangle lists in project space. <see cref="Key(Project, BuildingNode)"/> captures everything that
 /// decides a building's shape, so a viewer can cache meshes and regenerate only what changed.
 /// </summary>
 public static class Scene
@@ -116,6 +116,77 @@ public static class Scene
             }
         }
         return outp;
+    }
+
+    /// <summary>What decides a fence's geometry: its own JSON, where it is, and the ground under it.</summary>
+    public static string Key(Project p, FenceNode f)
+    {
+        var sb = new StringBuilder(System.Text.Json.JsonSerializer.Serialize<Node>(f, Serialization.ProjectFile.Options));
+        sb.Append('|').Append(p.BaseHeight(f)).Append('|').Append(p.TotalRotation(f)).Append('|').Append(p.ToProjectSpace(f)(Vector2.Zero));
+        foreach (var g in Bridge.ToRequest(p, f).Ground) sb.Append(';').Append(g);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    /// <summary>A fence ready to draw (T57), and solid to walk into: a box along each stretch between gaps, its gates
+    /// shut as drawn.</summary>
+    public static SceneMesh Build(Project p, FenceNode f, string key)
+    {
+        var b = Bridge.Generate(p, f);
+        var yaw = p.TotalRotation(f) * MathF.PI / 180f;
+        var origin = p.ToProjectSpace(f)(Vector2.Zero);
+        var m = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(origin.X, p.BaseHeight(f), origin.Y);
+        var verts = new List<float>();
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var module in b.Modules)
+            if ((module.Lods & 1) != 0) Flatten(module.Mesh, b.Materials, m, verts, ref min, ref max);
+        var colliders = verts.Count > 0 ? FenceBoxes(Bridge.ToRequest(p, f), b, m) : [];
+        var issues = b.Report.Issues.Select(i => new Tecton.Validation.Issue(
+            i.Severity == BB.Validation.Severity.Error ? Tecton.Validation.Severity.Error : i.Severity == BB.Validation.Severity.Warn ? Tecton.Validation.Severity.Warning : Tecton.Validation.Severity.Info,
+            i.Code, f.Id, $"{f.Name}: {i.Message}")).ToList();
+        bool ok = !b.Report.HasErrors && verts.Count > 0;
+        string Metric(string k) => b.Report.Metrics.TryGetValue(k, out var v) ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        return new SceneMesh
+        {
+            NodeId = f.Id, Key = key, Vertices = [.. verts], Min = verts.Count > 0 ? min : Vector3.Zero, Max = verts.Count > 0 ? max : Vector3.Zero, Ok = ok,
+            Summary = ok ? $"{f.Style.Replace('_', ' ')}, {Metric("length")} m, {Metric("gates")} gaps, {b.TriangleCount:N0} triangles" : "could not be generated",
+            Issues = issues, Colliders = colliders,
+        };
+    }
+
+    /// <summary>Walking into a fence: an upright box along each straight stretch between its gaps, from the lower
+    /// ground to its top (gates are left open: they don't swing in Tecton yet).</summary>
+    private static List<WalkBox> FenceBoxes(BB.Boundaries.BoundaryRequest r, BB.Model.Building b, Matrix4x4 m)
+    {
+        var path = r.Path.ToList();
+        var ground = r.Ground.Count >= path.Count ? r.Ground.ToList() : path.Select(_ => 0f).ToList();
+        if (r.Closed && path.Count > 2) { path.Add(path[0]); ground.Add(ground[0]); }
+        float top = (b.Modules.FirstOrDefault(x => x.Type == "mass") is { Mesh.IsEmpty: false } mass ? mass.Mesh.Positions.Max(q => q.Y) : 2f);
+        var gaps = r.Gates.Select(g => (From: g.At - g.Width * 0.5f, To: g.At + g.Width * 0.5f)).ToList();
+        var boxes = new List<WalkBox>();
+        float at = 0;
+        for (var i = 0; i + 1 < path.Count; i++)
+        {
+            var len = Vector2.Distance(path[i], path[i + 1]);
+            if (len < 1e-3f) continue;
+            var d = (path[i + 1] - path[i]) / len;
+            float g0 = ground[i], g1 = ground[i + 1];
+            // the stretch's solid pieces: [at, at+len] less the gaps
+            var pieces = new List<(float A, float Z)> { (at, at + len) };
+            foreach (var (gf, gt) in gaps)
+                pieces = pieces.SelectMany(q => gt <= q.A || gf >= q.Z ? [q] : new[] { (q.A, gf), (gt, q.Z) }.Where(x => x.Item2 - x.Item1 > 0.05f)).ToList();
+            foreach (var (pa, pz) in pieces)
+            {
+                float ua = pa - at, uz = pz - at;
+                float ya = g0 + (g1 - g0) * ua / len, yz = g0 + (g1 - g0) * uz / len;
+                var mid = path[i] + d * ((ua + uz) * 0.5f);
+                float lo = MathF.Min(ya, yz) - 0.3f, hi = MathF.Max(ya, yz) + MathF.Max(0.5f, top - MathF.Max(g0, g1)) ;
+                var centre = Vector3.Transform(new Vector3(mid.X, (lo + hi) * 0.5f, mid.Y), m);
+                var x = Vector3.Normalize(Vector3.TransformNormal(new Vector3(d.X, 0, d.Y), m));
+                boxes.Add(new WalkBox(centre, new Vector3((uz - ua) * 0.5f, (hi - lo) * 0.5f, 0.12f), x, Vector3.UnitY, Vector3.Cross(x, Vector3.UnitY)));
+            }
+            at += len;
+        }
+        return boxes;
     }
 
     public static SceneMesh Build(Project p, BuildingNode b, string key, Catalogue.Catalogue? catalogue = null)

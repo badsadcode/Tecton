@@ -67,6 +67,8 @@ public sealed class WalkWorld
         var w = new WalkWorld { Ground = p.GroundSampler() };
         foreach (var m in meshes)
         {
+            // a fence (T57): its boxes, nothing else
+            if (p.Find(m.NodeId) is FenceNode fence) { if (Bridge.Shown(p, fence)) w.Boxes.AddRange(m.Colliders); continue; }
             if (p.Find(m.NodeId) is not BuildingNode b || !Bridge.Shown(p, b) || m.Vertices.Length == 0) continue;
             var toProject = p.ToProjectSpace(b);
             var yards = b.Footprint.Holes.Select(h => h.Select(toProject).ToArray()).ToList();

@@ -27,6 +27,8 @@ public static class Validator
             if (n is BuildingNode b) CheckBuilding(b, issues);
             if (n is TerrainNode tn && (tn.Columns < 2 || tn.Rows < 2 || tn.Heights.Length != tn.Columns * tn.Rows || tn.Spacing <= 0))
                 issues.Add(new(Severity.Error, "terrain.grid", tn.Id, $"{tn.Name}: the grid needs at least 2 × 2 heights, {tn.Columns} × {tn.Rows} = {tn.Columns * tn.Rows}, and a spacing above 0"));
+            if (n is FenceNode fn && (fn.Points.Count < 2 || fn.Points.Zip(fn.Points.Skip(1)).Sum(q => System.Numerics.Vector2.Distance(q.First, q.Second)) < 0.3f))
+                issues.Add(new(Severity.Error, "fence.too_short", fn.Id, $"{fn.Name}: a fence needs a line of at least 2 points, 0.3 m long"));
             if (n is StreetNode st && st.Points.Count < 2)
                 issues.Add(new(Severity.Error, "street.too_few_points", st.Id, $"{st.Name}: a street needs at least 2 points"));
             if (n is ReferenceNode r)

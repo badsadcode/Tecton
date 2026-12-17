@@ -104,6 +104,15 @@ credit it. Mixing sets is OK only if they're the same style (outline, round ends
 | `export.svg` | Export for games | a box with an arrow out of it |
 | `terrain.svg` | Add › Terrain from elevation data | hills (the same as `node-terrain.svg` is fine) |
 
+### Added since the pack
+
+Drawn by Sage to the same spec when a feature needed one; Tom may replace any of them (keep the file name).
+
+| File | Where | What it means | Drawn as |
+|---|---|---|---|
+| `draw-fence.svg` | toolbar, Add menu | draw a fence or a wall (T57) | two pickets on two rails, and a small plus |
+| `node-fence.svg` | project tree | a fence or a wall | three pickets on two rails |
+
 ## The app's own icon (optional, a different job)
 
 The icon on the taskbar and the window: **Tecton's logo**. This one is colour, not outline.

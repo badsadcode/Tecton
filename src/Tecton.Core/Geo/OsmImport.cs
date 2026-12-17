@@ -39,13 +39,19 @@ public sealed record OsmImportOptions
     /// <summary>A PROJ string for a project that has no projection yet; default a local transverse Mercator.</summary>
     public string? Projection { get; init; }
     public bool Streets { get; init; } = true;
+    /// <summary>Fences and walls from barrier ways, with their gates (T57); like streets, only into a new site.</summary>
+    public bool Fences { get; init; } = true;
     /// <summary>Import into this existing site instead of a new one (a refresh adding new buildings).</summary>
     public string? IntoSite { get; init; }
     /// <summary>Features to leave out ("way/123"): already in the project.</summary>
     public IReadOnlySet<string>? Skip { get; init; }
 }
 
-public sealed record OsmImportReport(string SiteId, int Buildings, int Parts, int Streets, List<string> Skipped, string Projection);
+public sealed record OsmImportReport(string SiteId, int Buildings, int Parts, int Streets, List<string> Skipped, string Projection)
+{
+    /// <summary>Fences and walls (T57).</summary>
+    public int Fences { get; init; }
+}
 
 /// <summary>
 /// Turns OpenStreetMap data into a site of buildings (concept §10, DECISIONS T17):
@@ -265,14 +271,91 @@ public static class OsmImport
             if (group.Children.Count > 0) add.Add(group);
         }
 
+        // ---- fences and walls (T57): barrier ways near the area, their gates from the barrier nodes on them
+        var fences = 0;
+        if (o.Fences && newSite)
+        {
+            var group = new GroupNode { Id = NewId("group"), Name = "Fences", Source = new Provenance { Origin = Origin.Osm, Note = Attribution } };
+            var near = Expand(area, 30);
+            foreach (var w in d.Ways.Values)
+            {
+                if (w.Tags.GetValueOrDefault("barrier") is not { } barrier || FenceStyleOf(barrier, w.Tags) is not { } style) continue;
+                var nodes = d.NodesOf(w);
+                if (nodes.Count < 2 || !nodes.Any(n => near.Contains(n.Lat, n.Lon))) continue;
+                var pts = nodes.Select(n => Round(toSite(plan(n.Lat, n.Lon)))).ToList();
+                bool closed = nodes.Count > 3 && nodes[0].Id == nodes[^1].Id;
+                if (closed) pts.RemoveAt(pts.Count - 1);
+                var start = pts[0];
+                var gates = new List<GateDef>();
+                float at = 0;
+                for (var i = 0; i < nodes.Count; i++)
+                {
+                    if (i > 0) at += Vector2.Distance(pts[(i - 1) % pts.Count], pts[i % pts.Count]);
+                    var gb = nodes[i].Tags.GetValueOrDefault("barrier");
+                    if (gb is "gate" or "swing_gate" or "sliding_gate" or "wicket_gate" or "entrance" or "kissing_gate")
+                    {
+                        var wd = TryMetres(nodes[i].Tags.GetValueOrDefault("width")) ?? (gb is "wicket_gate" or "kissing_gate" or "entrance" ? 1.0f : 3.5f);
+                        gates.Add(new GateDef { At = MathF.Round(at, 2), Width = Math.Clamp(wd, 0.6f, 12f), Kind = gb == "entrance" ? "opening" : wd < 1.6f ? "wicket" : "gate" });
+                    }
+                }
+                var id = NewId("fence");
+                group.Children.Add(new FenceNode
+                {
+                    Id = id,
+                    Name = w.Tags.GetValueOrDefault("name") ?? $"{barrier.Replace('_', ' ')} {w.Id}",
+                    Transform = new Transform { Position = new Vector3(start.X, 0, start.Y) },
+                    Points = pts.Select(q => q - start).ToList(),
+                    Closed = closed,
+                    Style = style,
+                    Height = TryMetres(w.Tags.GetValueOrDefault("height")) is { } fh ? Math.Clamp(fh, 0.4f, 4f) : null,
+                    Seed = Ids.SeedFor(id),
+                    Gates = gates,
+                    Source = new Provenance { Origin = Origin.Osm, Osm = new OsmRef { Type = "way", Id = w.Id, Version = w.Version, Tags = new(w.Tags.ToDictionary(), StringComparer.Ordinal) } },
+                });
+                fences++;
+            }
+            if (group.Children.Count > 0) add.Add(group);
+        }
+
         var ops = new List<IOperation>();
         if (newGeo) ops.Add(new SetGeo(geo));
         if (newSite) { foreach (var n in add) site.Children.Add(n); ops.Add(new AddNode(site)); }
         else ops.AddRange(add.Select(n => (IOperation)new AddNode(n, site.Id)));
-        return (new Batch("import from OpenStreetMap", ops), new OsmImportReport(site.Id, buildings, partCount, streets, skipped, geo.Projection!));
+        return (new Batch("import from OpenStreetMap", ops), new OsmImportReport(site.Id, buildings, partCount, streets, skipped, geo.Projection!) { Fences = fences });
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>The fence style for an OSM barrier (T57): fence_type and material when tagged, else the commonest kind
+    /// here. Null for barriers that aren't fences (hedges, kerbs, bollards: not ours to build).</summary>
+    public static string? FenceStyleOf(string barrier, IReadOnlyDictionary<string, string> tags)
+    {
+        var type = tags.GetValueOrDefault("fence_type") ?? "";
+        var material = tags.GetValueOrDefault("material") ?? "";
+        return barrier switch
+        {
+            "fence" => type switch
+            {
+                "chain_link" or "chain" or "wire" or "barbed_wire" or "mesh" or "electric" => "chain_link",
+                "pales" or "palisade" or "split_rail" or "rail" when material is "metal" or "steel" or "iron" => "metal_railing",
+                "pales" or "palisade" or "picket" => "wooden_picket",
+                "wood" or "boards" or "board" or "panel" when material is not ("concrete" or "metal") => "wooden_boards",
+                "concrete" or "panel" when material == "concrete" => "concrete_panel",
+                "railing" or "metal" or "bars" or "metal_bars" => "metal_railing",
+                _ => material switch
+                {
+                    "wood" => "wooden_picket", "concrete" => "concrete_panel", "metal" or "steel" or "iron" => "metal_railing",
+                    "brick" => "brick_wall", "stone" or "plaster" => "plaster_wall", _ => "chain_link",
+                },
+            },
+            "wall" or "city_wall" => material switch
+            {
+                "brick" => "brick_wall", "concrete" when tags.GetValueOrDefault("wall") is "concrete_panel" or "panel" => "concrete_panel", _ => "plaster_wall",
+            },
+            "railing" => "metal_railing",
+            _ => null,
+        };
+    }
 
     internal sealed record Feature(string Type, long Id, string Kind, IReadOnlyDictionary<string, string> Tags, int? Version,
         List<List<Vector2>> Outers, List<List<Vector2>> Inners, IReadOnlyList<long> WayNodes);

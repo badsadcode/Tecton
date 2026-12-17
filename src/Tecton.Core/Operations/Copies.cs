@@ -30,6 +30,7 @@ public static class Copies
                 n.Source.Origin = Origin.Handcrafted;
             }
             if (newSeeds && n is BuildingNode b) { b.Generator.Seed = Ids.SeedFor(b.Id); b.Generator.StageSeeds.Clear(); }
+            if (newSeeds && n is FenceNode fc) fc.Seed = Ids.SeedFor(fc.Id);
         }
         return copy;
     }

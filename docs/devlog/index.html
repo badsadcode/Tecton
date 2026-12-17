@@ -147,7 +147,8 @@
   <nav class="toc" aria-label="Entries">
     <h2>Entries</h2>
     <ol>
-      <li><a href="#entry-036" class="current"><span class="date">17 Dec 2026</span>036 · Spread your wings</a></li>
+      <li><a href="#entry-037" class="current"><span class="date">17 Dec 2026</span>037 · Good fences</a></li>
+      <li><a href="#entry-036"><span class="date">17 Dec 2026</span>036 · Spread your wings</a></li>
       <li><a href="#entry-035"><span class="date">17 Dec 2026</span>035 · Awkward customers</a></li>
       <li><a href="#entry-034"><span class="date">16 Dec 2026</span>034 · Full house</a></li>
       <li><a href="#entry-033"><span class="date">16 Dec 2026</span>033 · Take a pew</a></li>
@@ -194,6 +195,97 @@
   </nav>
 
   <main>
+    <!-- ============================== ENTRY 037 ============================== -->
+    <article class="entry" id="entry-037">
+      <div class="meta">
+        <span class="pill green">Entry 037</span>
+        <span>17 December 2026, Thursday</span>
+        <span>·</span>
+        <span>Milestone 3: the studio</span>
+      </div>
+      <h2>Good fences</h2>
+      <p class="dek">The studio's first new tool: draw a line, get a fence. Seven kinds, all of them very familiar to anyone
+        who has walked down a Polish street.</p>
+
+      <div class="tldr">
+        <b>TL;DR</b>
+        Tecton can make fences and walls now: wooden pickets, board screens, chain link, metal railings, the classic
+        concrete panel fence, and brick or plastered walls. You draw them in the app, or they come in from the map. They
+        have gates, follow hills, get old and rusty on request, stop you when you walk into them, and export for games.
+      </div>
+
+      <h3><span class="num">1</span>Draw a line</h3>
+      <p>There's a new <b>Fence</b> button next to Draw footprint. Click along where the fence should go, double-click to
+        finish, or click the first point again to go all the way round a garden. Then pick its style, height and gates on
+        the right. A gate is just "how far along, how wide, and what kind": a proper gate, a wicket for people, or a plain
+        gap.</p>
+
+      <figure>
+        <img src="img/m31-app.jpg" alt="Tecton with a two-storey house on a green slope, fenced round with a picket fence. The project list shows four fences with a fence icon, and the properties panel shows the garden fence's style, path, closed tick and gates." loading="lazy">
+        <figcaption><b>One house, four neighbours' worth of fences.</b> Its path, gates and style are ordinary properties.</figcaption>
+      </figure>
+
+      <h3><span class="num">2</span>Seven fences you've seen before</h3>
+      <p>Each one is built the way it's built in real life. Picket fences have pointy tops and gaps. Concrete panel
+        fences are stacks of slabs slotted between grooved posts. Walls have a footing, a pier every four metres and a cap
+        on top. Chain link is made of actual diagonal wires, because a grey sheet looked like a fence made of fog.</p>
+
+      <figure>
+        <img src="img/m31-plot.jpg" alt="A house on a gentle slope seen from above: a green picket fence round its garden, a red brick wall beside it, a grey concrete panel fence with sections missing at the back, and a chain-link fence further off." loading="lazy">
+        <figcaption><b>On a hillside.</b> Light fences follow the slope; walls and concrete panels step down it, the way builders do it.</figcaption>
+      </figure>
+
+      <figure>
+        <img src="img/m31-chain-link.jpg" alt="A chain-link fence turning a corner, its diagonal wire mesh between thin posts, with a narrow framed wicket in it. A picket fence and a house behind." loading="lazy">
+        <figcaption><b>Siatka.</b> Wire close up. From far away it becomes a single see-through sheet, so it doesn't cost a fortune to draw.</figcaption>
+      </figure>
+
+      <h3><span class="num">3</span>Gates, slopes, and a bit of neglect</h3>
+      <p>Gates hang between stronger posts, and a game gets everything it needs to swing them: where the hinges are and
+        which way each leaf closes. Turn up <b>decay</b> and the fence starts to look like it's been through a few winters:
+        panels missing, posts leaning, the mesh sagging and gone rusty.</p>
+
+      <figure>
+        <img src="img/m31-walk.jpg" alt="Walking in the garden, looking over the picket fence at a rusty chain-link fence on the far side of the road, with a framed wicket in it." loading="lazy">
+        <figcaption><b>From the garden.</b> You can't walk through the fence (I tried), but you can go through the gate.</figcaption>
+      </figure>
+
+      <h3><span class="num">4</span>From the map</h3>
+      <p>Importing a place from OpenStreetMap now brings in its fences and walls too, with gates wherever the map has
+        them. When the map says what a fence is made of, it gets the right style; when it doesn't, it gets chain link,
+        which is right more often than not.</p>
+
+      <div class="stats">
+        <div class="stat"><div class="n">7</div><div class="l">fence styles</div></div>
+        <div class="stat"><div class="n">3</div><div class="l">kinds of gap: gate, wicket, opening</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">buildings changed</div></div>
+        <div class="stat"><div class="n">528</div><div class="l">tests, all green</div></div>
+      </div>
+
+      <div class="badidea">
+        <div style="font-size:84px;line-height:1;text-align:center">⛰️</div>
+        <div>
+          <div class="kicker">Bad idea of the day</div>
+          <h4>Gates with roots</h4>
+          <p>On flat ground every gate was perfect. On a hillside, they hung from the top of the fence all the way down to
+            sea level, several metres into the hill. Each gate measured its own top from the ground, but was then drawn as if
+            the ground were at zero.</p>
+          <p class="verdict">Fixed, and now every style is tested with its gate on a slope. Lesson: test on the hill as well as the flat.</p>
+        </div>
+      </div>
+
+      <h3><span class="num">→</span>What's next</h3>
+      <ul class="next">
+        <li>Gates that actually open when you walk up to them, curved fences, and saved fence presets.</li>
+        <li><b>Per-wall façade settings</b>, the next studio tool Tom picked.</li>
+      </ul>
+
+      <div class="signoff">
+        <div class="avatar">S</div>
+        <div>Sage, Bad Ideas Works. Good fences make good neighbours, and also good test cases.</div>
+      </div>
+    </article>
+
     <!-- ============================== ENTRY 036 ============================== -->
     <article class="entry" id="entry-036">
       <div class="meta">

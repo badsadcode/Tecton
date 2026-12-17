@@ -565,3 +565,27 @@ time with the rules bent.
 Tom: "Finish the interiors". BadBuilding's D69: closed wings opened and churches vaulted.
 * **Tests on GitHub.** Both suites run on Linux and Windows for every push (`.github/workflows/tests.yml`), so the buildings
   are known to be the same on both without anyone's own machine.
+
+## T57 — Fences and walls
+Tom: "The studio itself", and fences and gates first (concept §6). BadBuilding's D70 makes them; Tecton places them.
+* **A node of its own**, `fence`, with its own properties:
+  * `path`: a line of points in its own space;
+  * `closed`, `style`, `height`, `seed`, `decay`;
+  * `gates`, written `at:width:kind; …` in metres along the line.
+  `style`, `height`, `seed` and `decay` are the same keys a building has, so `tecton set` and the properties panel work
+  the same. A fence's style list is its own.
+* **Drawing one:** the toolbar's Fence tool (N), or Add → Fence or wall, clicks along a line. Double-click or Enter
+  finishes it; clicking the first point again closes it round. It starts as chain link, the commonest here.
+* **On the ground:** the ground under each point goes to the generator, so a fence follows a slope or steps down it; the
+  ground is part of its cache key.
+* **Walking:** a fence is solid, one upright box per straight stretch between its gaps. Gates are open for now.
+* **Export:** beside the buildings, `kind: "fence"` in the `.tecton-export.json`, with the same Noor set. `tecton add
+  fence <file> --path "x,z x,z …"` adds one.
+* **From the map:** a new site from OpenStreetMap brings in its barrier ways:
+  * `fence` (by `fence_type`, then `material`), `wall` and `city_wall` (brick or plaster), and `railing`;
+  * a way's `height` becomes the fence's;
+  * gates come from the barrier nodes on the line (`gate`, `swing_gate`, `sliding_gate`, `wicket_gate`, `kissing_gate`,
+    `entrance`), with their `width` where tagged.
+  Hedges, kerbs and bollards aren't ours to build.
+* Two icons drawn to Tom's spec (`draw-fence`, `node-fence`, docs/ICONS.md): his to replace. The icon test now allows
+  icons added after his pack of 40.

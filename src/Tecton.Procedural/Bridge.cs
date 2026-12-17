@@ -122,6 +122,45 @@ public static class Bridge
         return new Generated(b, BB.Generation.BuildingGenerator.Generate(ToRequest(p, b)));
     }
 
+    /// <summary>A fence as BadBuilding's request (its D70): the line, the ground under each point.</summary>
+    public static BB.Boundaries.BoundaryRequest ToRequest(Project p, FenceNode f)
+    {
+        var toProject = p.ToProjectSpace(f);
+        var baseY = p.BaseHeight(f);
+        var sample = p.GroundSampler();
+        var ground = new List<float>();
+        foreach (var q in f.Points.Select(toProject))
+        {
+            if (sample(q) is not { } g) { ground.Clear(); break; }
+            ground.Add(MathF.Round(g - baseY, 3));
+        }
+        var osm = f.Source.Osm;
+        return new BB.Boundaries.BoundaryRequest
+        {
+            Id = osm != null ? $"osm:{osm.Type[0]}{osm.Id}" : $"tecton:{f.Id}",
+            AssetId = Ids.AssetId(p, f),
+            Seed = f.Seed,
+            Path = f.Points.ToList(),
+            Closed = f.Closed,
+            Style = f.Style,
+            Height = f.Height,
+            Ground = ground,
+            Gates = f.Gates.Select(g => new BB.Boundaries.Gate(g.At, g.Width, g.Kind)).ToList(),
+            Decay = f.Decay,
+            FromOsm = f.Source.Origin == Origin.Osm,
+        };
+    }
+
+    public static BB.Model.Building Generate(Project p, FenceNode f) => BB.Boundaries.BoundaryGenerator.Generate(ToRequest(p, f));
+
+    /// <summary>Every visible fence in the project, or the fences under one node.</summary>
+    public static IEnumerable<FenceNode> Fences(Project p, Node? under = null)
+    {
+        var scope = under == null ? p : new Project { Nodes = [under] };
+        foreach (var (n, _) in scope.Walk())
+            if (n is FenceNode f && Shown(p, f)) yield return f;
+    }
+
     /// <summary>Every visible building in the project, or the buildings under one node.</summary>
     public static IEnumerable<BuildingNode> Buildings(Project p, Node? under = null)
     {

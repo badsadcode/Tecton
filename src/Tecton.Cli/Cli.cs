@@ -51,6 +51,7 @@ public static class Cli
         new("project", "tecton project <file.tct> [key=value ...] [--json]", "Show or set project settings: name, projection, origin, latitude, longitude, attribution", ProjectCmd),
         new("add", "tecton add <site|group|building|reference> <file.tct> [--name <n>] [--parent <node>] [--at x,z|x,y,z] [--rotation <deg>]\n" +
                    "             building: --footprint \"x,z x,z ...\" | --rect <width>x<depth>, and any property as --<key> <value>\n" +
+                   "             fence: --path \"x,z x,z ...\" [--style <s>] [--height <m>] [--closed true] [--gates \"at:width:kind; ...\"] [--decay 0..1]\n" +
                    "             reference: --image <picture> --width <metres> [--opacity 0..1]",
             "Add a node; prints its id", Add),
         new("duplicate", "tecton duplicate <file.tct> <node> [<node> ...] [--offset x,z] [--variants] [--json]",
@@ -262,7 +263,7 @@ public static class Cli
 
     private static int Add(Args a, Ctx c)
     {
-        var kind = a.At(0, "what to add (site, group or building)");
+        var kind = a.At(0, "what to add (site, group, building, fence or reference)");
         var path = a.At(1, "the project file");
         var name = a.Option("name");
         var parent = a.Option("parent");
@@ -278,7 +279,8 @@ public static class Cli
             "group" => new GroupNode { Id = Ids.New("group", ids.Contains) },
             "building" => new BuildingNode { Id = Ids.New("building", ids.Contains) },
             "reference" => new ReferenceNode { Id = Ids.New("reference", ids.Contains) },
-            _ => throw new UsageException($"can't add a '{kind}' (site, group, building or reference)"),
+            "fence" => new FenceNode { Id = Ids.New("fence", ids.Contains) },
+            _ => throw new UsageException($"can't add a '{kind}' (site, group, building, fence or reference)"),
         };
         node.Name = name ?? $"{char.ToUpperInvariant(kind[0])}{kind[1..]} {p.Walk().Count(e => e.Node.Kind == kind) + 1}";
 
@@ -301,6 +303,14 @@ public static class Cli
             foreach (var def in Properties.All.Where(d => d.AppliesTo(b) && d.Key is not ("footprint" or "position" or "rotation" or "name")))
                 if (a.Option(def.Key.Replace('_', '-')) is { } v1) sets.Add((def.Key, v1));
                 else if (def.Key.Contains('_') && a.Option(def.Key) is { } v2) sets.Add((def.Key, v2));
+        }
+        if (node is FenceNode fn)
+        {
+            if (footprint != null || rect != null) throw new UsageException("a fence has a line, not a footprint: give --path \"x,z x,z ...\"");
+            sets.Add(("path", a.Required("path")));
+            fn.Seed = Ids.SeedFor(fn.Id);
+            foreach (var key in new[] { "style", "height", "closed", "gates", "decay", "seed" })
+                if (a.Option(key) is { } v) sets.Add((key, v));
         }
         if (node is ReferenceNode r)
         {
@@ -478,7 +488,7 @@ public static class Cli
         if (dir != null) Directory.CreateDirectory(dir);
         File.WriteAllBytes(outPath, png);
         c.Emit(new { Ok = true, Path = outPath, o.Width, o.Height, Buildings = meshes.Count, Triangles = meshes.Sum(m => m.TriangleCount) });
-        c.Line($"Rendered {meshes.Count} building(s) to {outPath} ({o.Width}×{o.Height}).");
+        c.Line($"Rendered {meshes.Count} building(s) and fence(s) to {outPath} ({o.Width}×{o.Height}).");
         return Exit.Ok;
     }
 
@@ -529,7 +539,7 @@ public static class Cli
             Change(p, path, op);
             if (withTerrain) DownloadTerrain(p, path, c, 20, 30, Geo.Elevation.DefaultServer, Geo.Elevation.DefaultDatasets);
             c.Emit(new { Ok = true, Site = r.SiteId, r.Buildings, r.Parts, r.Streets, r.Skipped, r.Projection, Geo = p.Geo });
-            c.Line($"Imported {r.Buildings} building(s) ({r.Parts} part(s)) and {r.Streets} street(s) into site {r.SiteId}.");
+            c.Line($"Imported {r.Buildings} building(s) ({r.Parts} part(s)), {r.Streets} street(s) and {r.Fences} fence(s) or wall(s) into site {r.SiteId}.");
             c.Line($"Projection: {r.Projection}");
             foreach (var sk in r.Skipped.Take(10)) c.Line($"  skipped {sk}");
             if (r.Skipped.Count > 10) c.Line($"  … and {r.Skipped.Count - 10} more skipped");

@@ -52,6 +52,7 @@ public sealed class Transform
 [JsonDerivedType(typeof(ReferenceNode), "reference")]
 [JsonDerivedType(typeof(StreetNode), "street")]
 [JsonDerivedType(typeof(TerrainNode), "terrain")]
+[JsonDerivedType(typeof(FenceNode), "fence")]
 public abstract class Node
 {
     [JsonPropertyOrder(-10)] public required string Id { get; set; }
@@ -65,7 +66,7 @@ public abstract class Node
     [JsonPropertyOrder(-4)] public SortedDictionary<string, string> Tags { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyOrder(100)] public List<Node> Children { get; set; } = [];
 
-    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", StreetNode => "street", TerrainNode => "terrain", _ => "node" };
+    [JsonIgnore] public string Kind => this switch { SiteNode => "site", GroupNode => "group", BuildingNode => "building", ReferenceNode => "reference", StreetNode => "street", TerrainNode => "terrain", FenceNode => "fence", _ => "node" };
     /// <summary>Whether this kind may hold children (a building's parts are not nodes yet).</summary>
     [JsonIgnore] public bool IsContainer => this is SiteNode or GroupNode;
 }
@@ -239,6 +240,36 @@ public sealed class StreetNode : Node
     public List<System.Numerics.Vector2> Points { get; set; } = [];
     /// <summary>Half the width of the carriageway, metres.</summary>
     public float HalfWidth { get; set; } = 4;
+}
+
+/// <summary>
+/// A fence or a wall along a line (concept §6, T57): wooden pickets or boards, chain link, a metal railing, PRL concrete
+/// panels, a brick or a plastered wall; with gates and wickets in it. Generated like a building (BadBuilding's D70)
+/// from what is stored here, never stored as a mesh; it follows the ground, and it is exported for games.
+/// </summary>
+public sealed class FenceNode : Node
+{
+    /// <summary>The line, plan points in the node's own space.</summary>
+    public List<System.Numerics.Vector2> Points { get; set; } = [];
+    /// <summary>The line goes round: its last point joins its first.</summary>
+    public bool Closed { get; set; }
+    /// <summary>wooden_picket, wooden_boards, chain_link, metal_railing, concrete_panel, brick_wall, plaster_wall.</summary>
+    public string Style { get; set; } = "chain_link";
+    /// <summary>Metres; null: the style's own.</summary>
+    public float? Height { get; set; }
+    public ulong Seed { get; set; }
+    /// <summary>0 kept .. 1 falling down.</summary>
+    public float Decay { get; set; }
+    public List<GateDef> Gates { get; set; } = [];
+}
+
+/// <summary>A gap in a fence: its middle <see cref="At"/> metres along the line, how wide, and what fills it (gate,
+/// wicket, opening).</summary>
+public sealed class GateDef
+{
+    public float At { get; set; }
+    public float Width { get; set; } = 3.5f;
+    public string Kind { get; set; } = "gate";
 }
 
 /// <summary>

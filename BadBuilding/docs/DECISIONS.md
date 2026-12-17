@@ -1395,3 +1395,33 @@ Tom: "Finish the interiors".
 * Safety net (D56): 66 of its 372 buildings changed: 56 gained wings, 10 churches their vaults (their outsides only by the
   opening in the slab). None lost a room; 13,892 rooms became 14,903. Over nine tenths of the ground of the buildings with
   interiors is rooms. Accepted with this decision.
+
+## D70 — Fences and walls (Tecton, 17 Dec 2026)
+Tom chose fences and gates as the studio's first feature (Tecton's concept §6). They are generated here, not in Tecton,
+so a game gets the same fences from the library as it gets buildings (`Boundaries/BoundaryGenerator.cs`).
+* **The request** is a line (plan points, open or `Closed` round), a style, a height or the style's own, the ground under
+  each point, gates and decay. The result is a `Building` with no plan, so the exporter, the GLB writer and the Noor
+  manifest take it unchanged (type `fence`, tag `osm.fence`).
+* **Seven styles**, each built the way it is put up here:
+  * `wooden_picket`: pointed pickets with gaps;
+  * `wooden_boards`: a close board screen;
+  * `chain_link`: a diamond lattice of wires close up, a see-through sheet (role `mesh`, alpha 0.45) as the middle detail;
+  * `metal_railing`: bars on a low concrete base;
+  * `concrete_panel`: the PRL fence of stacked panels between grooved posts;
+  * `brick_wall` and `plaster_wall`: on a footing, with piers every 4 m and a coping.
+* **On a slope** the light fences follow the ground: posts plumb, rails and mesh parallel to it. Panels and walls can't
+  slope, so each stretch is level and steps up from the next, reaching down into the ground at its low end.
+* **Posts** go at every corner and at both sides of every gate, then evenly between, no further apart than the style's
+  spacing. A post beside a gate is stronger.
+* **Gates** (`gate`: one leaf, or two over 2.4 m; `wicket`; `opening`: nothing in it) are parts of their own, type `gate`,
+  with what a game needs to swing them in their extras:
+  * the hinge (from the export's origin) and the axis;
+  * the direction each leaf shuts in, and its size.
+  Each has a `gate` or `wicket` marker. A gate off the line, too near an end or over another is left out.
+* **Decay** takes parts away: sections, pickets, bars and a PRL fence's top panels. It also leans posts, sags the mesh
+  and rusts the metal.
+* **Levels of detail:** LOD0 has everything; LOD1 swaps pickets, bars and wire for one thin board each; a box per post and
+  per stretch is the collision shape.
+* Not yet: curves (a line of points only), thickness and spacing as settings, elevations set by hand, repairs, and presets
+  or style libraries of the studio's own. Gates and wickets don't open when walking in Tecton.
+* No building changes: the safety net (D56) is untouched.

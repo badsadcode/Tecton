@@ -34,7 +34,7 @@ public static class Exporter
 
     public static readonly JsonSerializerOptions Json = new(ProjectFile.Options) { UnmappedMemberHandling = default };
 
-    /// <summary>Exports the visible buildings of the project (or under one node). Buildings that fail to generate are
+    /// <summary>Exports the visible buildings and fences of the project (or under one node). Buildings that fail to generate are
     /// listed with status "error" and no files.</summary>
     public static (string ManifestPath, List<ExportedAsset> Assets, List<Generated> Results) Export(Project p, string outDir, Node? under = null, Catalogue.Catalogue? catalogue = null)
     {
@@ -77,6 +77,26 @@ public static class Exporter
             assets.Add(new(b.Id, b.Name, "building", id, origin, replaces, partOf, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
                 pos, p.TotalRotation(b), g.Building.Report.Status, g.Triangles)
             { InteriorModel = interiorModel, InteriorPlan = interiorPlan, InteriorNote = note });
+        }
+
+        // fences and walls (T57): the same Noor set, kind "fence"; their gates are parts with what a game needs to swing them
+        foreach (var f in Bridge.Fences(p, under))
+        {
+            var fence = Bridge.Generate(p, f);
+            var slug = Unique(Slug(f.Name, f.Id), used);
+            var id = Ids.AssetId(p, f);
+            var origin = f.Source.Origin.ToString().ToLowerInvariant();
+            var replaces = f.Source.Osm is { } o ? $"osm:{o.Type}/{o.Id}" : null;
+            if (fence.Report.HasErrors)
+            {
+                assets.Add(new(f.Id, f.Name, "fence", id, origin, replaces, null, slug, "", "", Vector3.Zero, 0, "error", 0));
+                continue;
+            }
+            var pivot = BB.Export.Noor.Pivot(fence);
+            var xz = p.ToProjectSpace(f)(new Vector2(pivot.X, pivot.Z));
+            BB.Export.BuildingFiles.Save(fence, Path.Combine(outDir, slug), slug, created: DateTimeOffset.UnixEpoch);
+            assets.Add(new(f.Id, f.Name, "fence", id, origin, replaces, null, slug, $"{slug}/{slug}.glb", $"{slug}/{slug}.noor.json",
+                new Vector3(xz.X, p.BaseHeight(f) + pivot.Y, xz.Y), p.TotalRotation(f), fence.Report.Status, fence.TriangleCount));
         }
 
         var attribution = new List<string>(p.Geo?.Attribution ?? []);

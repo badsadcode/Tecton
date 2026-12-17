@@ -172,8 +172,11 @@ public sealed class PropertiesPanel : UserControl
             cb.IsCheckedChanged += (_, _) => Commit(def, cb.IsChecked switch { true => "true", false => "false", _ => null }, error);
             return cb;
         }
+        // a fence's styles are its own (T57); fences and buildings together get a text box
+        var fences = Targets.Count(n => n is FenceNode);
         IEnumerable<string>? choices = def.Key switch
         {
+            "style" when fences > 0 => fences == Targets.Count() ? Properties.FenceStyles : null,
             "style" => StyleCatalog.All.Select(s => s.Name),
             "roof" => RoofShapes,
             "origin" => Enum.GetNames<Origin>().Select(s => s.ToLowerInvariant()),
@@ -182,12 +185,14 @@ public sealed class PropertiesPanel : UserControl
         };
         if (choices != null)
         {
-            var auto = def.Key is not ("origin" or "interior");
+            var auto = def.Key is not ("origin" or "interior") && !(def.Key == "style" && fences > 0);
             var items = (auto ? new[] { "(auto)" } : []).Concat(choices).ToList();
             if (value != null && !items.Contains(value)) items.Add(value);
             if (mixed) items.Insert(0, "(mixed)");
             var combo = new ComboBox { ItemsSource = items, SelectedItem = mixed ? "(mixed)" : value ?? "(auto)", HorizontalAlignment = HorizontalAlignment.Stretch };
-            if (def.Key == "style")
+            if (def.Key == "style" && fences > 0)
+                ToolTip.SetTip(combo, def.Description);
+            else if (def.Key == "style")
                 ToolTip.SetTip(combo, string.Join("\n", StyleCatalog.All.Select(s => $"{s.Name}: {s.Description}")));
             combo.SelectionChanged += (_, _) =>
             {

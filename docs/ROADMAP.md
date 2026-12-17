@@ -107,7 +107,10 @@ The desktop app's first real version: open, edit and save the same `.tct` files 
 - Edits layered on generated buildings (T4): move, hide, replace or add an element; survives regeneration.
 - Floor plans: a 2D plan per floor, rooms, interior walls and doors, using BadBuilding's interior generator.
 - Façade view with per-wall pattern control.
-- Fences, walls and gates along paths; ground surfaces (paving, slabs).
+- [x] Fences, walls and gates along paths (17 December 2026, T57, BadBuilding D70): seven styles, drawn, imported from
+      OpenStreetMap, solid to walk into, exported for games.
+- [ ] Next for fences: curves, thickness and post spacing as settings, gates that open when walking, presets.
+- Ground surfaces (paving, slabs).
 
 ## Milestone 4 — the generator games run (direction set 16 December 2026, CONCEPT §15a)
 Games will use Tecton as Baltic Drive uses BadBuilding now: the library that generates their buildings, 17 million of

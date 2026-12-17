@@ -44,6 +44,7 @@
           </MenuItem>
           <MenuItem Header="_Add">
             <MenuItem x:Name="MenuDraw" Header="Building by _drawing its footprint" InputGesture="B"><MenuItem.Icon><ui:Icon NameOfIcon="draw-footprint" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuFence" Header="_Fence or wall by drawing its line" InputGesture="N"><MenuItem.Icon><ui:Icon NameOfIcon="draw-fence" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuAddRect" Header="Building (_rectangle)"><MenuItem.Icon><ui:Icon NameOfIcon="rectangle" Width="16" Height="16" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuAddSite" Header="_Site" />
@@ -73,6 +74,7 @@
       <StackPanel Orientation="Horizontal" Spacing="2">
         <ToggleButton x:Name="ToolSelect" Classes="tool" IsChecked="True" ToolTip.Tip="Select, orbit and pan (Esc)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="select" /><TextBlock Text="Select" VerticalAlignment="Center" /></StackPanel></ToggleButton>
         <ToggleButton x:Name="ToolDraw" Classes="tool" ToolTip.Tip="Click corners to draw a new building (B)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="draw-footprint" /><TextBlock Text="Draw footprint" VerticalAlignment="Center" /></StackPanel></ToggleButton>
+        <ToggleButton x:Name="ToolFence" Classes="tool" ToolTip.Tip="Click along a line to draw a fence or a wall (N)" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="draw-fence" /><TextBlock Text="Fence" VerticalAlignment="Center" /></StackPanel></ToggleButton>
         <Button x:Name="BtnAddRect" Classes="tool" ToolTip.Tip="Add a 12 × 10 m building where you're looking" ><StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon NameOfIcon="rectangle" /><TextBlock Text="Rectangle" VerticalAlignment="Center" /></StackPanel></Button>
         <Border Width="1" Background="{StaticResource Bg3Brush}" Margin="8,4" />
         <Button x:Name="BtnUndo" Classes="tool" ToolTip.Tip="Undo (Ctrl+Z)" ><ui:Icon NameOfIcon="undo" /></Button>

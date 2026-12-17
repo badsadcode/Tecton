@@ -36,7 +36,7 @@ public class IconTests
     public void TheIconsAreWhatTheLoaderReads()
     {
         var files = Directory.GetFiles(Icons, "*.svg");
-        Assert.Equal(40, files.Length);
+        Assert.True(files.Length >= 40, $"{files.Length} icons: Tom's pack is 40, and icons added since go beside them (docs/ICONS.md)");
         foreach (var f in files.Append(Path.Combine(Root(), "src", "Tecton.App", "Assets", "app", "tecton-app.svg")))
         {
             var doc = XDocument.Load(f);
