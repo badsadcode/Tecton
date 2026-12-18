@@ -1425,3 +1425,15 @@ so a game gets the same fences from the library as it gets buildings (`Boundarie
 * Not yet: curves (a line of points only), thickness and spacing as settings, elevations set by hand, repairs, and presets
   or style libraries of the studio's own. Gates and wickets don't open when walking in Tecton.
 * No building changes: the safety net (D56) is untouched.
+
+## D71 — Openings keep their width on turned walls (Tecton, 19 Dec 2026)
+Found, explained and first fixed by the MGŁA session, which walks into these interiors in real Warsaw: churches and garages
+with doorways 24 to 30 cm wide, warehouses with a street door and solid wall behind it.
+* **The cause:** `Shell.OpeningsOf` took a window's or a door's ends from the lowest and the highest corner of its bounding
+  box. On a wall where z falls as x grows (two of the four walls of any turned rectangle) those aren't its ends: at 30° it
+  came out half as wide, at 45° it vanished. The other two corners are used there now.
+* **The test** (`TurnedShellTests`): a warehouse, a church, a block and a garage row, turned all the way round in steps of 15°,
+  have the same openings at every step.
+* **Safety net (D56):** 24 of its 372 buildings changed, all of them only inside. Doorways under 75 cm went from 11 to none
+  and 5 lost doors came back. One building has a room fewer (osm:r71497, 111 to 110): its shop doors are seen now, so its
+  ground floor has three shops with back rooms where a flat was. Accepted with this decision.

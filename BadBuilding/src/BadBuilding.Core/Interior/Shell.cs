@@ -247,7 +247,9 @@ public sealed record Shell
                     if (best == null) continue;
                     if (boards && Vector2.Dot(best.A - mid, best.Out) < 0.08f) continue;
                     // its ends along the wall, put back on the wall line (or the set-back wall's)
-                    float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);
+                    // (the quad's ends are two opposite corners of its box: which two depends on whether z grows or falls with x along the wall, D71)
+                    bool falling = best.Dir.X * best.Dir.Y < 0;
+                    float ta = Vector2.Dot(new Vector2(min.X, falling ? max.Z : min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, falling ? min.Z : max.Z) - best.A, best.Dir);
                     float t0 = Math.Clamp(MathF.Min(ta, tb), 0, best.Length), t1 = Math.Clamp(MathF.Max(ta, tb), 0, best.Length);
                     if (t1 - t0 < 0.2f) continue;
                     // decay (D46): a void where a pane broke is an opening with no glass; where a door went, a doorway

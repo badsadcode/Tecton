@@ -9,8 +9,8 @@
 >    BadBuilding's, so step 5's "must match exactly" holds there.
 > 2. Then update to the latest commit, as a decision of its own, and look before and after. Expect changes: facades of
 >    brutalist blocks of flats (BadBuilding D57), office lobbies of one storey (D60), free-standing shops in a style of
->    their own (D64), doors of metal halls and of halls with no street near (D65), doors in greenhouses (D67) and in offices with no street near (D68), and more buildings with interiors (D57 to
->    D69).
+>    their own (D64), doors of metal halls and of halls with no street near (D65), doors in greenhouses (D67) and in offices with no street near (D68), more buildings with interiors (D57 to
+>    D69), and doors and windows of full width inside buildings turned against the map's axes (D71).
 >
 > Give the game a clone of its own. Don't point it at a folder where Tecton is being worked on.
 
@@ -75,7 +75,7 @@ Tecton: https://github.com/badsadcode/Tecton (public; its default branch, `claud
 ## Working with Tecton from now on
 
 - **Where generator changes go:** into Tecton's `BadBuilding/` folder, logged as BadBuilding decisions
-  (`BadBuilding/docs/DECISIONS.md`, D71 next), with BadBuilding's tests (`dotnet test` on Tecton's `Tecton.slnx` runs
+  (`BadBuilding/docs/DECISIONS.md`, D72 next), with BadBuilding's tests (`dotnet test` on Tecton's `Tecton.slnx` runs
   BadBuilding's and Tecton's together). Tecton's own rules apply there (its `docs/DECISIONS.md`, T numbers, for the
   studio; devlog; commits pushed to its default branch). If a Baltic Drive session can't push to Tecton, it describes
   the change and a Tecton session makes it.
